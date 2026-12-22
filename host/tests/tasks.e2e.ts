@@ -156,7 +156,7 @@ test("a salon's day from the first start to the day end", async () => {
     await expect(page.getByText("İki kayıt birleştirildi.")).toBeVisible();
     await tab(page, /^Ziyaretler/);
     await expect(
-      page.getByRole("table", { name: "Ziyaretler" }).getByRole("row")
+      page.getByRole("table", { name: "Fişler" }).getByRole("row")
     ).toHaveCount(4);
     await menu(page, "Müşteriler");
     await expect(page.getByText("1 müşteri", { exact: true })).toBeVisible();

@@ -269,6 +269,18 @@ describe("calendar", () => {
       visit_count: 1,
       last_visit: TODAY,
     });
+    // Counted and listed alike, its receipt still to be opened.
+    const visits = () =>
+      salon.call<Row[]>("calendar.visits", { client: elif.id });
+    expect(visits()).toEqual([
+      {
+        id: TODAY,
+        services: "Kök boya",
+        staff: "Ayşe, Can, Deniz",
+        appointment: id,
+        receipts: [],
+      },
+    ]);
     expect(cal.go(id, "undo")).toBe("in_service");
     expect(salon.get("party.client", elif.id)).toMatchObject({
       visit_count: 0,

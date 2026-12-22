@@ -25,5 +25,10 @@ All notable changes to this package are documented here. The format follows
 - Every kind of import is taken back whole: a package an import added goes with its sessions, unless one
   was used since; a name of the file that no client has is said on its row.
 - The search of a receipt and of a booking finds a service of regions by a region's name too.
+- The day's preparation (`shell.day.start`: the chairs' rent, the rhythms and the follow-ups) runs before
+  the first screen, daily at 06:00 and with the sample, so that no screen shows yesterday's numbers.
+- A client's Ziyaretler lists the days the card counts (`calendar.visits`), and below them the receipts.
+- A product's card carries the price of its last standing delivery.
+- `host/tests/layout.e2e.ts` finds a cut value in a dialog of lines and half a line in the calendar.
 - Requires @handijitcom/app-kit ^8.4.1, @handijitcom/engine-kit ^2.13.0, @handijitcom/domain-party
   ^1.12.0 and @handijitcom/ui ^4.19.2.

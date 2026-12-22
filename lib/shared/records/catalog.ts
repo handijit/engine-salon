@@ -457,7 +457,11 @@ const PRODUCT = defineRecord({
     },
     unit: PRODUCT_FIELDS.unit,
     sale_price: PRODUCT_FIELDS.sale_price,
-    purchase_price: PRODUCT_FIELDS.purchase_price,
+    // The last delivery writes it too (`stock.receive`).
+    purchase_price: {
+      ...PRODUCT_FIELDS.purchase_price,
+      label: "Son alış fiyatı (KDV dahil)",
+    },
     vat_rate: PRODUCT_FIELDS.vat_rate,
     content_qty: {
       kind: "number",

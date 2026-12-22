@@ -239,7 +239,8 @@ describe("the products", () => {
       total: 2,
       rows: [
         { id, note: "Toptancı", lines: 2, value: tl(1_200), isBack: false },
-        { value: tl(600) },
+        // Without a price it came in at the one on the card: the last delivery's.
+        { value: tl(1_200) },
       ],
     });
     expect(salon.call("stock.receive.detail", { goods: id })).toMatchObject({
@@ -273,6 +274,32 @@ describe("the products", () => {
         lines: [{ product: cream.id, counted: 4 * ONE }],
       })
     ).toEqual({ counted: 1, differences: [] });
+  });
+
+  it("carry the last delivery's price on their card", () => {
+    const salon = openSalon();
+    const cream = salon.product("Krem", 250, { purchase_price: price(120) });
+    salon.call("stock.receive", {
+      lines: [{ product: cream.id, quantity: ONE, unitPrice: price(240) }],
+    });
+    const priceOf = () =>
+      salon.get("catalog.product", cream.id)["purchase_price"];
+    expect(priceOf()).toBe(price(240));
+    salon.call("stock.receive", {
+      lines: [{ product: cream.id, quantity: ONE, unitPrice: price(250.55) }],
+    });
+    expect(priceOf()).toBe(price(250.55));
+    const newest = salon.call<{ rows: Row[] }>("stock.receive.list", {}).rows;
+    salon.call("stock.receive.reverse", {
+      goods: newest.find(({ value }) => value === tl(250.55))?.id,
+    });
+    expect(priceOf()).toBe(price(240));
+    // One written later for an earlier day changes nothing.
+    salon.call("stock.receive", {
+      date: "2026-11-02",
+      lines: [{ product: cream.id, quantity: ONE, unitPrice: price(99) }],
+    });
+    expect(priceOf()).toBe(price(240));
   });
 
   it("have a page of their stock, a shelf, a critical level and labels", () => {

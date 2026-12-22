@@ -42,16 +42,9 @@ const salonProgramOptions = (
         data,
         [
           {
-            channel: "personnel.rent.accrue",
-            label: "Koltuk kirası",
+            channel: "shell.day.start",
+            label: "Günün hazırlığı",
             schedule: { kind: "daily", at: "06:00" },
-            module: "personnel",
-          },
-          {
-            channel: "followups.scan",
-            label: "Takip listesi",
-            schedule: { kind: "daily", at: "06:10" },
-            module: "followups",
           },
         ],
         program.modules

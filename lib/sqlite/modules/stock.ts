@@ -20,6 +20,8 @@ import type { SalonWorld } from "../world";
 const GOODS = "salon.goods";
 const COUNT = "salon.count";
 const WHOLE = 10_000;
+/** A kuruş in the four digits of a price. */
+const KURUS = 100;
 const quantity = z
   .number()
   .int()
@@ -70,6 +72,26 @@ const stockModule = (
       /** With its VAT, as it was entered; the shelf's cost is kept without. */
       unitPrice: Math.round((unitCost * (WHOLE + vatRate)) / WHOLE),
     }));
+  /** The card says what the last delivery that stands cost, with its VAT. */
+  const rememberPrice = (variant: string): void => {
+    const last = db
+      .prepare(
+        `SELECT m.unit_cost AS cost, p.vat_rate AS vatRate FROM stock_movement m
+         JOIN product_variant v ON v.id = m.variant_id JOIN product_product p ON p.id = v.product_id
+         WHERE m.variant_id = ? AND m.source_type = '${GOODS}' AND m.reverses_id IS NULL
+           AND m.unit_cost IS NOT NULL
+           AND NOT EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id)
+         ORDER BY m.date DESC, m.created_at DESC, m.id DESC LIMIT 1`
+      )
+      .get(variant) as { cost: number; vatRate: number } | undefined;
+    if (last === undefined) return;
+    // Kept without its VAT to four digits: back to the kuruş it was written in.
+    const price = (last.cost * (WHOLE + last.vatRate)) / WHOLE;
+    services.products.variants.setPurchasePrice(
+      variant as never,
+      (Math.round(price / KURUS) * KURUS) as Price4
+    );
+  };
   const needGoods = (goods: string) => {
     const rows = goodsOf(goods);
     if (rows.length === 0)
@@ -209,6 +231,9 @@ const stockModule = (
             };
           })
         );
+        for (const line of lines)
+          if (line.unitPrice !== null)
+            rememberPrice(stocked(line.product, "lines").variant);
         return { id: goods };
       },
     }),
@@ -256,9 +281,12 @@ const stockModule = (
       input: z.object({ goods: id }),
       write: true,
       run: ({ goods }) => {
-        if (needGoods(goods).some(({ isBack }) => isBack === 1))
+        const lines = needGoods(goods);
+        if (lines.some(({ isBack }) => isBack === 1))
           throw salonError("WRONG_STATUS", "Bu mal kabul zaten geri alınmış.");
         stock.reverse({ type: GOODS, id: goods });
+        for (const { product: productId } of lines)
+          rememberPrice(stocked(productId, "lines").variant);
       },
     }),
     "stock.count": operation({

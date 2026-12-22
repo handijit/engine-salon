@@ -78,6 +78,7 @@ scenario(
     await said(page, "Hesabı kapalı");
     await tab(page, /^Ziyaretler/);
     await page
+      .getByRole("table", { name: "Fişler" })
       .getByRole("row", { name: /IA000001/ })
       .getByRole("cell")
       .first()
@@ -232,10 +233,16 @@ scenario(
     await tab(page, /^Ziyaretler/);
     // The oldest is closed first: what is left is this day's.
     await expect(
-      page.getByRole("row", { name: /F000004/ }).first()
+      page
+        .getByRole("table", { name: "Fişler" })
+        .getByRole("row", { name: /F000004/ })
+        .first()
     ).toContainText("0,00 TL");
     await expect(
-      page.getByRole("row", { name: /F000009/ }).first()
+      page
+        .getByRole("table", { name: "Fişler" })
+        .getByRole("row", { name: /F000009/ })
+        .first()
     ).toContainText("500,00 TL");
   }
 );

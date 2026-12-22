@@ -1,0 +1,133 @@
+// What the eye catches in a full window and a unit test cannot: a dialog whose lines are cut, a
+// visit in the calendar with half a line. On the sample, whose records hold lines of every kind.
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+import { button, dialog, leaveTo, menu, more, openRow, tab } from "./drive";
+import { launchHost, passFirstStart } from "./launch";
+
+/** A cell a value is written in is not narrower than this, but for a tick, a count or an hour. */
+const NARROWEST = 60;
+
+/** What is cut in the open dialog: a value wider than its box, a box out of what scrolls. */
+const cutIn = (page: Page): Promise<string[]> =>
+  dialog(page).evaluate((box, narrowest) => {
+    const found: string[] = [];
+    const frame = box.getBoundingClientRect();
+    if (box.scrollWidth > box.clientWidth + 1) found.push("the dialog scrolls");
+    const pen = document.createElement("canvas").getContext("2d")!;
+    for (const table of box.querySelectorAll("table")) {
+      let holder = table.parentElement!;
+      while (
+        holder !== box &&
+        !/auto|scroll/.test(getComputedStyle(holder).overflowX)
+      )
+        holder = holder.parentElement!;
+      const held = holder.getBoundingClientRect();
+      if (held.right > frame.right + 1) found.push("the table leaves the box");
+      if (
+        table.getBoundingClientRect().width > held.width + 1 &&
+        holder === box
+      )
+        found.push("the table is wider than what holds it");
+    }
+    const fields = box.querySelectorAll<HTMLElement>(
+      'td input:not([type="checkbox"]), td select, td [role="combobox"]'
+    );
+    for (const field of fields) {
+      const style = getComputedStyle(field);
+      const text =
+        field instanceof HTMLInputElement
+          ? field.value
+          : field instanceof HTMLSelectElement
+            ? (field.selectedOptions[0]?.textContent ?? "")
+            : field.innerText;
+      const name = `${field.getAttribute("aria-label") ?? field.tagName}: ${text}`;
+      if (field.clientWidth < narrowest) found.push(`${name} is narrow`);
+      const room =
+        field.clientWidth -
+        parseFloat(style.paddingInlineStart) -
+        parseFloat(style.paddingInlineEnd);
+      pen.font = style.font;
+      if (pen.measureText(text.trim()).width > room + 1)
+        found.push(`${name} is cut`);
+    }
+    return found;
+  }, NARROWEST);
+
+/** Its rows are drawn: a dialog of no lines proves nothing. */
+const expectWhole = async (page: Page, name: string): Promise<void> => {
+  const cells = dialog(page).locator("td input, td select, td [role=combobox]");
+  await expect(cells.first(), name).toBeVisible();
+  // Soft: one run names every dialog that is cut.
+  expect.soft(await cutIn(page), name).toEqual([]);
+};
+const close = async (page: Page): Promise<void> => {
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+};
+
+test("nothing written is cut", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+
+  await test.step("a visit in the calendar draws whole lines only", async () => {
+    await menu(page, "Takvim");
+    await page.locator(".salon-event").first().waitFor();
+    const half = await page.locator(".salon-event").evaluateAll((events) =>
+      events.flatMap((event) => {
+        const box = event.closest("button")!.getBoundingClientRect();
+        return [...event.children]
+          .map((line) => ({
+            text: line.textContent,
+            at: line.getBoundingClientRect(),
+          }))
+          .filter(
+            ({ at }) =>
+              // Beside the box: a line that did not fit and is not drawn.
+              at.width > 0 && at.left < box.right && at.bottom > box.bottom + 1
+          )
+          .map(({ text }) => text);
+      })
+    );
+    expect(half).toEqual([]);
+    // What is not drawn is on the hint.
+    await expect(
+      page.locator('.salon-event[title*="Son: Enerji"]').first()
+    ).toBeVisible();
+  });
+
+  await test.step("the lines of a record are read whole", async () => {
+    const lists: readonly (readonly [string, RegExp, RegExp])[] = [
+      ["Müşteriler", /^Kartlar/, /Renk kartı/],
+      ["Müşteriler", /^Kartlar/, /Lazer ayarı/],
+      ["Müşteriler", /^Formlar/, /Cilt bakımı bilgilendirmesi/],
+      ["Paketler", /^Şablonlar/, /8 seans lazer/],
+      ["Hizmetler", /^Hizmet setleri/, /Bakım günü/],
+      ["Hizmetler", /^Kurallar/, /Lazer aralığı/],
+    ];
+    for (const [item, listTab, row] of lists) {
+      await leaveTo(page, item);
+      await tab(page, listTab);
+      await openRow(page, row);
+      await expectWhole(page, String(row));
+      await close(page);
+    }
+    for (const service of [/Kök boya/, /Lazer epilasyon/, /Kalıcı oje/]) {
+      await leaveTo(page, "Hizmetler");
+      await button(
+        page.getByRole("row", { name: service }).first(),
+        "Adımlar ve malzeme"
+      ).click();
+      await expectWhole(page, String(service));
+      await close(page);
+    }
+    await leaveTo(page, "Paketler");
+    await tab(page, /^Organizasyonlar/);
+    await openRow(page, /Selin Arslan/);
+    await more(page, "Kişileri düzenle");
+    await expectWhole(page, "Kişiler");
+    await close(page);
+  });
+  await app.close();
+});

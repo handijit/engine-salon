@@ -70,10 +70,12 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
       { step: 1, kind: "device", qty: 1, same_as: null },
     ],
   });
-  service("Kalıcı oje", "El ve ayak", 500, 50);
   add("catalog.service-set", {
     name: "Bakım günü",
-    steps: [{ service: facial.id }, { service: manicure.id }],
+    steps: [
+      { service: facial.id, minutes: 60, kind: "room" },
+      { service: manicure.id, minutes: 40, kind: "chair" },
+    ],
     price: kurus(1_300),
   });
 
@@ -87,6 +89,23 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
   const oxide = product("Oksidan %6 1 lt", 210, {
     stock_kind: "cabin",
     content_qty: 1_000 * ONE,
+  });
+  const polish = product("Kalıcı oje 10 ml", 180, {
+    stock_kind: "cabin",
+    content_qty: 10 * ONE,
+  });
+  service("Kalıcı oje", "El ve ayak", 500, 50, {
+    recipe: [{ product: polish.id, qty: 1 * ONE, disposable: false }],
+  });
+  add("catalog.interval-rule", {
+    name: "Lazer aralığı",
+    service: laser.id,
+    wait_days: 30,
+    grace_days: 14,
+    steps: [
+      { from: 1, to: 4, days: 30 },
+      { from: 5, to: 8, days: 45 },
+    ],
   });
   const template = add("catalog.package-template", {
     name: "6 seans cilt bakımı",
@@ -127,6 +146,10 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
   add("documents.form", {
     name: "Cilt bakımı bilgilendirmesi",
     kind: "info_consent",
+    fields: [
+      { label: "Bilinen alerjiniz", kind: "text", required: true },
+      { label: "Kullandığınız ilaç", kind: "text", required: false },
+    ],
     services: [{ service: facial.id, scope: "first_session", required: true }],
   });
   add("documents.form", {

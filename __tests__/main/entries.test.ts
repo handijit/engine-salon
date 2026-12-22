@@ -30,7 +30,7 @@ it("gives startProgram the page's channels, the guarded writes and the outputs' 
   expect(titleOf?.("unknown")).toBeUndefined();
   expect(
     Object.keys(options.jobs({ request: () => Promise.resolve() } as never))
-  ).toHaveLength(2);
+  ).toHaveLength(1);
 });
 
 it("exposes one bridge, window.desktop", () => {

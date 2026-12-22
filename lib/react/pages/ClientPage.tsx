@@ -876,12 +876,29 @@ const PackagesTab = ({ client }: { readonly client: string }): ReactElement => {
   );
 };
 
-/** Ziyaretler: the client's receipts, the newest first. */
+/** `calendar.visits`: a day the client had something done on. */
+type VisitDay = {
+  readonly id: string;
+  readonly services: string;
+  readonly staff: string;
+  readonly appointment: string | null;
+  readonly receipts: readonly {
+    readonly id: string;
+    readonly number: string;
+  }[];
+};
+
+/** Ziyaretler: the days the card's count counts, then every receipt with the refunds and the open. */
 const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const open = useOpen();
   const columns = useReceiptColumns(true);
   const visits = useLoad(
+    () => call<readonly VisitDay[]>("calendar.visits", { client }),
+    [client]
+  );
+  const receipts = useLoad(
     () =>
       call<Page<ReceiptListRow>>("billing.receipt:list", {
         filters: { client: [client] },
@@ -890,20 +907,70 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
     [client]
   );
   return (
-    <TableCard title={term("visit.plural")}>
-      <DataTable<ReceiptListRow>
-        label={term("visit.plural")}
-        rows={visits.data?.rows ?? []}
-        getRowKey={(row) => row.id}
-        isLoading={visits.isLoading}
-        error={visits.error}
-        emptyMessage="Henüz fişi yok."
-        onRowActivate={(row) =>
-          navigation.navigate({ view: "receipt", id: row.id })
-        }
-        columns={columns}
-      />
-    </TableCard>
+    <>
+      <TableCard title={term("visit.plural")}>
+        <DataTable<VisitDay>
+          label={term("visit.plural")}
+          rows={visits.data ?? []}
+          getRowKey={(row) => row.id}
+          isLoading={visits.isLoading}
+          error={visits.error}
+          emptyMessage="Henüz ziyareti yok."
+          columns={[
+            {
+              key: "day",
+              label: "Tarih",
+              isAlwaysVisible: true,
+              render: (row) => (
+                <Reference
+                  text={formatDay(row.id)}
+                  onOpen={
+                    row.appointment === null
+                      ? open("receipt", row.receipts[0]?.id ?? null)
+                      : open("appointment", row.appointment)
+                  }
+                />
+              ),
+            },
+            {
+              key: "services",
+              label: "Yapılanlar",
+              // A visit without a service is a sale at the till.
+              render: (row) => row.services || "Yalnız satış",
+            },
+            {
+              key: "staff",
+              label: term("staff"),
+              render: (row) => row.staff || "–",
+            },
+            {
+              key: "receipt",
+              label: "Fiş",
+              render: (row) =>
+                row.receipts.length === 0
+                  ? "Açılmadı"
+                  : row.receipts
+                      .map(({ number }) => number || "Açık fiş")
+                      .join(", "),
+            },
+          ]}
+        />
+      </TableCard>
+      <TableCard title="Fişler">
+        <DataTable<ReceiptListRow>
+          label="Fişler"
+          rows={receipts.data?.rows ?? []}
+          getRowKey={(row) => row.id}
+          isLoading={receipts.isLoading}
+          error={receipts.error}
+          emptyMessage="Henüz fişi yok."
+          onRowActivate={(row) =>
+            navigation.navigate({ view: "receipt", id: row.id })
+          }
+          columns={columns}
+        />
+      </TableCard>
+    </>
   );
 };
 

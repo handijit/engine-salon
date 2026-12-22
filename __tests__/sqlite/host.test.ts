@@ -317,6 +317,8 @@ describe("the data process", () => {
       }),
     });
     expect(world.refusal("billing.pending")).toBe("ENGINE_MODULE_OFF");
+    // Its day has nothing to prepare.
+    world.call("shell.day.start");
   });
 
   it("throws a fault with its code", () => {

@@ -50,6 +50,19 @@ describe("a receipt", () => {
     expect(
       salon.refusal("billing.receipt.pay", { receipt: id, payments: [] })
     ).toBe("WRONG_STATUS");
+    // A second receipt of the day is the same visit; an open one is none.
+    salon.pay(salon.receipt(veli, [wax]), 250);
+    salon.receipt(veli, [cut]);
+    expect(salon.get("party.client", veli.id)["visit_count"]).toBe(1);
+    expect(salon.call("calendar.visits", { client: veli.id })).toMatchObject([
+      {
+        id: DAY,
+        services: "Saç kesimi",
+        staff: "Ali Usta",
+        appointment: null,
+        receipts: [{ number: "F000001" }, { number: "F000002" }],
+      },
+    ]);
   });
 
   it("changes while it is open, and is brought back when removed", () => {

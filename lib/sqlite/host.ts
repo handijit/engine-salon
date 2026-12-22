@@ -112,6 +112,10 @@ const createSalonDataHost = ({
       });
       const leads = createLeads(world, appointments);
       const followups = createFollowups(world);
+      const startDay = (): void => {
+        if (program.isModuleOn("personnel")) ledger.accrueRent();
+        if (program.isModuleOn("followups")) followups.scan();
+      };
       registerOutputs(world, { account, receipts });
       registerEventOutputs(world);
       registerCareOutputs(world, {
@@ -138,10 +142,10 @@ const createSalonDataHost = ({
         ...commissionModule(world, periods),
         ...leadsModule(world, leads),
         ...followupsModule(world, followups),
-        ...shellModule(world, sector.setup),
+        ...shellModule(world, { setup: sector.setup, startDay }),
         ...dashboardModule(world),
         ...transferModule(world),
-        ...sampleModule(world, sector.sample ?? NO_SAMPLE),
+        ...sampleModule(world, sector.sample ?? NO_SAMPLE, startDay),
         ...sector.operations?.(world),
       };
       world.outputs.install();

@@ -23,6 +23,7 @@ import { needClient } from "../client-row";
 import type { Appointments } from "../appointments";
 import type { PlanItem } from "../planner";
 import { day, id, nothing } from "../input";
+import { clientVisits } from "../stats";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
 import { SALON_TABLE } from "../schema";
@@ -873,6 +874,13 @@ const calendarModule = (
       "calendar.reminders.list": operation({
         input: z.object({ on: day.optional() }),
         run: ({ on }) => toRemind(on ?? addDays(clock.today(), 1)),
+      }),
+      "calendar.visits": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          needClient(world, client);
+          return clientVisits(world, client);
+        },
       }),
       "calendar.hours.get": operation({
         input: nothing,

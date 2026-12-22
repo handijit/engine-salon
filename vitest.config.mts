@@ -42,6 +42,8 @@ export default mergeConfig(
   { ...preset, test: { ...preset.test, projects } },
   {
     test: {
+      // Three workers on a desk, which builds other packages beside this; CI has the machine.
+      ...(process.env.CI ? {} : { maxWorkers: 3 }),
       // The house packages that import Electron go through Vite, so the alias above reaches them.
       server: {
         deps: { inline: [/@handijitcom\/(electron|license|app-kit)/] },

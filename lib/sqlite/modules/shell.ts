@@ -31,12 +31,20 @@ type SetupScript = (
   context: { readonly chosen: readonly string[]; readonly today: string }
 ) => void;
 
-/** `shell`: the first start and the search in the top bar. */
+type ShellParts = {
+  readonly setup?: SetupScript | undefined;
+  /** Writes what a new day brings: the rents that began, whom to call. */
+  readonly startDay: () => void;
+};
+
+/** `shell`: the first start, the start of a day and the search in the top bar. */
 const shellModule = (
   world: SalonWorld,
-  setup: SetupScript = () => undefined
+  { setup = () => undefined, startDay }: ShellParts
 ): OperationTable => {
   const { clock, data, operations, ops, program, settings } = world;
+  /** The day that is ready in this open file. */
+  let readyOn = "";
   /** The clients seen last that match, by their list. */
   const clientHits: SearchSource = {
     module: CLIENT.module,
@@ -105,6 +113,17 @@ const shellModule = (
         ),
     }),
     ...operationTable(operations, "shell", {
+      /** The program's opening asks for it before its first screen, the scheduler every night. */
+      "shell.day.start": operation({
+        input: z.object({}).optional(),
+        write: true,
+        run: () => {
+          const today = clock.today();
+          if (readyOn !== today) startDay();
+          readyOn = today;
+          return { today };
+        },
+      }),
       "shell.setup": operation({
         input: z.object({ chosen: z.array(z.string().max(40)).max(20) }),
         write: true,

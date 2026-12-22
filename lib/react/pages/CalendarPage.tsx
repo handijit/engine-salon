@@ -124,23 +124,28 @@ const EventBox = ({
 }: {
   readonly block: Block;
   readonly hasTime: boolean;
-}): ReactElement => (
-  <span className="salon-event">
-    <strong>
-      {hasTime
-        ? `${timeOf(block.startsAt)} ${block.clientName}`
-        : block.clientName}
-    </strong>
-    <span>{block.services.join(", ")}</span>
-    {(block.isLate ? [{ text: "Süresi doldu" }, ...block.badges] : block.badges)
-      .slice(0, MARKS)
-      .map(({ text }) => (
-        <span key={text} className="salon-event__mark" title={text}>
+}): ReactElement => {
+  const name = hasTime
+    ? `${timeOf(block.startsAt)} ${block.clientName}`
+    : block.clientName;
+  const services = block.services.join(", ");
+  const marks = [
+    ...(block.isLate ? ["Süresi doldu"] : []),
+    ...block.badges.map(({ text }) => text),
+  ];
+  return (
+    // A short visit draws the lines that fit; all of them are on its hint and in its drawer.
+    <span className="salon-event" title={[name, services, ...marks].join("\n")}>
+      <strong>{name}</strong>
+      <span>{services}</span>
+      {marks.slice(0, MARKS).map((text) => (
+        <span key={text} className="salon-event__mark">
           {text}
         </span>
       ))}
-  </span>
-);
+    </span>
+  );
+};
 
 /** The quick look at a visit over the calendar: its next step without leaving the day. */
 const VisitDrawer = ({

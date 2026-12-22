@@ -45,5 +45,9 @@ its own tasks through `slots.tours`.
 - Reading the till (`treasury.session.read`) opens its day, a write: a read-only program shows the
   closed days in place of the count.
 - A menu item clicked again keeps the screen's tab: a test names the tab it wants.
-- The QA gates find no overlap or squeeze: look at the shots after every package update.
+- What a day must be prepared with goes into `startDay` (`lib/sqlite/host.ts`), not into a job of its own:
+  a job races with the first screen.
+- What is counted and what is listed read one query (`VISIT_WORK` in `lib/sqlite/stats.ts`).
+- A visit's box is a wrapping column: a line that does not fit is out of the box, never half.
+- The QA gates find no overlap or squeeze (`layout.e2e.ts` finds a cut line): look at the shots after every package update.
 - A finished visit keeps the day open until its receipt is closed, one paid with a session too.
