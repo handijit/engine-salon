@@ -36,8 +36,15 @@ import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
 import type { ProductService } from "@handijitcom/domain-product/sqlite";
-import { createFollowupService } from "@handijitcom/domain-reminder/sqlite";
-import type { FollowupService } from "@handijitcom/domain-reminder/sqlite";
+import {
+  createFollowupService,
+  createSqliteReminderStore,
+  createTaskService,
+} from "@handijitcom/domain-reminder/sqlite";
+import type {
+  FollowupService,
+  TaskService,
+} from "@handijitcom/domain-reminder/sqlite";
 import {
   createSchedulingService,
   staffResources,
@@ -96,6 +103,8 @@ type SalonServices = {
   readonly documents: CommercialDocumentService;
   readonly invoices: SalesInvoices;
   readonly followups: FollowupService;
+  /** What is to be done before an event. */
+  readonly tasks: TaskService;
   readonly employee: EmployeeService;
   readonly products: ProductService;
   readonly scheduling: ReturnType<typeof createSchedulingService>;
@@ -298,10 +307,12 @@ const createServices = (
     staff: employee.staff,
     onEvent,
   });
+  const reminders = createSqliteReminderStore({ context: facts });
   // The two refer to each other: the files read their flow on every call.
   const caseFiles = createCaseFileService(facts, {
     workflow: () => workflow,
     attachments,
+    tasks: reminders,
     actor: () => PROGRAM_ACTOR,
   });
   const workflow = createWorkflowService(facts, {
@@ -326,6 +337,7 @@ const createServices = (
       customer: { name: words.client, of: words.clientOf },
     }),
     followups,
+    tasks: createTaskService({ store: reminders, now: clock.now }),
     employee,
     products,
     scheduling,

@@ -74,6 +74,11 @@ const SERVICES = (
     AND i.deleted_at IS NULL
     AND i.list_id = (SELECT id FROM salon_value_list WHERE code = 'attribute' AND deleted_at IS NULL)
   WHERE p.appointment_id = ${of} AND p.deleted_at IS NULL ORDER BY p.seq))`;
+/** An appointment without its receipt; the people of an event share the event's. */
+const NOT_BILLED = `NOT EXISTS (SELECT 1 FROM salon_receipt r
+    WHERE r.appointment_id = a.id AND r.deleted_at IS NULL)
+  AND NOT EXISTS (SELECT 1 FROM salon_booking_group g JOIN salon_receipt r ON r.event_file_id = g.origin_id
+    WHERE g.id = a.group_id AND g.kind = 'event_day' AND r.deleted_at IS NULL)`;
 const STAFF = (of: string): string => `(SELECT group_concat(name, ', ') FROM (
   SELECT DISTINCT e.name AS name FROM salon_appointment_step p
   JOIN employee_staff e ON e.id = p.staff_id
@@ -425,10 +430,7 @@ const calendarModule = (
 
   // --- What the calendar gives the others ------------------------------------------------------
   hooks.pendingReceipts.push(() =>
-    visitsOf(
-      `a.status = 'completed' AND NOT EXISTS (SELECT 1 FROM salon_receipt r
-         WHERE r.appointment_id = a.id AND r.deleted_at IS NULL)`
-    ).map((row) => ({
+    visitsOf(`a.status = 'completed' AND ${NOT_BILLED}`).map((row) => ({
       source: { type: SALON_RECORD_TYPES.appointment, id: row.id },
       client: row.client,
       name: row.name,
@@ -442,8 +444,7 @@ const calendarModule = (
         `SELECT COUNT(*) AS count FROM salon_appointment a
          JOIN scheduling_appointment s ON s.id = a.scheduling_appointment_id
          WHERE a.deleted_at IS NULL AND s.starts_at < ? AND a.status IN ('arrived', 'in_service', 'completed')
-           AND NOT EXISTS (SELECT 1 FROM salon_receipt r
-             WHERE r.appointment_id = a.id AND r.deleted_at IS NULL)`
+           AND ${NOT_BILLED}`
       )
       .get(addDays(today, 1)) as { count: number };
     return count === 0

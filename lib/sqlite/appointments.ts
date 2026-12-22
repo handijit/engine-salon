@@ -301,6 +301,7 @@ const createAppointments = (world: SalonWorld): Appointments => {
       client: row.client_id,
       appointment: row.id,
       startsAt,
+      group: row.group_id,
     });
     const ids = replaceChildren(
       data,

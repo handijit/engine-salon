@@ -89,7 +89,11 @@ type Planner = {
   ) => readonly SlotSuggestion[];
   /** The steps at that very start, with the resources that are free or the best there are. */
   readonly place: (
-    query: PlanQuery & { readonly startsAt: string }
+    query: PlanQuery & {
+      readonly startsAt: string;
+      /** Appointments of the same day's event are for its other people. */
+      readonly group: string | null;
+    }
   ) => Placement;
   /** Holds the placed steps' resources; what they meet is refused or passed with the reason. */
   readonly hold: (
@@ -490,18 +494,20 @@ const createPlanner = ({
     client: string,
     except: string | null,
     from: string,
-    to: string
+    to: string,
+    group: string | null = null
   ) =>
     all<{ startsAt: string; endsAt: string }>(
       `SELECT MIN(p.starts_local) AS startsAt, MAX(p.ends_local) AS endsAt
        FROM salon_appointment a JOIN salon_appointment_step p ON p.appointment_id = a.id
-       WHERE a.client_id = ? AND a.id <> ? AND a.deleted_at IS NULL AND p.deleted_at IS NULL
-         AND a.status IN (${HELD}) GROUP BY a.id
-       HAVING MIN(p.starts_local) < ? AND MAX(p.ends_local) > ?`,
+       WHERE a.client_id = ?1 AND a.id <> ?2 AND a.deleted_at IS NULL AND p.deleted_at IS NULL
+         AND a.status IN (${HELD}) AND a.group_id IS NOT ?5 GROUP BY a.id
+       HAVING MIN(p.starts_local) < ?3 AND MAX(p.ends_local) > ?4`,
       client,
       except ?? "",
       to,
-      from
+      from,
+      group ?? ""
     );
   const preferredOf = (client: string): string[] =>
     all<{ id: string }>(
@@ -553,6 +559,7 @@ const createPlanner = ({
     client,
     appointment,
     startsAt,
+    group,
   }) => {
     let at = startsAt;
     const timed = steps.map((step) => {
@@ -602,7 +609,10 @@ const createPlanner = ({
     });
     const prep = prepOf();
     const warnings: string[] = [];
-    if (client !== null && busyOf(client, appointment, startsAt, at).length > 0)
+    if (
+      client !== null &&
+      busyOf(client, appointment, startsAt, at, group).length > 0
+    )
       warnings.push("Bu saatte başka bir randevusu var.");
     const placed = timed.map((step, index): PlacedStep => {
       const uses =

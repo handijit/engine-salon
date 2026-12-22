@@ -46,6 +46,7 @@ export * from "./shared/records/cards";
 export * from "./shared/records/catalog";
 export * from "./shared/records/commission";
 export * from "./shared/records/documents";
+export * from "./shared/records/leads";
 export * from "./shared/records/packages";
 export * from "./shared/records/party";
 export * from "./shared/records/staff";

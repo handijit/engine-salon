@@ -118,7 +118,9 @@ type Packages = {
 };
 
 /** An owner of domain-entitlement: a package freezes and ends by itself, not with its client. */
-const ownerOf = (packageId: string) => ({
+const ownerOf = (
+  packageId: string
+): { readonly type: string; readonly id: string } => ({
   type: SALON_RECORD_TYPES.package,
   id: packageId,
 });

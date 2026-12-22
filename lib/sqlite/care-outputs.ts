@@ -28,7 +28,9 @@ import type { SalonWorld } from "./world";
 type Data = Readonly<Record<string, unknown>>;
 
 /** The firm as a contract names it: its legal name when it has one. */
-const firmOf = (company: DocumentCompany) => ({
+const firmOf = (
+  company: DocumentCompany
+): Readonly<Record<"name" | "address" | "phone" | "email", string>> => ({
   name: company.legalName || company.name,
   address: company.address ?? "",
   phone: company.phone ?? "",
@@ -53,8 +55,18 @@ const needAll = (
     );
 };
 
+type ContractClient = {
+  readonly name: string;
+  readonly identity: string;
+  readonly address: string;
+  readonly phone: string;
+};
+
 /** A client as a contract names them. */
-const contractClient = (world: SalonWorld, clientId: string) => {
+const contractClient = (
+  world: SalonWorld,
+  clientId: string
+): ContractClient => {
   const row = world.record(CLIENT.id).get(clientId) as Data;
   const contact = world.services.party.contacts.get(
     row["contact_id"] as never

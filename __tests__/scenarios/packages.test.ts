@@ -71,7 +71,7 @@ const visit = (salon: Salon, client: Row, service: Row, day = 22) => {
 describe("packages (S03)", () => {
   it("are one debt with the instalments as its days, their sessions used by visits", () => {
     const salon = soldSix();
-    const { account, call, days, derya, detail, laser, pay, sold } = salon;
+    const { account, call, days, derya, laser, pay, sold } = salon;
     pay(sold.receipt, 3000);
     expect(account(derya)).toMatchObject({
       balance: tl(9000),
@@ -259,7 +259,7 @@ describe("packages (S03)", () => {
     const salon = soldSix();
     const { call, derya, detail, laser, pay, sold, uzman } = salon;
     pay(sold.receipt, 3000);
-    const [line] = salon.usable(derya) as [Row];
+    const [line] = salon.usable(derya) as unknown as [Row];
     const { id } = call<{ id: string }>("billing.receipt.useSession", {
       packageLine: line.id,
       performer: uzman.id,
@@ -314,7 +314,7 @@ describe("packages (S03)", () => {
     expect(salon.usable(derya)[0]?.left).toBe(6);
     // Two of a service at once are not one session.
     const many = salon.receipt(derya, [laser, { quantity: 20_000 }]);
-    const [double] = detail(many).lines as [Row];
+    const [double] = detail(many).lines as unknown as [Row];
     expect(
       salon.refusal("billing.receipt.cover", {
         receipt: many,
@@ -330,7 +330,7 @@ describe("packages (S03)", () => {
     const wax = product("Krem", 100);
     const refused = (channel: string, input: Record<string, unknown>) =>
       salon.refusal(channel, input);
-    const [line] = detail(sold.receipt).lines as [Row];
+    const [line] = detail(sold.receipt).lines as unknown as [Row];
     const receipt = salon.list("billing.receipt").rows[0] as Row;
     // Its receipt is the package's own.
     for (const [channel, input] of [

@@ -586,30 +586,65 @@ const createReceipts = (
       ] as string
     );
 
-  /** What an appointment's services cost: the cards' prices, or their set's one price. */
+  /** The event an appointment is booked for, with its one price and the day's appointments. */
+  const eventOf = (
+    appointmentId: string
+  ): { id: string; price: number; visits: string[] } | null => {
+    const event = data.db
+      .prepare(
+        `SELECT e.id AS id, e.package_amount AS price, g.id AS "group"
+         FROM salon_appointment a JOIN salon_booking_group g ON g.id = a.group_id AND g.kind = 'event_day'
+         JOIN salon_event_file e ON e.id = g.origin_id WHERE a.id = ?`
+      )
+      .get(appointmentId) as
+      { id: string; price: number; group: string } | undefined;
+    if (event === undefined) return null;
+    const visits = data.db
+      .prepare(
+        `SELECT id FROM salon_appointment WHERE group_id = ? AND deleted_at IS NULL
+         AND status NOT IN ('cancelled', 'postponed', 'no_show') ORDER BY created_at, id`
+      )
+      .all(event.group) as { id: string }[];
+    return { ...event, visits: visits.map(({ id }) => id) };
+  };
+
+  /**
+   * What an appointment's services cost: the cards' prices, or their set's one price. The people
+   * of an event have one receipt, at the price agreed for the day.
+   */
   const openFor = (appointmentId: string): string => {
     const row = appointments.need(appointmentId);
+    const event = eventOf(appointmentId);
     const [known] = receipts.list({
-      where: "appointment_id = ? AND kind = 'sale'",
-      params: [appointmentId],
+      where: `${event === null ? "appointment_id" : "event_file_id"} = ? AND kind = 'sale'`,
+      params: [event?.id ?? appointmentId],
     });
     if (known !== undefined) return known["id"] as string;
-    if (row.status !== "completed")
-      throw salonError("WRONG_STATUS", "Önce randevuyu tamamlayın.");
+    const visits = event?.visits ?? [appointmentId];
+    if (visits.some((id) => appointments.need(id).status !== "completed"))
+      throw salonError(
+        "WRONG_STATUS",
+        event === null
+          ? "Önce randevuyu tamamlayın."
+          : "Önce organizasyonun bütün randevularını tamamlayın."
+      );
     const receipt = openNew(row.client_id, row.walk_in_name, {
-      appointment_id: appointmentId,
+      appointment_id: event === null ? appointmentId : null,
+      event_file_id: event?.id ?? null,
     });
-    const steps = appointments.stepsOf(appointmentId);
-    const items = appointments.itemsOf(appointmentId).map((item) => ({
-      ...item,
-      step: (
-        steps.find(
-          (step) =>
-            step.service_id === item.service &&
-            step.attribute_code === item.attribute
-        ) as { id: string }
-      ).id,
-    }));
+    const items = visits.flatMap((visit) => {
+      const steps = appointments.stepsOf(visit);
+      return appointments.itemsOf(visit).map((item) => ({
+        ...item,
+        step: (
+          steps.find(
+            (step) =>
+              step.service_id === item.service &&
+              step.attribute_code === item.attribute
+          ) as { id: string }
+        ).id,
+      }));
+    });
     const added = items.map(({ service, attribute, staff, step }) => {
       const line = addLine(
         need(receipt.id),
@@ -625,7 +660,7 @@ const createReceipts = (
       );
       return { line, use: packages.useOf("appointment_step_id", step) };
     });
-    const set = appointments.setOf(appointmentId);
+    const set = event ?? appointments.setOf(appointmentId);
     const document = documentOf(receipt);
     const paid = new Map(
       linesOf(receipt.id).map((line) => [line.id, line.document_line_id])
@@ -635,16 +670,15 @@ const createReceipts = (
         use === null ? [] : [paid.get(line) as string]
       )
     );
-    const shares =
-      set?.price == null
-        ? null
-        : allocate(
-            set.price as Kurus,
-            document.lines.some((line) => line.lineTotal > 0)
-              ? document.lines.map((line) => line.lineTotal)
-              : document.lines.map(() => 1),
-            "largestShare"
-          );
+    const shares = !set?.price
+      ? null
+      : allocate(
+          set.price as Kurus,
+          document.lines.some((line) => line.lineTotal > 0)
+            ? document.lines.map((line) => line.lineTotal)
+            : document.lines.map(() => 1),
+          "largestShare"
+        );
     if (shares !== null || covered.size > 0)
       documents.updateDraft(document.id, document.version, {
         lines: document.lines.map((line, index) => ({

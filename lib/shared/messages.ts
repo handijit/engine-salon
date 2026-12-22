@@ -53,6 +53,14 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   "billing.discountLimitPct": 1_000,
   "calendar.cancelHours": 24,
   "calendar.depositNoShowLimit": 2,
+  // What is done before an event, and how many days before it.
+  "leads.eventSteps": [
+    { title: "Sözleşme ve kapora", days: 60 },
+    { title: "Prova randevusu", days: 30 },
+    { title: "Prova ve son ayrıntılar", days: 14 },
+    { title: "Ekip ve saatlerin teyidi", days: 7 },
+    { title: "Organizasyon günü", days: 0 },
+  ],
   "documents.publishPlace": "",
   "packages.lateRatePct": 0,
   "packages.refundDays": 14,

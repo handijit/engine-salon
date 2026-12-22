@@ -13,6 +13,7 @@ import { APPOINTMENT } from "./records/calendar";
 import { CARD, CARD_TEMPLATE } from "./records/cards";
 import { COMMISSION_RULE } from "./records/commission";
 import { FORM } from "./records/documents";
+import { CONSULTATION, EVENT_FILE, LEAD } from "./records/leads";
 import { PACKAGE } from "./records/packages";
 import { ALERT, CLIENT } from "./records/party";
 import { EMPLOYEE, RESOURCE, SKILL } from "./records/staff";
@@ -40,6 +41,9 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   RECEIPT,
   INVOICE,
   COMMISSION_RULE,
+  LEAD,
+  CONSULTATION,
+  EVENT_FILE,
   ...VALUE_LIST_RECORDS,
 ] as unknown as readonly RecordDefinition[]);
 
