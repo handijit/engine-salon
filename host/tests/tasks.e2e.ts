@@ -239,7 +239,6 @@ test("what a card keeps is asked for and read again", async () => {
     await dialog(page).getByLabel(label).first().click();
     await page.getByRole("option", { name: option, exact: true }).click();
   };
-  // Typed as by hand: what Playwright fills in the moment a dialog opens can be lost.
   const type = async (label: RegExp, text: string): Promise<void> => {
     await dialog(page).getByLabel(label).click();
     await page.keyboard.press("ControlOrMeta+A");
