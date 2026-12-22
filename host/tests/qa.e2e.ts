@@ -137,6 +137,9 @@ const SETTINGS = [
   "Lisans",
 ] as const;
 
+/** The screens that only write: their way in is greyed while the program is read-only. */
+const WRITING = ["Paket sat", "Mal kabul yap"];
+
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
@@ -433,7 +436,13 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       dialogs: dialogs.map((each) => dialog(each)),
     })),
     ...SETTINGS.map(section),
-  ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
+  ].flatMap((route) =>
+    hasDialogs
+      ? [route]
+      : WRITING.includes(route.name)
+        ? []
+        : [{ ...route, dialogs: [] }]
+  );
 
 /** Where a tile of Bugün lands: the list its number counts. */
 const TARGETS = {
