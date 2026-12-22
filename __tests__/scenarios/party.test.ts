@@ -223,7 +223,9 @@ describe("a client", () => {
 const mentions = (salon: Salon, ids: readonly string[]): string[] => {
   const { raw } = salon.engine().db;
   const tables = raw
-    .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+    .prepare(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE '%fts%'"
+    )
     .all() as { name: string }[];
   const found = new Set<string>();
   for (const { name } of tables)

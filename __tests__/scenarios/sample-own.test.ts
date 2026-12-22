@@ -148,13 +148,13 @@ const ACTS: readonly (readonly [
   ],
 ];
 
-/** Every row of the file by its table. */
+/** Every row of the file by its table; a search index has tables of its own. */
 const rowsOf = (salon: Salon): ReadonlySet<string> => {
   const { db } = salon.engine().data;
   const tables = db
     .prepare(
       `SELECT m.name AS name FROM sqlite_master m WHERE m.type = 'table'
-        AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'id')`
+        AND m.name NOT LIKE '%fts%' AND EXISTS (SELECT 1 FROM pragma_table_info(m.name) WHERE name = 'id')`
     )
     .all() as { name: string }[];
   return new Set(
