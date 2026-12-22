@@ -456,24 +456,39 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   );
 
 /** Where a tile of Bugün lands: the list its number counts. */
+const TILES = {
+  Salonda: "Takvim",
+  "Bugün gelecek": "Takvim",
+  "Kasada bekleyen": "Kasa",
+  "Vadesi geçen borçlu": "Müşteriler",
+};
 const TARGETS = {
-  "Salonda 2 Listeyi gör →": "Takvim",
-  "Bugün gelecek 2 Listeyi gör →": "Takvim",
-  "Kasada bekleyen 2 Listeyi gör →": "Kasa",
-  "Vadesi geçen borçlu 2 Listeyi gör →": "Müşteriler",
+  // Whatever the number is by then: it follows the hour and what was pressed before.
+  ...Object.fromEntries(
+    Object.entries(TILES).flatMap(([tile, screen]) =>
+      Array.from({ length: 100 }, (_, count) => [
+        `${tile} ${String(count)} Listeyi gör →`,
+        screen,
+      ])
+    )
+  ),
   Tümü: "Takvim",
   // The amount of a package opens the receipt it was sold on.
   "5.400,00 TL": "Kasa",
   // The question before a changed dialog is left: the list stays under it.
   "Kaydetmeden devam et": "Takip",
-  // A day of Ziyaretler opens that day's visit or receipt, which is headed by the client's name.
+  // A day of Ziyaretler opens that day's visit or receipt, which is headed by the client's name;
+  // tomorrow is among them, for a run that crosses midnight.
   ...Object.fromEntries(
-    Array.from({ length: 200 }, (_, back) => [
-      new Date(Date.now() - back * 86_400_000).toLocaleDateString("tr-TR", {
-        day: "2-digit",
-        month: "2-digit",
-        year: "numeric",
-      }),
+    Array.from({ length: 401 }, (_, back) => [
+      new Date(Date.now() - (back - 1) * 86_400_000).toLocaleDateString(
+        "tr-TR",
+        {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        }
+      ),
       "Fatma Şahin",
     ])
   ),
