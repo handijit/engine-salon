@@ -10,6 +10,9 @@ type SalonEvent =
       readonly receiptId: string;
       readonly refundId: string;
     }
+  /** A card was written: its materials leave the cabin, a device's counter goes up. */
+  | { readonly type: "salon.card.saved"; readonly cardId: string }
+  | { readonly type: "salon.card.removed"; readonly cardId: string }
   /** An appointment is done: its sessions and materials are used. */
   | {
       readonly type: "salon.appointment.completed";
@@ -94,9 +97,9 @@ type AppointmentBadge = {
   readonly tone: "info" | "warning" | "danger" | "neutral";
 };
 
-/** What is missing before an appointment starts (`salon.appointment.startGuards`). */
+/** What is missing before an appointment starts or ends (`salon.appointment.startGuards`). */
 type StartGuard = {
-  /** `alert`: the client's alert nobody read; `form`: a form nobody signed. */
+  /** `alert`: the client's alert nobody read; `form`: a form nobody signed; `card`: a card nobody wrote. */
   readonly kind: string;
   readonly id: string;
   readonly text: string;
@@ -137,6 +140,8 @@ type SalonHooks = {
   ) => readonly { readonly resourceId: string; readonly reason: string }[])[];
   readonly badges: ((appointmentId: string) => readonly AppointmentBadge[])[];
   readonly startGuards: ((appointmentId: string) => readonly StartGuard[])[];
+  /** What must be written before an appointment is finished. */
+  readonly closeGuards: ((appointmentId: string) => readonly StartGuard[])[];
   /** More of Bugün, by key. */
   readonly today: (() => Readonly<Record<string, unknown>>)[];
   /** Work that is done and has no receipt yet, for Kasa › Bekleyen fişler. */
@@ -160,6 +165,7 @@ const createHooks = (events: EventBus): SalonHooks => ({
   slotEligibility: [],
   badges: [],
   startGuards: [],
+  closeGuards: [],
   today: [],
   pendingReceipts: [],
   sessionBlockers: [],

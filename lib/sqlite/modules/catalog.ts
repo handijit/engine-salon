@@ -1,9 +1,9 @@
 import { daysBetween } from "@handijitcom/date";
-import { uniqueKey } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
+import type { Qty4 } from "@handijitcom/decimal";
 import type { ProductId } from "@handijitcom/domain-product";
 import { productRecord } from "@handijitcom/domain-product/sqlite";
-import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import type { RecordService } from "@handijitcom/engine-kit";
 import {
   INTERVAL_RULE,
   PACKAGE_TEMPLATE,
@@ -14,10 +14,11 @@ import {
 } from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
-import { sortKeyTr } from "@handijitcom/tr";
 import { z } from "zod";
 
 import { id } from "../input";
+import type { Materials } from "../materials";
+import { freeName, named } from "../names";
 import { SALON_TABLE } from "../schema";
 import { replaceChildren, tableRecord } from "../table-record";
 import type { SalonWorld } from "../world";
@@ -38,13 +39,6 @@ type NeedRow = {
 
 /** The time of a service nobody wrote one for. */
 const DEFAULT_MINUTES = 30;
-
-/** The columns a name is kept in, unique among the live records of its table. */
-const named = (name: string): Readonly<Record<string, string>> => ({
-  name,
-  name_sort: sortKeyTr(name),
-  code_key: uniqueKey(name),
-});
 
 /**
  * A service's steps after a save: those written, or one step of the service's own time. A time
@@ -76,23 +70,6 @@ const stepsOf = (
       "duration"
     );
   return [{ ...first, minutes: duration }];
-};
-
-/** Refuses a name another live record of the table has. */
-const freeName = (
-  { data }: SalonWorld,
-  table: string,
-  name: string,
-  own: RecordServiceRow | null
-): void => {
-  if (
-    data.db
-      .prepare(
-        `SELECT 1 FROM ${table} WHERE code_key = ? AND id <> ? AND deleted_at IS NULL`
-      )
-      .get(uniqueKey(name), own?.id ?? "") !== undefined
-  )
-    throw salonError("CONFLICT", "Bu ad kullanılıyor.", "name");
 };
 
 /** The services' steps, needs, region prices and materials, and their row beside the card. */
@@ -134,6 +111,10 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           skill: row["skill_id"],
           is_regional: row["attribute_list_code"] !== "",
           adults_only: row["adults_only"] === 1,
+          is_laser: row["is_laser"] === 1,
+          about: row["about_text"] || null,
+          effects: row["effects_text"] || null,
+          care: row["care_text"] || null,
           duration: steps.reduce((sum, step) => sum + step.minutes, 0),
           steps,
           needs: all<NeedRow>(
@@ -173,6 +154,10 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           skill_id: value("skill"),
           attribute_list_code: value("is_regional") === true ? "attribute" : "",
           adults_only: value("adults_only"),
+          is_laser: value("is_laser"),
+          about_text: value("about") ?? "",
+          effects_text: value("effects") ?? "",
+          care_text: value("care") ?? "",
         };
         if (card === null) store.insert({ id: serviceId, ...row });
         else
@@ -325,10 +310,10 @@ const serviceRecord = (world: SalonWorld): RecordService => {
   };
 };
 
-const productCards = ({
-  data,
-  services: { products },
-}: SalonWorld): RecordService => {
+const productCards = (
+  { data, services: { products, stock } }: SalonWorld,
+  materials: Materials
+): RecordService => {
   const profiles = createStore(data, SALON_TABLE.product_profile);
   const profileOf = (productId: string) =>
     profiles.list({
@@ -339,10 +324,18 @@ const productCards = ({
     kinds: ["stock", "consumable"],
     codePrefix: "U-",
     priceIncludesVat: true,
+    onHand: materials.item.onHand,
     extra: {
       read: (card) => {
         const row = profileOf(card.id);
+        const { variant } = materials.stocked(card.id);
+        const critical =
+          stock.policies.get(variant, materials.warehouse())?.minQty ?? null;
         return {
+          critical,
+          below_critical:
+            critical !== null && stock.onHand(variant) < critical,
+          opening: null,
           stock_kind: row["stock_kind"],
           content_qty: row["content_qty"],
           usage_days: row["avg_usage_days"],
@@ -351,7 +344,11 @@ const productCards = ({
       },
       filter: (filters) => {
         const kinds = filters["stock-kind"];
-        return Array.isArray(kinds)
+        const below =
+          filters["critical"] === true
+            ? new Set<ProductId>(materials.item.belowCritical())
+            : null;
+        const ofKind = Array.isArray(kinds)
           ? (
               data.db
                 .prepare(
@@ -360,8 +357,11 @@ const productCards = ({
                 .all(...(kinds as string[])) as { id: ProductId }[]
             ).map((row) => row.id)
           : null;
+        return below === null
+          ? ofKind
+          : (ofKind ?? [...below]).filter((each) => below.has(each));
       },
-      save: (productId, { value, card }) => {
+      save: (productId, { value, values, card }) => {
         const row = {
           product_id: productId,
           stock_kind: value("stock_kind"),
@@ -378,6 +378,27 @@ const productCards = ({
             row
           );
         }
+        if (values["critical"] !== undefined)
+          materials.item.settings({
+            product: productId,
+            critical: values["critical"] as Qty4 | null,
+          });
+        const opening = values["opening"] as Qty4 | null | undefined;
+        if (!opening) return;
+        if (card !== null)
+          throw salonError(
+            "WRONG_STATUS",
+            "Açılış stoğu yalnız yeni üründe yazılır; mal kabul ya da sayım yapın.",
+            "opening"
+          );
+        materials.item.enter({
+          product: productId,
+          quantity: opening,
+          source: { type: "salon.opening", id: productId },
+        });
+      },
+      undoInsert: (productId) => {
+        stock.reverse({ type: "salon.opening", id: productId });
       },
     },
   });
@@ -434,7 +455,7 @@ const setRecord = (world: SalonWorld): RecordService => {
     }),
     write: ({ value, previous }) => {
       const name = value("name") as string;
-      freeName(world, "salon_service_set", name, previous);
+      freeName(data, "salon_service_set", name, previous);
       return {
         ...named(name),
         transition_min: value("transition_min"),
@@ -482,7 +503,7 @@ const ruleRecord = (world: SalonWorld): RecordService => {
     }),
     write: ({ value, previous }) => {
       const name = value("name") as string;
-      freeName(world, "salon_interval_rule", name, previous);
+      freeName(data, "salon_interval_rule", name, previous);
       return {
         ...named(name),
         service_id: value("service"),
@@ -548,7 +569,7 @@ const packageRecord = (world: SalonWorld): RecordService => {
     }),
     write: ({ value, previous }) => {
       const name = value("name") as string;
-      freeName(world, "salon_package_template", name, previous);
+      freeName(data, "salon_package_template", name, previous);
       return {
         ...named(name),
         price: value("price"),
@@ -590,11 +611,14 @@ const packageRecord = (world: SalonWorld): RecordService => {
 };
 
 /** `catalog`: services with their steps, sets, session intervals, products and packages. */
-const catalogModule = (world: SalonWorld): OperationTable => {
+const catalogModule = (
+  world: SalonWorld,
+  materials: Materials
+): OperationTable => {
   const { bridge, clock, lists, operations, steps } = world;
 
   return {
-    ...bridge(PRODUCT, productCards(world)),
+    ...bridge(PRODUCT, productCards(world, materials)),
     ...bridge(
       SERVICE,
       lists.named(

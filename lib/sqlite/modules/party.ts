@@ -80,7 +80,7 @@ const clientRecord = ({
       select: `s.client_no AS client_no, s.gender AS gender,
         NULLIF(s.campaign_code, '') AS campaign_code,
         NULLIF(s.warning_note, '') AS warning_note,
-        s.deposit_required AS deposit_required, s.status AS client_status,
+        NULLIF(s.skin_type_code, '') AS skin_type, s.deposit_required AS deposit_required, s.status AS client_status,
         ${PREFERRED} AS preferred_staff, v.last_visit_on AS last_visit,
         COALESCE(v.visit_count, 0) AS visit_count`,
       read: (row) => ({
@@ -97,6 +97,8 @@ const clientRecord = ({
           if (Object.hasOwn(values, field)) patch[column] = values[field];
         for (const field of ["campaign_code", "warning_note"])
           if (Object.hasOwn(values, field)) patch[field] = values[field] ?? "";
+        if (Object.hasOwn(values, "skin_type"))
+          patch["skin_type_code"] = values["skin_type"] ?? "";
         const stored = rowOf(contactId);
         const client =
           stored === undefined
@@ -193,7 +195,7 @@ const partyModule = (
     CLIENT,
     lists.named(
       clientRecord(world),
-      { source_channel: "source_channel" },
+      { source_channel: "source_channel", skin_type: "eligibility_tag" },
       { source: "source_channel" }
     )
   );
@@ -234,6 +236,45 @@ const partyModule = (
       })),
     ...hooks.alertSources.flatMap((source) => source(clientId)),
   ];
+
+  hooks.clientTags.push((clientId) => {
+    const code = data.db
+      .prepare("SELECT skin_type_code AS code FROM salon_client WHERE id = ?")
+      .get(clientId) as { code: string };
+    return code.code === "" ? [] : [code.code];
+  });
+  // An alert that wants to be read keeps the appointment from starting until it is.
+  hooks.startGuards.push((appointmentId) => {
+    const { client } = data.db
+      .prepare("SELECT client_id AS client FROM salon_appointment WHERE id = ?")
+      .get(appointmentId) as { client: string | null };
+    if (client === null) return [];
+    const read = new Set(
+      acks
+        .list({ where: "appointment_id = ?", params: [appointmentId] })
+        .map((row) => row["alert_id"])
+    );
+    return alertsOf(client)
+      .filter((alert) => alert.requiresAck && !read.has(alert.id))
+      .map((alert) => ({
+        kind: "alert",
+        id: alert.id,
+        text: `${alert.kind}: ${alert.body}`,
+      }));
+  });
+  hooks.badges.push((appointmentId) => {
+    const row = data.db
+      .prepare(
+        `SELECT c.warning_note AS note, c.id AS client FROM salon_appointment a
+         JOIN salon_client c ON c.id = a.client_id WHERE a.id = ?`
+      )
+      .get(appointmentId) as { note: string; client: string } | undefined;
+    if (row === undefined) return [];
+    return [
+      ...(row.note === "" ? [] : [row.note]),
+      ...alertsOf(row.client).map(({ kind, body }) => `${kind}: ${body}`),
+    ].map((text) => ({ kind: "alert", text, tone: "danger" as const }));
+  });
 
   return {
     ...clientOps,

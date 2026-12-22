@@ -10,18 +10,27 @@ import type {
 
 import { createClientAccount } from "./account";
 import { createAppointments } from "./appointments";
+import { registerCareOutputs } from "./care-outputs";
+import { createCards } from "./cards";
 import { SALON_MIGRATION_CHAIN } from "./chain";
+import { createDayLock } from "./day-lock";
+import { createFormKeeper } from "./form-keeper";
+import { createMaterials } from "./materials";
+import { attachmentsModule } from "./modules/attachments";
 import { billingModule } from "./modules/billing";
 import { calendarModule } from "./modules/calendar";
+import { cardsModule } from "./modules/cards";
 import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { documentsModule } from "./modules/documents";
 import { packagesModule } from "./modules/packages";
 import { partyModule } from "./modules/party";
 import { resourcesModule } from "./modules/resources";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
+import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
 import { registerOutputs } from "./outputs";
 import { createPackages } from "./packages";
@@ -60,6 +69,8 @@ const createSalonDataHost = ({
     records: RECORDS,
     isModuleOn: program.isModuleOn,
     text: program.text,
+    // Before every write of the file, the undo's among them: a closed day stays as it was closed.
+    beforeWrite: createDayLock,
     ...(now === undefined ? {} : { now }),
     ...(sector.modules === undefined
       ? {}
@@ -72,6 +83,9 @@ const createSalonDataHost = ({
           world.services.invoices.ensureSeries();
       });
       const account = createClientAccount(world);
+      const keeper = createFormKeeper(world);
+      const cards = createCards(world, keeper);
+      const materials = createMaterials(world);
       const appointments = createAppointments(world);
       const packages = createPackages(world);
       const receipts = createReceipts(world, {
@@ -80,14 +94,25 @@ const createSalonDataHost = ({
         packages,
       });
       registerOutputs(world, { account, receipts });
+      registerCareOutputs(world, {
+        account,
+        cards,
+        keeper,
+        packages,
+        receipts,
+      });
       const operations = {
         ...coreModule(world),
         ...partyModule(world, account),
-        ...catalogModule(world),
+        ...catalogModule(world, materials),
         ...staffModule(world),
         ...resourcesModule(world),
+        ...attachmentsModule(world),
+        ...documentsModule(world, keeper),
         ...calendarModule(world, appointments),
+        ...cardsModule(world, keeper, cards),
         ...packagesModule(world, packages),
+        ...stockModule(world, materials),
         ...billingModule(world, { account, receipts }),
         ...shellModule(world),
         ...dashboardModule(world),

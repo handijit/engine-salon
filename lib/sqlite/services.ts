@@ -279,10 +279,19 @@ const createServices = (
     contacts: party.contacts,
     onEvent,
   });
-  const products = createProductService(data, { onEvent });
+  const products = createProductService(data, {
+    onEvent: (event) => {
+      stock.onProductEvent(event);
+      onEvent(event);
+    },
+  });
   const assets = createAssetService(data, { onEvent });
   const attachments = createAttachmentStore(data);
-  const stock = createStockService(data, { onEvent });
+  const stock = createStockService(data, {
+    onEvent,
+    // A sale never waits for the stock to be entered.
+    negativeStock: () => "allow",
+  });
   const entitlements = createEntitlementService(data, { onEvent });
   const forms = createDynamicFormService(data, { onEvent });
   const commissions = createCommissionService(data, {

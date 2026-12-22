@@ -10,6 +10,8 @@ import {
   SERVICE_SET,
 } from "./records/catalog";
 import { APPOINTMENT } from "./records/calendar";
+import { CARD, CARD_TEMPLATE } from "./records/cards";
+import { FORM } from "./records/documents";
 import { PACKAGE } from "./records/packages";
 import { ALERT, CLIENT } from "./records/party";
 import { EMPLOYEE, RESOURCE, SKILL } from "./records/staff";
@@ -29,7 +31,10 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   EMPLOYEE,
   SKILL,
   RESOURCE,
+  FORM,
   APPOINTMENT,
+  CARD_TEMPLATE,
+  CARD,
   PACKAGE,
   RECEIPT,
   INVOICE,

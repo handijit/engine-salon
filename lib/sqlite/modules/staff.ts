@@ -92,6 +92,7 @@ const employeeRecord = ({
           primary_role: profile["primary_role_code"],
           roles: JSON.parse(profile["roles_json"] as string) as string[],
           gender: profile["gender"],
+          certificate: profile["certificate"] || null,
           devices: (
             data.db
               .prepare(
@@ -115,6 +116,7 @@ const employeeRecord = ({
           primary_role_code: value("primary_role"),
           roles_json: value("roles") ?? [],
           gender: value("gender"),
+          certificate: value("certificate") ?? "",
         };
         if (card === null) {
           // Everyone who works here has a column in the calendar.

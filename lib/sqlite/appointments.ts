@@ -488,8 +488,12 @@ const createAppointments = (world: SalonWorld): Appointments => {
       );
   };
   /** Refuses to begin while something is missing, unless a reason is given. */
-  const guard = (row: AppointmentRow, override: string | null): void => {
-    const missing = hooks.startGuards.flatMap((source) => source(row.id));
+  const guard = (
+    row: AppointmentRow,
+    override: string | null,
+    guards: SalonWorld["hooks"]["startGuards"] = hooks.startGuards
+  ): void => {
+    const missing = guards.flatMap((source) => source(row.id));
     if (missing.length === 0) return;
     if (override === null)
       throw salonError(
@@ -726,7 +730,10 @@ const createAppointments = (world: SalonWorld): Appointments => {
         startStep((stepsOf(id)[0] as StepRow).id, override);
         return "in_service";
       case "complete": {
-        if (row.status !== "in_service") guard(row, override);
+        guard(row, override, [
+          ...(row.status === "in_service" ? [] : hooks.startGuards),
+          ...hooks.closeGuards,
+        ]);
         for (const step of stepsOf(id))
           if (step.status === "started" || step.status === "planned")
             patchStep(step, {

@@ -55,6 +55,13 @@ const CLIENT_FIELDS: FieldMap = {
     maxLength: 60,
     search: true,
   },
+  skin_type: valueRef(
+    "eligibility_tag",
+    { term: "eligibilityTag" },
+    {
+      help: "Cihazlar bununla eşleşir.",
+    }
+  ),
   preferred_staff: {
     kind: "ref",
     label: "Tercih ettiği çalışan",

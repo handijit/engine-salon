@@ -31,10 +31,11 @@ const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
     "SELECT 1 FROM salon_appointment WHERE deleted_at IS NULL AND postpone_reason_code = ?",
   ],
   eligibility_tag: [
+    "SELECT 1 FROM salon_client WHERE deleted_at IS NULL AND skin_type_code = ?",
     "SELECT 1 FROM salon_resource_profile p WHERE p.deleted_at IS NULL AND EXISTS (SELECT 1 FROM json_each(p.eligibility_tags_json) t WHERE t.value = ?)",
   ],
   photo_angle: [
-    "SELECT 1 FROM salon_photo WHERE deleted_at IS NULL AND angle_code = ?",
+    "SELECT 1 FROM attachment_document WHERE deleted_at IS NULL AND angle = ?",
   ],
   objection: [
     "SELECT 1 FROM salon_consultation WHERE deleted_at IS NULL AND objection_code = ?",

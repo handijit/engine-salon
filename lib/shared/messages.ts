@@ -51,7 +51,11 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
 /** Every setting's value until the user changes it. */
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   "billing.discountLimitPct": 1_000,
+  "calendar.cancelHours": 24,
   "calendar.depositNoShowLimit": 2,
+  "documents.publishPlace": "",
+  "packages.lateRatePct": 0,
+  "packages.refundDays": 14,
   "messaging.text.appointment":
     "Merhaba {müşteri}, {tarih} günü saat {saat} için {hizmet} randevunuz oluşturuldu. {firma} {telefon}",
   "messaging.text.appointmentReminder":

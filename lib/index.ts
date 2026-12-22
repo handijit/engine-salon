@@ -10,6 +10,10 @@ export {
   SLIP_TYPES,
 } from "./shared/documents";
 export { salonError } from "./shared/errors";
+export * from "./shared/form-fields";
+export { CONSENT } from "./shared/print/consent";
+export { EVENT_CONTRACT, PACKAGE_CONTRACT } from "./shared/print/contracts";
+export * from "./shared/print/slips";
 export {
   VALUE_LIST_RECORDS,
   VALUE_LISTS,
@@ -37,7 +41,9 @@ export {
 } from "./shared/records";
 export * from "./shared/records/billing";
 export * from "./shared/records/calendar";
+export * from "./shared/records/cards";
 export * from "./shared/records/catalog";
+export * from "./shared/records/documents";
 export * from "./shared/records/packages";
 export * from "./shared/records/party";
 export * from "./shared/records/staff";

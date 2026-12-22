@@ -107,6 +107,12 @@ const EMPLOYEE = defineRecord({
       display: "name",
       table: "scheduling_resource",
     },
+    certificate: {
+      kind: "text",
+      label: "Belgesi",
+      maxLength: 120,
+      help: "Ustalık ya da kurs belgesi; bilgilendirme formunda yazar.",
+    },
     hours: {
       kind: "rows",
       label: "Çalışma saatleri",
