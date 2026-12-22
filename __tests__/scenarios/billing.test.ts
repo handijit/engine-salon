@@ -134,8 +134,23 @@ describe("a receipt", () => {
         payments: [{ method: "cash", amount: tl(359) }],
       })
     ).toBe("INVALID");
+    expect(salon.detail(id)).toMatchObject({ needsDiscountReason: true });
     salon.pay(id, 359, { discountReason: "Tanıdık" });
     expect(salon.detail(id).reason).toBe("İndirim nedeni: Tanıdık");
+  });
+
+  it("shows one payment with what it paid", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
+    salon.pay(id, 400);
+    const [paid] = salon.detail(id).payments;
+    expect(
+      salon.call("billing.payment.detail", { movement: paid!.id })
+    ).toMatchObject({ id: paid!.id, amount: tl(400), kind: "collection" });
+    expect(salon.refusal("billing.payment.detail", { movement: "yok" })).toBe(
+      "NOT_FOUND"
+    );
   });
 
   it("refuses what it cannot be", () => {

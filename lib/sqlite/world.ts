@@ -82,12 +82,13 @@ const createWorld = (
     track: undo.track,
     transaction,
   };
+  const clock = createCompanyClock(data);
   return {
     ...engine,
     program,
     data,
     operations,
-    clock: createCompanyClock(data),
+    clock,
     settings: createSettingStore(data, {
       table: SETTING_TABLE,
       defaults: SETTING_DEFAULTS,
@@ -99,7 +100,7 @@ const createWorld = (
       stylesheet,
     }),
     hooks,
-    services: createServices(context, hooks, {
+    services: createServices(context, clock, hooks, {
       client: program.term("client"),
       clientOf: program.term("client.gen"),
     }),

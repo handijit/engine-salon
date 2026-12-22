@@ -17,6 +17,15 @@ const RECEIPT_KINDS = Object.freeze([
   { value: "refund", label: "İade" },
 ] as const);
 
+/** Where a deposit stands (`salon_deposit.status`). */
+const DEPOSIT_STATUSES: Readonly<Record<string, string>> = Object.freeze({
+  requested: "İstendi",
+  held: "Alındı",
+  applied: "Mahsup edildi",
+  refunded: "İade",
+  forfeited: "Yandı",
+});
+
 /**
  * Fiş (`billing.receipt`): what a client had in one visit and how it was paid. Its lines, payments
  * and closing are the receipt page's own operations; the record opens one and names its client.
@@ -161,4 +170,4 @@ const INVOICE = defineRecord({
   print: false,
 });
 
-export { INVOICE, RECEIPT, RECEIPT_KINDS, RECEIPT_STATUSES };
+export { DEPOSIT_STATUSES, INVOICE, RECEIPT, RECEIPT_KINDS, RECEIPT_STATUSES };

@@ -9,10 +9,10 @@ import { ENGINE_TERMS } from "./terms";
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
   "today",
-  "clients",
-  "catalog",
-  "staff",
   "till",
+  "clients",
+  "products",
+  "staff",
   "reports",
 ] as const);
 

@@ -1,0 +1,174 @@
+import {
+  DuplicateNotice,
+  useNavigation,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import {
+  ProgramRecordDialog,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { formatPhone, FormGrid, FormGridItem, toast } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { ClientField, useSave } from "../kit";
+import type { Named } from "../kit";
+import type { Route } from "../routes";
+
+/** What a new client is asked for: at most seven fields (ux/salon.md section 2). */
+const NEW_FIELDS = [
+  "name",
+  "phone",
+  "gender",
+  "birth_date",
+  "source_channel",
+  "preferred_staff",
+  "warning_note",
+] as const;
+
+type Duplicate = {
+  readonly id: string;
+  readonly version: number;
+  readonly name: string;
+  readonly phone: string | null;
+  readonly client_no: string;
+};
+
+/** Yeni müşteri: saved, and a card that looks the same is offered to be made one with it. */
+const NewClientDialog = ({
+  onClose,
+}: {
+  readonly onClose: () => void;
+}): ReactElement => {
+  const { call, lower } = useEngine();
+  const navigation = useNavigation<Route>();
+  return (
+    <ProgramRecordDialog
+      record="client"
+      fields={NEW_FIELDS}
+      title={`Yeni ${lower("client")}`}
+      onClose={onClose}
+      onSaved={(row) => {
+        const id = String(row.id);
+        onClose();
+        navigation.navigate({ view: "client", id });
+        void call<readonly Duplicate[]>("party.duplicates.find", {
+          name: String(row["name"]),
+          phone: String(row["phone"]),
+          exclude: id,
+        }).then(
+          (found) => {
+            const [first] = found;
+            if (first !== undefined)
+              toast.warning(`Benzer bir kayıt var: ${first.name}`, {
+                description: `${first.client_no} · aynı kişiyse iki kaydı birleştirin.`,
+                action: {
+                  label: "Kaydı aç",
+                  onClick: () =>
+                    navigation.navigate({ view: "client", id: first.id }),
+                },
+              });
+          },
+          // The card is saved; only the hint is missing.
+          () => undefined
+        );
+      }}
+    />
+  );
+};
+
+/**
+ * Aynı kişiyi birleştir: the other card's receipts, account, deposits and alerts come to this
+ * one and it goes away; it cannot be taken apart again.
+ */
+const MergeDialog = ({
+  keep,
+  phone,
+  onClose,
+  onMerged,
+}: {
+  readonly keep: Named;
+  readonly phone: string | null;
+  readonly onClose: () => void;
+  readonly onMerged: () => void;
+}): ReactElement => {
+  const { call, lower } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [other, setOther] = useState<Named | null>(null);
+  const save = useSave(["merge"]);
+  const found = useLoad(
+    () =>
+      call<readonly Duplicate[]>("party.duplicates.find", {
+        name: keep.name,
+        ...(phone === null ? {} : { phone }),
+        exclude: keep.id,
+      }),
+    [keep.id]
+  );
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`${keep.name} ile birleştir`}
+      description={`Seçilen kaydın fişleri, hesabı, kaporaları ve uyarıları bu ${lower("client")} kaydına geçer; o kayıt kalkar. Geri alınamaz.`}
+      submitLabel="Birleştir"
+      isSubmitting={save.isSaving}
+      isSubmitDisabled={other === null}
+      submitDisabledReason="Birleştirilecek kaydı seçin."
+      error={save.error}
+      onSubmit={async () => {
+        if (other === null) return;
+        const isDone = await save.run(async () => {
+          const { version } = await call<{ version: number }>(
+            "party.client:get",
+            other.id
+          );
+          await call("party.duplicates.merge", {
+            keep: keep.id,
+            merge: other.id,
+            version,
+          });
+        });
+        if (!isDone) return;
+        toast.success("İki kayıt birleştirildi.");
+        onMerged();
+      }}
+      size="standard"
+      testId="merge-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <DuplicateNotice
+            title="Aynı kişi olabilecek kayıtlar"
+            candidates={(found.data ?? []).map((row) => ({
+              id: row.id,
+              label: row.name,
+              detail:
+                row.phone === null
+                  ? row.client_no
+                  : `${row.client_no} · ${formatPhone(row.phone)}`,
+            }))}
+            onOpen={(id) => navigation.navigate({ view: "client", id })}
+            onUse={(id) => {
+              const row = found.data?.find((each) => each.id === id);
+              if (row !== undefined) setOther({ id, name: row.name });
+            }}
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <ClientField
+            label="Birleştirilecek kayıt"
+            value={other}
+            onChange={setOther}
+            exclude={keep.id}
+            error={save.fieldError("merge")}
+            isRequired
+          />
+        </FormGridItem>
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export { MergeDialog, NewClientDialog };

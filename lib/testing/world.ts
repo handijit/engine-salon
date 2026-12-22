@@ -102,6 +102,10 @@ const createTestWorld = ({
             ...refusal.fields.map(
               ({ field, message }) => `${field}: ${message}`
             ),
+            // Why a whole load was refused: the step of the sample that did it.
+            ...(refusal.details === undefined
+              ? []
+              : [JSON.stringify(refusal.details)]),
           ].join(" ")
         ),
         {

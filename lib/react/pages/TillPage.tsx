@@ -1,0 +1,289 @@
+import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { ListPage, Reference, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  ProgramRecordDialog,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
+import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
+import { DataTable, formatMoney, StatusBadge } from "@handijitcom/ui";
+import type { DataTableColumn } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { countText, LIST_LIMIT, receiptBadge, useOpen } from "../kit";
+import type { Page, ReceiptListRow } from "../kit";
+import type { Route, TillTab } from "../routes";
+
+type InvoiceRow = SalesInvoiceRow & { readonly client: string };
+
+/** The columns of a list of receipts; a client's own visits leave their name out. */
+const useReceiptColumns = (
+  isOfClient = false
+): DataTableColumn<ReceiptListRow>[] => {
+  const { term } = useEngine();
+  const open = useOpen();
+  return [
+    {
+      key: "number",
+      label: "Fiş no",
+      isAlwaysVisible: true,
+      render: (row) => (row.number === "" ? "Açık fiş" : row.number),
+    },
+    {
+      key: "date",
+      label: "Tarih",
+      render: (row) => `${formatDay(row.date)} ${row.time}`,
+    },
+    ...(isOfClient
+      ? []
+      : [
+          {
+            key: "client",
+            label: term("client"),
+            isAlwaysVisible: true,
+            render: (row: ReceiptListRow) => (
+              <Reference
+                text={row.client_name}
+                onOpen={open("client", row.client)}
+              />
+            ),
+          },
+        ]),
+    {
+      key: "status",
+      label: "Durum",
+      render: (row) => {
+        const { label, tone } = receiptBadge(row.status);
+        return <StatusBadge tone={tone}>{label}</StatusBadge>;
+      },
+    },
+    {
+      key: "total",
+      label: "Tutar",
+      isMoney: true,
+      render: (row) => formatMoney(row.total),
+    },
+    {
+      key: "open",
+      label: "Kalan borç",
+      isMoney: true,
+      render: (row) => (row.open_debt === 0 ? "–" : formatMoney(row.open_debt)),
+    },
+  ];
+};
+
+/** "Yeni fiş": for a client on the books, or a name alone; it opens on its page. */
+const NewReceipt = ({
+  client,
+  onClose,
+}: {
+  readonly client?: string;
+  readonly onClose: () => void;
+}): ReactElement => {
+  const navigation = useNavigation<Route>();
+  return (
+    <ProgramRecordDialog
+      record="receipt"
+      fields={["client", "walk_in_name"]}
+      title="Yeni fiş"
+      submitLabel="Fişi aç"
+      {...(client === undefined ? {} : { initial: { client } })}
+      onClose={onClose}
+      onSaved={(row) => {
+        onClose();
+        navigation.navigate({ view: "receipt", id: String(row.id) });
+      }}
+    />
+  );
+};
+
+/** Kasa: what waits to be paid, the day's receipts, the invoices and the way to the day end. */
+const TillPage = ({
+  tab = "pending",
+}: {
+  readonly tab?: TillTab;
+}): ReactElement => {
+  const { call, term } = useEngine();
+  const navigation = useNavigation<Route>();
+  const open = useOpen();
+  const [search, setSearch] = useState("");
+  const [isAdding, setAdding] = useState(false);
+  const receiptColumns = useReceiptColumns();
+  const today = todayIso();
+  const receipts = (
+    filters: Readonly<Record<string, unknown>>,
+    limit: number,
+    text = ""
+  ): Promise<Page<ReceiptListRow>> =>
+    call("billing.receipt:list", {
+      filters,
+      limit,
+      ...(text === "" ? {} : { search: text }),
+    });
+  const counts = useLoad(async () => {
+    const [pending, day, invoices] = await Promise.all([
+      receipts({ status: ["open"] }, 1),
+      receipts({ date: { from: today, to: today } }, 1),
+      call<Page<unknown>>("billing.invoice:list", { limit: 1 }),
+    ]);
+    return {
+      pending: pending.total,
+      today: day.total,
+      invoices: invoices.total,
+    };
+  }, []);
+  const list = useLoad(
+    () =>
+      tab === "invoices"
+        ? Promise.resolve(null)
+        : receipts(
+            tab === "pending"
+              ? { status: ["open"] }
+              : // A search looks at every day: an old receipt is found here too.
+                search === ""
+                ? { date: { from: today, to: today } }
+                : {},
+            LIST_LIMIT,
+            search
+          ),
+    [tab, search]
+  );
+  const invoices = useLoad(
+    () =>
+      tab === "invoices"
+        ? call<Page<InvoiceRow>>("billing.invoice:list", {
+            limit: LIST_LIMIT,
+            ...(search === "" ? {} : { search }),
+          })
+        : Promise.resolve(null),
+    [tab, search]
+  );
+  const current = tab === "invoices" ? invoices : list;
+  const newReceipt = {
+    label: `Yeni ${term("receipt").toLocaleLowerCase("tr-TR")}`,
+    onClick: () => setAdding(true),
+  };
+  return (
+    <>
+      <ListPage
+        title="Kasa"
+        primaryAction={newReceipt}
+        tabs={{
+          items: [
+            {
+              id: "pending",
+              label: "Bekleyen fişler",
+              count: counts.data?.pending ?? null,
+            },
+            {
+              id: "today",
+              label: "Bugünkü fişler",
+              count: counts.data?.today ?? null,
+            },
+            {
+              id: "invoices",
+              label: "Faturalar",
+              count: counts.data?.invoices ?? null,
+            },
+            { id: "day-end", label: "Gün sonu" },
+          ],
+          activeId: tab,
+          onChange: (id) => {
+            setSearch("");
+            if (id === "day-end") navigation.navigate({ view: "day-end" });
+            else navigation.replace({ view: "till", tab: id as TillTab });
+          },
+        }}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder:
+            tab === "today"
+              ? "Fiş no ya da ad (bütün günler)"
+              : tab === "invoices"
+                ? "Fatura no ya da ad"
+                : "Fiş no ya da ad",
+        }}
+        moreActions={[
+          {
+            id: "day-ends",
+            label: "Geçmiş gün sonları",
+            onSelect: () => navigation.navigate({ view: "day-ends" }),
+          },
+        ]}
+        footer={{
+          count: countText(current.data, tab === "invoices" ? "fatura" : "fiş"),
+        }}
+        isLoading={current.isLoading && current.data === null}
+        error={current.error}
+        onRetry={current.reload}
+        isEmpty={current.data?.rows.length === 0}
+        isFiltered={search !== ""}
+        onClearFilter={() => setSearch("")}
+        empty={
+          tab === "invoices"
+            ? {
+                title: "Henüz fatura yok.",
+                description: "Fatura, ödemesi alınmış fişten kesilir.",
+              }
+            : {
+                title:
+                  tab === "pending"
+                    ? "Bekleyen fiş yok."
+                    : "Bugün henüz fiş yok.",
+                description: "Yeni fiş açıp hizmetleri ve ürünleri ekleyin.",
+                action: newReceipt,
+              }
+        }
+        testId="till"
+      >
+        {tab === "invoices" ? (
+          <DataTable<InvoiceRow>
+            label="Faturalar"
+            rows={invoices.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "invoice", id: row.id })
+            }
+            columns={invoiceTable(open)}
+          />
+        ) : (
+          <DataTable<ReceiptListRow>
+            label="Fişler"
+            rows={list.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "receipt", id: row.id })
+            }
+            columns={receiptColumns}
+          />
+        )}
+      </ListPage>
+      {isAdding && <NewReceipt onClose={() => setAdding(false)} />}
+    </>
+  );
+};
+
+/** The package's columns; the client's link is the client's page, not the ledger account's. */
+const invoiceTable = (
+  open: ReturnType<typeof useOpen>
+): DataTableColumn<InvoiceRow>[] =>
+  invoiceColumns<InvoiceRow>().map((column) => ({
+    ...column,
+    // The list comes in its own order; no heading sorts it.
+    isSortable: false,
+    ...(column.key === "party_name"
+      ? {
+          render: (row: InvoiceRow) => (
+            <Reference
+              text={row.party_name}
+              onOpen={open("client", row.client)}
+            />
+          ),
+        }
+      : {}),
+  }));
+
+export { NewReceipt, TillPage, useReceiptColumns };

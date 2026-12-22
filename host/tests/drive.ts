@@ -23,3 +23,12 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .getByRole("button", { name: section, exact: true })
     .click();
 };
+
+/** Opens the record of the row with `text`, by its first cell: a link in another opens its own. */
+export const openRow = (page: Page, text: RegExp): Promise<void> =>
+  page
+    .getByRole("row", { name: text })
+    .first()
+    .getByRole("cell")
+    .first()
+    .click();

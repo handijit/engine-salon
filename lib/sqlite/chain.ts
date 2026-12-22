@@ -19,6 +19,7 @@ import { SCHEDULING_MODULE } from "@handijitcom/domain-scheduling/sqlite";
 import { STOCK_MODULE } from "@handijitcom/domain-stock/sqlite";
 import { TAX_MODULE } from "@handijitcom/domain-tax/sqlite";
 import { TREASURY_MODULE } from "@handijitcom/domain-treasury/sqlite";
+import { WORKFLOW_MODULE } from "@handijitcom/workflow/sqlite";
 import { defineEngineModule } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
@@ -48,6 +49,7 @@ const PACKAGE_MODULES: readonly EngineModuleSpec[] = [
   EMPLOYEE_MODULE,
   ENTITLEMENT_MODULE,
   DYNAMIC_FORM_MODULE,
+  WORKFLOW_MODULE,
   CASE_FILE_MODULE,
   COMMISSION_MODULE,
 ];

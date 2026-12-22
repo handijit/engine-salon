@@ -24,10 +24,13 @@ const alias = [
   },
 ];
 
+const target = resolveBuildTarget(process.env);
+
 export default defineConfig({
   main: {
     define: {
-      __BUILD_TARGET__: JSON.stringify(resolveBuildTarget(process.env)),
+      __BUILD_TARGET__: JSON.stringify(target),
+      __IS_LOCAL_BUILD__: JSON.stringify(target.name === "local"),
       // Read here: the packed application has no stylesheet files to read at start.
       __DOCUMENT_CSS__: JSON.stringify(readDocumentCss()),
     },

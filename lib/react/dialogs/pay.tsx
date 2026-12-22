@@ -1,0 +1,243 @@
+import { formatDay, paymentBalance, todayIso } from "@handijitcom/app-kit";
+import { PaymentLines, WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { PaymentMethod, PaymentRow } from "@handijitcom/app-kit/react";
+import { useEngine } from "@handijitcom/app-kit/program-react";
+import {
+  Checkbox,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatMoney,
+  Input,
+  MoneyInput,
+  ReadOnlyValue,
+  Select,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { METHOD_OF, useSave, useStaff } from "../kit";
+import type { ReceiptDetail } from "../receipt";
+import { MethodField } from "./deposit";
+
+/** "Ödeme ekle" starts with the first: the till's own line is cash, the second is the card. */
+const METHODS: readonly PaymentMethod[] = ["card", "cash", "transfer"];
+/** The tip's choice for the day's shared pool. */
+const POOL = "pool";
+
+/** What cash is kept of the lines, once the change is given back. */
+const kept = (
+  lines: readonly PaymentRow[],
+  change: number
+): { method: string; amount: number }[] => {
+  let back = change;
+  return lines.flatMap(({ method, amount }) => {
+    const given = method === "cash" ? Math.min(back, amount ?? 0) : 0;
+    back -= given;
+    const left = (amount ?? 0) - given;
+    return left > 0 ? [{ method: METHOD_OF[method], amount: left }] : [];
+  });
+};
+
+/**
+ * Ödemeyi al: the ways it is paid, the deposits set off, a tip and, for a client on the books,
+ * what is left with the day it is to be paid.
+ */
+const PayDialog = ({
+  detail,
+  onClose,
+  onPaid,
+}: {
+  readonly detail: ReceiptDetail;
+  readonly onClose: () => void;
+  readonly onPaid: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const staff = useStaff();
+  const { receipt, totals, heldDeposits } = detail;
+  const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
+  const used = heldDeposits.filter((deposit) => !left.has(deposit.id));
+  const due = Math.max(
+    0,
+    totals.payable - used.reduce((sum, { amount }) => sum + amount, 0)
+  );
+  const [lines, setLines] = useState<readonly PaymentRow[]>(
+    due === 0 ? [] : [{ id: "first", method: "cash", amount: due }]
+  );
+  const [tip, setTip] = useState<number | null>(null);
+  const performers = [
+    ...new Set(detail.lines.flatMap(({ performer }) => performer ?? [])),
+  ];
+  const [tipFor, setTipFor] = useState<string>(
+    performers.length === 1 ? (performers[0] as string) : POOL
+  );
+  const [chosenTipMethod, setTipMethod] = useState<PaymentMethod | null>(null);
+  const tipMethod = chosenTipMethod ?? lines[0]?.method ?? "cash";
+  const [dueOn, setDueOn] = useState("");
+  const [reason, setReason] = useState("");
+  const save = useSave(["dueOn", "discountReason"]);
+  const balance = paymentBalance(due, lines, ["cash"]);
+  const isNamed = receipt.client !== null;
+  const isShort = balance.remaining > 0;
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`Ödemeyi al · ${receipt.client_name}`}
+      submitLabel={isShort ? "Veresiye kapat" : "Ödemeyi al"}
+      isSubmitting={save.isSaving}
+      isDirty={tip !== null || reason !== "" || dueOn !== ""}
+      error={save.error}
+      {...(balance.excess > 0
+        ? {
+            isSubmitDisabled: true,
+            submitDisabledReason:
+              "Alınan para fiş tutarından fazla; bahşişi ayrı yazın.",
+          }
+        : isShort && !isNamed
+          ? {
+              isSubmitDisabled: true,
+              submitDisabledReason:
+                "Borç bırakmak için fişte müşteri seçili olmalı.",
+            }
+          : {})}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("billing.receipt.pay", {
+            receipt: receipt.id,
+            payments: kept(lines, balance.change),
+            deposits: used.map(({ id }) => id),
+            tips:
+              tip === null || tip === 0
+                ? []
+                : [
+                    {
+                      staff: tipFor === POOL ? null : tipFor,
+                      amount: tip,
+                      method: METHOD_OF[tipMethod],
+                    },
+                  ],
+            dueOn: isShort && dueOn !== "" ? dueOn : null,
+            discountReason: reason.trim() === "" ? null : reason,
+          })
+        );
+        if (isDone) onPaid();
+      }}
+      size="standard"
+      testId="pay-dialog"
+    >
+      <FormGrid>
+        {heldDeposits.length > 0 && (
+          <FormGridItem span={12}>
+            <ReadOnlyValue
+              label="Fiş tutarı"
+              value={formatMoney(totals.payable)}
+            />
+            {heldDeposits.map((deposit) => (
+              <Checkbox
+                key={deposit.id}
+                label={`${formatDay(deposit.date)} tarihli ${formatMoney(deposit.amount)} kaporayı düş`}
+                checked={!left.has(deposit.id)}
+                onChange={(event) => {
+                  const next = new Set(left);
+                  if (event.target.checked) next.delete(deposit.id);
+                  else next.add(deposit.id);
+                  setLeft(next);
+                }}
+              />
+            ))}
+          </FormGridItem>
+        )}
+        <FormGridItem span={12}>
+          <PaymentLines
+            total={due}
+            lines={lines}
+            onChange={setLines}
+            methods={METHODS}
+          />
+        </FormGridItem>
+        {isShort && isNamed && (
+          <FormGridItem span={6}>
+            <Field
+              label="Kalanın ödeme tarihi"
+              hint={`${formatMoney(balance.remaining)} veresiye kalır.`}
+              error={save.fieldError("dueOn")}
+            >
+              {(props) => (
+                <DateField
+                  {...props}
+                  min={todayIso()}
+                  value={dueOn}
+                  onChange={(event) => setDueOn(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {detail.needsDiscountReason && (
+          <FormGridItem span={12}>
+            <Field
+              label="İndirim nedeni"
+              isRequired
+              error={save.fieldError("discountReason")}
+            >
+              {(props) => (
+                <Input
+                  {...props}
+                  value={reason}
+                  onChange={(event) => setReason(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        <FormGridItem span={6}>
+          <Field label="Bahşiş">
+            {(props) => (
+              <MoneyInput
+                {...props}
+                minorDigits={2}
+                currency="TL"
+                value={tip}
+                onChange={setTip}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        {tip !== null && tip > 0 && (
+          <>
+            <FormGridItem span={6}>
+              <Field label="Bahşiş kime">
+                {({ id }) => (
+                  <Select<string>
+                    id={id}
+                    label="Bahşiş kime"
+                    options={[
+                      { value: POOL, label: "Ortak havuz" },
+                      ...staff.map((person) => ({
+                        value: person.id,
+                        label: person.name,
+                      })),
+                    ]}
+                    value={tipFor}
+                    onChange={setTipFor}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+            <FormGridItem span={12}>
+              <MethodField
+                label="Bahşişin ödeme türü"
+                value={tipMethod}
+                onChange={setTipMethod}
+              />
+            </FormGridItem>
+          </>
+        )}
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+export { PayDialog };

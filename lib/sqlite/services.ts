@@ -1,9 +1,17 @@
 import { mergeRecords, readCompany } from "@handijitcom/data/sqlite";
+import { mergePermissions } from "@handijitcom/access";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
 import type { AssetService } from "@handijitcom/domain-asset/sqlite";
+import { createAttachmentStore } from "@handijitcom/domain-attachment/sqlite";
 import { BILLING_SCHEDULE_MOVEMENT_KINDS } from "@handijitcom/domain-billing-schedule";
 import { createBillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
 import type { BillingScheduleService } from "@handijitcom/domain-billing-schedule/sqlite";
+import {
+  CASE_FILE_PERMISSIONS,
+  CASE_FILE_TYPE,
+  CASE_FILE_WORKFLOW,
+} from "@handijitcom/domain-case-file";
+import { createCaseFileService } from "@handijitcom/domain-case-file/sqlite";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import {
   createCommercialDocumentService,
@@ -13,8 +21,11 @@ import type {
   CommercialDocumentService,
   SalesInvoices,
 } from "@handijitcom/domain-commercial-document/sqlite";
+import { createCommissionService } from "@handijitcom/domain-commission/sqlite";
+import { createDynamicFormService } from "@handijitcom/domain-dynamic-form/sqlite";
 import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
+import { createEntitlementService } from "@handijitcom/domain-entitlement/sqlite";
 import type { Account, AccountId, Contact } from "@handijitcom/domain-party";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
@@ -27,6 +38,7 @@ import {
   staffResources,
 } from "@handijitcom/domain-scheduling/sqlite";
 import type { StaffResources } from "@handijitcom/domain-scheduling/sqlite";
+import { createStockService } from "@handijitcom/domain-stock/sqlite";
 import { createTreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import type { TreasuryService } from "@handijitcom/domain-treasury/sqlite";
 import {
@@ -34,23 +46,41 @@ import {
   SALON_RECORD_TYPES,
   SLIP_TYPES,
 } from "@handijitcom/engine-salon";
-import type { EngineContext } from "@handijitcom/engine-kit/sqlite";
+import type {
+  CompanyClock,
+  EngineContext,
+} from "@handijitcom/engine-kit/sqlite";
+import { WORKFLOW_PERMISSIONS } from "@handijitcom/workflow";
+import { createWorkflowService } from "@handijitcom/workflow/sqlite";
 
 import type { ClientKeys, SalonHooks } from "./hooks";
+import {
+  createCardMove,
+  moveDerived,
+  moveReferences,
+  referencesTo,
+} from "./merge";
 import { SALON_TABLE, SALON_TABLES } from "./schema";
+
+/** Who a file's steps are written by: a program has no users, and the flow's ledger wants a name. */
+const PROGRAM_ACTOR = "program";
 
 /** The follow-ups' name of a client: their account, which a candidate's key carries. */
 const ACCOUNT_SUBJECT = "party.account";
 
-/** The engine's own columns that name a client, derived tables aside (their owners rebuild them). */
-const CLIENT_REFERENCES = SALON_TABLES.filter(
-  (table) => table.class !== "derived"
-).flatMap((table) =>
-  Object.entries(table.columns).flatMap(([column, { references }]) =>
-    references === SALON_TABLE.client.name
-      ? [{ table: table.name, column }]
-      : []
-  )
+const DERIVED_TABLES = SALON_TABLES.filter(
+  (table) => table.class === "derived"
+);
+const RECORD_TABLES = SALON_TABLES.filter((table) => table.class !== "derived");
+/** The engine's own columns that name a client, and those that name a contact (a lead's). */
+const CLIENT_REFERENCES = referencesTo(RECORD_TABLES, SALON_TABLE.client.name);
+const DERIVED_CLIENT_REFERENCES = referencesTo(
+  DERIVED_TABLES,
+  SALON_TABLE.client.name
+);
+const CONTACT_REFERENCES = referencesTo(RECORD_TABLES, "party_contact").filter(
+  // The client's own contact goes with the client.
+  ({ table }) => table !== SALON_TABLE.client.name
 );
 
 /** The domain packages' services of one open file. */
@@ -67,6 +97,12 @@ type SalonServices = {
   /** The staff in the plan, each a resource. */
   readonly plan: StaffResources;
   readonly assets: AssetService;
+  readonly attachments: ReturnType<typeof createAttachmentStore>;
+  readonly stock: ReturnType<typeof createStockService>;
+  readonly entitlements: ReturnType<typeof createEntitlementService>;
+  readonly forms: ReturnType<typeof createDynamicFormService>;
+  readonly commissions: ReturnType<typeof createCommissionService>;
+  readonly caseFiles: ReturnType<typeof createCaseFileService>;
   /** The client of a contact, with its account; a contact without one is no client. */
   readonly clientOf: (contactId: string) => ClientKeys | null;
 };
@@ -74,10 +110,14 @@ type SalonServices = {
 /** Makes the domain packages' services over the file, each told what the others need. */
 const createServices = (
   { data, events }: EngineContext,
+  clock: CompanyClock,
   hooks: SalonHooks,
   words: { readonly client: string; readonly clientOf: string }
 ): SalonServices => {
   const onEvent = events.emit;
+  // Whose moments are business facts (a till's day, a file's stage): they read the company's
+  // moment, which a sample moves to its past; every other row keeps the file's own stamp.
+  const facts = { ...data, now: clock.now };
 
   /** The client of a contact, with its account; a contact without one is no client. */
   const clientOf = (contactId: string): ClientKeys | null =>
@@ -91,9 +131,29 @@ const createServices = (
       )
       .get(contactId) as ClientKeys | undefined) ?? null;
 
+  /** Every package in the chain that names a card: a module's package is added here with its tables. */
+  const moveCard = createCardMove(() => ({
+    subjects: [
+      assets,
+      attachments,
+      caseFiles,
+      commissions,
+      employee,
+      entitlements,
+      followups,
+      forms,
+      products,
+      scheduling,
+      stock,
+    ],
+    accounts: [treasury, documents, billingSchedule],
+  }));
+
   /** Two contacts became one: their clients too, and everything that names the one that goes. */
   const mergeClients = (fromContact: string, toContact: string): void => {
     // Only `party.duplicates.merge` merges contacts, and it names two clients.
+    moveCard("party.contact", fromContact, toContact);
+    moveReferences(data, CONTACT_REFERENCES, fromContact, toContact);
     const from = clientOf(fromContact) as ClientKeys;
     const to = clientOf(toContact) as ClientKeys;
     // Whom both prefer is one link; the one that goes would meet it.
@@ -106,12 +166,14 @@ const createServices = (
              AND (k.kind = 'preferred' OR k.staff_id = salon_client_staff.staff_id))`
       )
       .run(data.now(), from.clientId, to.clientId);
+    moveDerived(data, DERIVED_CLIENT_REFERENCES, from.clientId, to.clientId);
     mergeRecords(data, {
       table: SALON_TABLE.client,
       fromId: from.clientId,
       toId: to.clientId,
       references: CLIENT_REFERENCES,
     });
+    moveCard(SALON_RECORD_TYPES.client, from.clientId, to.clientId);
     hooks.events.emit({ type: "salon.client.merged", from, to });
   };
 
@@ -121,7 +183,7 @@ const createServices = (
       (party.accounts.get(accountId as AccountId) as Account).contactId
     ) as Contact;
 
-  const treasury = createTreasuryService(data, {
+  const treasury = createTreasuryService(facts, {
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
@@ -161,10 +223,7 @@ const createServices = (
         : "Fişi olan kayıt silinmez; durumunu Pasif yapın.",
     onContactMerge: mergeClients,
     onAccountMerge: (from, to) => {
-      treasury.movePartyAccount(from as never, to as never);
-      documents.movePartyAccount(from, to);
-      billingSchedule.movePartyAccount(from as never, to as never);
-      followups.moveSubject(ACCOUNT_SUBJECT, from, to);
+      moveCard(ACCOUNT_SUBJECT, from, to);
     },
   });
   const billingSchedule = createBillingScheduleService(data, {
@@ -187,6 +246,36 @@ const createServices = (
       RESOURCE_KINDS.map(({ value }) => [value, {}])
     ),
   });
+  const employee = createEmployeeService(data, {
+    contacts: party.contacts,
+    onEvent,
+  });
+  const products = createProductService(data, { onEvent });
+  const assets = createAssetService(data, { onEvent });
+  const attachments = createAttachmentStore(data);
+  const stock = createStockService(data, { onEvent });
+  const entitlements = createEntitlementService(data, { onEvent });
+  const forms = createDynamicFormService(data, { onEvent });
+  const commissions = createCommissionService(data, {
+    staff: employee.staff,
+    onEvent,
+  });
+  // The two refer to each other: the files read their flow on every call.
+  const caseFiles = createCaseFileService(facts, {
+    workflow: () => workflow,
+    attachments,
+    actor: () => PROGRAM_ACTOR,
+  });
+  const workflow = createWorkflowService(facts, {
+    workflows: [CASE_FILE_WORKFLOW],
+    subjects: { [CASE_FILE_TYPE]: caseFiles.subject },
+    // No program has users (ORTAK): whoever is at the computer may do every step.
+    permissions: { has: () => true },
+    permissionRegistry: mergePermissions(
+      WORKFLOW_PERMISSIONS,
+      CASE_FILE_PERMISSIONS
+    ),
+  });
   return {
     party,
     treasury,
@@ -199,17 +288,20 @@ const createServices = (
       customer: { name: words.client, of: words.clientOf },
     }),
     followups,
-    employee: createEmployeeService(data, {
-      contacts: party.contacts,
-      onEvent,
-    }),
-    products: createProductService(data, { onEvent }),
+    employee,
+    products,
     scheduling,
     /** The staff in the plan, each a resource. */
     plan: staffResources(data, scheduling, {
       subjectType: SALON_RECORD_TYPES.staff,
     }),
-    assets: createAssetService(data, { onEvent }),
+    assets,
+    attachments,
+    stock,
+    entitlements,
+    forms,
+    commissions,
+    caseFiles,
     clientOf,
   };
 };

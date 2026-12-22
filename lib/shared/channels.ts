@@ -42,6 +42,7 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "billing.receipt.pay": "write",
     "billing.refund": "write",
     "billing.collect": "write",
+    "billing.payment.detail": "read",
     "billing.collect.reverse": "write",
     "billing.deposit.list": "read",
     "billing.deposit.take": "write",

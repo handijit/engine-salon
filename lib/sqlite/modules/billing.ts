@@ -204,7 +204,9 @@ const billingModule = (
     kind: row.kind,
     method: row.method,
     amount: row.amount,
+    currency: row.currency,
     date: row.date,
+    accountName: row.accountName,
     undo: row.undo,
     isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
   });
@@ -291,6 +293,8 @@ const billingModule = (
               .map(depositView),
       account: accountId === null ? null : account.state(accountId),
       dueOn: receipts.debtOf(receipt).dueOn,
+      needsDiscountReason:
+        receipt.status === "open" && receipts.isOverDiscountLimit(document),
       refundOf:
         receipt.refund_of_id === null
           ? null
@@ -587,6 +591,19 @@ const billingModule = (
           return collected(cash.sourceId);
         },
       }),
+      // A payment as its row in the client's statement opens it: its receipt, and taking it back.
+      "billing.payment.detail": operation({
+        input: z.object({ movement: id }),
+        run: ({ movement }) => {
+          const { sourceType, sourceId } = treasury.getMovement(
+            movement as never
+          );
+          const row = receipts
+            .movementsOf(sourceType as string, sourceId as string)
+            .find((each) => each.id === movement) as MovementListRow;
+          return paymentView(row);
+        },
+      }),
       "billing.collect.reverse": operation({
         input: z.object({ movement: id, reason }),
         write: true,
@@ -769,9 +786,12 @@ const billingModule = (
         input: z.object({ invoice: id }),
         run: ({ invoice: documentId }) => {
           const document = needInvoice(documentId);
+          const row = invoiceRow(document);
           return {
             document,
-            ...invoiceRow(document),
+            ...row,
+            receipt_number: receipts.documentOf(receipts.need(row.receipt))
+              .number,
             related: invoices.related(documentId),
           };
         },

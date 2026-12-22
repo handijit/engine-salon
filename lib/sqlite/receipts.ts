@@ -156,6 +156,8 @@ type Receipts = {
   ) => void;
   readonly removeLine: (receipt: ReceiptRow, id: string) => void;
   readonly discount: (receipt: ReceiptRow, amount: number) => void;
+  /** Whether what was taken off its full price needs a reason. */
+  readonly isOverDiscountLimit: (document: CommercialDocument) => boolean;
   readonly pay: (receipt: ReceiptRow, paying: Paying) => void;
   readonly refund: (
     receipt: ReceiptRow,
@@ -558,12 +560,15 @@ const createReceipts = (
       .run(clientId);
   };
 
-  hooks.events.on("salon.client.merged", ({ from, to }) => {
-    data.db
-      .prepare("DELETE FROM salon_client_stats WHERE client_id = ?")
-      .run(from.clientId);
+  hooks.events.on("salon.client.merged", ({ to }) => {
     refreshStats(to.clientId);
   });
+
+  const discountLimit = (): number => settings.read(DISCOUNT_LIMIT) as number;
+  const isOverDiscountLimit = ({ lines: rows, totals }: CommercialDocument) => {
+    const gross = rows.reduce((sum, line) => sum + line.grossAmount, 0);
+    return (gross - totals.payable) * 10_000 > gross * discountLimit();
+  };
 
   const pay = (receipt: ReceiptRow, paying: Paying): void => {
     const draft = documentOf(receipt);
@@ -571,15 +576,10 @@ const createReceipts = (
       throw salonError("INVALID", "Fişe önce hizmet ya da ürün ekleyin.");
     const accountId = accountOf(receipt);
     const { payable } = draft.totals;
-    const gross = draft.lines.reduce((sum, line) => sum + line.grossAmount, 0);
-    const limit = settings.read(DISCOUNT_LIMIT) as number;
-    if (
-      (gross - payable) * 10_000 > gross * limit &&
-      paying.discountReason === null
-    )
+    if (isOverDiscountLimit(draft) && paying.discountReason === null)
       throw salonError(
         "INVALID",
-        `İndirim %${String(limit / 100).replace(".", ",")} sınırını aşıyor; nedenini yazın.`,
+        `İndirim %${String(discountLimit() / 100).replace(".", ",")} sınırını aşıyor; nedenini yazın.`,
         "discountReason"
       );
     const paid = total(paying.payments);
@@ -801,6 +801,7 @@ const createReceipts = (
     needOpen,
     ofInvoice,
     opened,
+    isOverDiscountLimit,
     pay,
     paymentsOf,
     receive,

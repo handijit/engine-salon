@@ -1,0 +1,726 @@
+import { formatDay, todayIso } from "@handijitcom/app-kit";
+import {
+  ContentCard,
+  CustomerSideCard,
+  RecordPage,
+  Reference,
+  TableCard,
+  useNavigation,
+  useReadOnly,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import type { RecordAction, RecordNextStep } from "@handijitcom/app-kit/react";
+import {
+  ProgramRecordDialog,
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { DEPOSIT_STATUSES } from "@handijitcom/engine-salon";
+import {
+  Combobox,
+  ConfirmDialog,
+  DataTable,
+  FormGrid,
+  FormGridItem,
+  formatMoney,
+  ReadOnlyValue,
+  StatusBadge,
+  toast,
+  TotalsList,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { CollectFor } from "../dialogs/collect";
+import { DiscountDialog, LineDialog } from "../dialogs/line";
+import { PayDialog } from "../dialogs/pay";
+import { PaymentDialog } from "../dialogs/payment";
+import type { Payment } from "../dialogs/payment";
+import { RefundDialog } from "../dialogs/refund";
+import { METHOD_LABELS, receiptBadge, useOpen } from "../kit";
+import { quantityText } from "../receipt";
+import type { ReceiptDetail, ReceiptLine } from "../receipt";
+import type { Route } from "../routes";
+
+/** What the search box of a receipt finds (`billing.items.find`). */
+type FoundItem = {
+  readonly kind: "service" | "product";
+  readonly item: string;
+  readonly name: string;
+  /** price4. */
+  readonly price: number | null;
+  readonly regions: readonly {
+    readonly id: string;
+    readonly label: string;
+    readonly price: number;
+  }[];
+};
+type Choice = {
+  readonly value: string;
+  readonly label: string;
+  readonly line: {
+    readonly kind: string;
+    readonly item: string;
+    readonly attribute: string | null;
+  };
+};
+
+const priceText = (price: number | null): string =>
+  price === null ? "" : ` · ${formatMoney(Math.round(price / 100))}`;
+
+/** A service of regions is one choice per region: its price is the region's. */
+const choicesOf = (found: readonly FoundItem[]): Choice[] =>
+  found.flatMap(({ kind, item, name, price, regions }): Choice[] =>
+    regions.length === 0
+      ? [
+          {
+            value: item,
+            label: `${name}${priceText(price)}`,
+            line: { kind, item, attribute: null },
+          },
+        ]
+      : regions.map((region) => ({
+          value: `${item}/${region.id}`,
+          label: `${name}, ${region.label}${priceText(region.price)}`,
+          line: { kind, item, attribute: region.id },
+        }))
+  );
+
+/** "Hizmet ya da ürün ekle": found by name or barcode, on the receipt with one choice. */
+const AddLine = ({
+  receipt,
+  performer,
+  onAdded,
+}: {
+  readonly receipt: string;
+  /** Who did the line before: most often the same person. */
+  readonly performer: string | null;
+  readonly onAdded: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const isReadOnly = useReadOnly() !== null;
+  const [search, setSearch] = useState("");
+  const found = useLoad(
+    () => call<readonly FoundItem[]>("billing.items.find", { search }),
+    [search]
+  );
+  const choices = choicesOf(found.data ?? []);
+  const add = async (value: string | null): Promise<void> => {
+    const choice = choices.find((each) => each.value === value);
+    if (choice === undefined) return;
+    try {
+      await call("billing.receipt.addLine", {
+        receipt,
+        ...choice.line,
+        ...(choice.line.kind === "service" ? { performer } : {}),
+      });
+      setSearch("");
+      onAdded();
+    } catch (cause) {
+      toast.error(sayError(cause));
+    }
+  };
+  return (
+    <div className="salon-add-line">
+      <Combobox<string>
+        label="Hizmet ya da ürün ekle"
+        options={choices.map(({ value, label }) => ({ value, label }))}
+        value={null}
+        onChange={(value) => void add(value)}
+        onSearch={setSearch}
+        isLoading={found.isLoading}
+        isClearable={false}
+        isDisabled={isReadOnly}
+        labels={{
+          placeholder: "Hizmet ya da ürün ekle",
+          searchPlaceholder: "Ad ya da barkod",
+          emptyMessage: "Bulunamadı.",
+        }}
+        testId="add-line"
+      />
+    </div>
+  );
+};
+
+type Dialog =
+  | {
+      readonly kind:
+        "pay" | "discount" | "refund" | "collect" | "who" | "remove";
+    }
+  | { readonly kind: "line"; readonly line: ReceiptLine }
+  | { readonly kind: "payment"; readonly movement: string };
+
+/** Fiş: what was done and sold, how it was paid, what is left; then its refund and invoice. */
+const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
+  const { call, print, term, lower } = useEngine();
+  const navigation = useNavigation<Route>();
+  const open = useOpen();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const load = useLoad(
+    () => call<ReceiptDetail>("billing.receipt.detail", { receipt: id }),
+    [id]
+  );
+  const detail = load.data;
+  const receipt = detail?.receipt ?? null;
+  const isOpen = receipt?.status === "open";
+  const isSale = receipt?.kind === "sale";
+  const badge = receipt === null ? null : receiptBadge(receipt.status);
+  const client =
+    receipt === null || receipt.client === null
+      ? null
+      : { id: receipt.client, name: receipt.client_name };
+  const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    load.reload();
+  };
+
+  const act = async (work: () => Promise<void>): Promise<void> => {
+    try {
+      await work();
+    } catch (cause) {
+      toast.error(sayError(cause));
+      load.reload();
+    }
+  };
+  /** Fatura kes: prepared and issued at once; what stops it is shown on the draft's page. */
+  const invoice = (): void =>
+    void act(async () => {
+      const made = await call<{ id: string; version: number }>(
+        isSale ? "billing.invoice.draft" : "billing.invoice.return",
+        { receipt: id }
+      );
+      await call("billing.invoice.issue", {
+        invoice: made.id,
+        version: made.version,
+      }).then(
+        () => toast.success("Fatura kesildi."),
+        (cause: unknown) => toast.error(sayError(cause))
+      );
+      navigation.navigate({ view: "invoice", id: made.id });
+    });
+  const removeLine = (line: ReceiptLine): void =>
+    void act(async () => {
+      await call("billing.receipt.removeLine", { receipt: id, line: line.id });
+      load.reload();
+      toast.success(`${line.name} fişten çıkarıldı.`);
+    });
+
+  const nextStep = (): RecordNextStep | null => {
+    if (detail === null || receipt === null) return null;
+    if (isOpen)
+      return {
+        label: "Ödemeyi al",
+        isWrite: true,
+        onClick: () => setDialog({ kind: "pay" }),
+        ...(detail.lines.length > 0
+          ? {}
+          : {
+              isDisabled: true,
+              disabledReason: "Fişe önce hizmet ya da ürün ekleyin.",
+            }),
+      };
+    if (receipt.open_debt > 0 && client !== null)
+      return {
+        label: "Tahsil et",
+        isWrite: true,
+        onClick: () => setDialog({ kind: "collect" }),
+      };
+    return detail.invoice === null && client !== null
+      ? {
+          label: isSale ? "Fatura kes" : "İade faturası kes",
+          isWrite: true,
+          onClick: invoice,
+        }
+      : null;
+  };
+  const step = nextStep();
+  const actions: RecordAction[] =
+    detail === null || receipt === null
+      ? []
+      : isOpen
+        ? [
+            {
+              id: "discount",
+              label: "Fişe indirim",
+              isWrite: true,
+              onSelect: () => setDialog({ kind: "discount" }),
+            },
+            {
+              id: "who",
+              label: `${term("client")} bilgisini değiştir`,
+              isWrite: true,
+              onSelect: () => setDialog({ kind: "who" }),
+            },
+            {
+              id: "remove",
+              label: "Fişi sil",
+              isDanger: true,
+              onSelect: () => setDialog({ kind: "remove" }),
+            },
+          ]
+        : [
+            {
+              id: "print",
+              label: "Yazdır",
+              onSelect: () => void print({ output: "receipt", record: id }),
+            },
+            ...(detail.invoice === null
+              ? receipt.open_debt > 0 && client !== null
+                ? [
+                    {
+                      id: "invoice",
+                      label: "Fatura kes",
+                      isWrite: true,
+                      onSelect: invoice,
+                    },
+                  ]
+                : []
+              : [
+                  {
+                    id: "open-invoice",
+                    label: "Faturayı aç",
+                    onSelect: () =>
+                      navigation.navigate({
+                        view: "invoice",
+                        id: (detail.invoice as { id: string }).id,
+                      }),
+                  },
+                ]),
+            ...(isSale && detail.lines.some((line) => line.left > 0)
+              ? [
+                  {
+                    id: "refund",
+                    label: "Fişi iade et",
+                    isWrite: true,
+                    onSelect: () => setDialog({ kind: "refund" }),
+                  },
+                ]
+              : []),
+          ];
+
+  return (
+    <>
+      <RecordPage
+        title={
+          receipt === null
+            ? term("receipt")
+            : `${receipt.number === "" ? "Açık fiş" : receipt.number} · ${receipt.client_name}`
+        }
+        reference={
+          receipt === null
+            ? ""
+            : receipt.number === ""
+              ? "Açık fiş"
+              : receipt.number
+        }
+        {...(badge === null ? {} : { status: badge })}
+        {...(receipt === null
+          ? {}
+          : {
+              meta: `${formatDay(receipt.date)} ${receipt.time} · ${formatMoney(receipt.total)}`,
+            })}
+        back={{
+          label: "Kasa",
+          onClick: () => navigation.navigate({ view: "till" }),
+        }}
+        {...(step === null ? {} : { nextStep: step })}
+        actions={actions}
+        isLoading={load.isLoading && detail === null}
+        error={load.error}
+        onRetry={load.reload}
+        testId="receipt"
+        {...(client === null || detail === null || detail.account === null
+          ? {}
+          : {
+              side: (
+                <CustomerSideCard
+                  name={client.name}
+                  onOpen={() =>
+                    navigation.navigate({ view: "client", id: client.id })
+                  }
+                  balance={{ ...detail.account, today: todayIso() }}
+                />
+              ),
+            })}
+        tabs={[
+          {
+            id: "lines",
+            label: term("receipt"),
+            frame: "cards",
+            content:
+              detail === null || receipt === null ? null : (
+                <>
+                  <TableCard
+                    title={isSale ? "Hizmetler ve ürünler" : "İade edilenler"}
+                    {...(isOpen
+                      ? {
+                          toolbar: (
+                            <AddLine
+                              receipt={id}
+                              performer={
+                                detail.lines.findLast(
+                                  (line) => line.performer !== null
+                                )?.performer ?? null
+                              }
+                              onAdded={load.reload}
+                            />
+                          ),
+                        }
+                      : {})}
+                    totals={<Totals detail={detail} />}
+                  >
+                    <DataTable<ReceiptLine>
+                      label="Fişin satırları"
+                      rows={detail.lines}
+                      getRowKey={(line) => line.id}
+                      emptyMessage="Fişte henüz satır yok; yukarıdan hizmet ya da ürün ekleyin."
+                      {...(isOpen
+                        ? {
+                            onRowActivate: (line: ReceiptLine) =>
+                              setDialog({ kind: "line", line }),
+                          }
+                        : {})}
+                      columns={[
+                        {
+                          key: "name",
+                          label: "Hizmet ya da ürün",
+                          isAlwaysVisible: true,
+                          render: (line) => line.name,
+                        },
+                        {
+                          key: "performer",
+                          label: "Yapan",
+                          render: (line) => (
+                            <Reference
+                              text={line.performerName ?? line.sellerName}
+                              onOpen={open(
+                                "employee",
+                                line.performer ?? line.seller
+                              )}
+                            />
+                          ),
+                        },
+                        {
+                          key: "quantity",
+                          label: "Adet",
+                          isNumeric: true,
+                          render: (line) => quantityText(line.quantity),
+                        },
+                        {
+                          key: "price",
+                          label: "Fiyat",
+                          isMoney: true,
+                          render: (line) =>
+                            formatMoney(Math.round(line.unitPrice / 100)),
+                        },
+                        {
+                          key: "total",
+                          label: "Tutar",
+                          isMoney: true,
+                          render: (line) => formatMoney(line.total),
+                        },
+                        ...(isOpen
+                          ? [
+                              {
+                                key: "actions",
+                                srLabel: "İşlemler",
+                                isPrintHidden: true,
+                                render: (line: ReceiptLine) => (
+                                  <WriteButton
+                                    variant={UIVariant.GHOST}
+                                    size={UISize.XSMALL}
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      removeLine(line);
+                                    }}
+                                  >
+                                    Çıkar
+                                  </WriteButton>
+                                ),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
+                  </TableCard>
+                  {!isOpen && (
+                    <Payments
+                      detail={detail}
+                      onOpen={(movement) =>
+                        setDialog({ kind: "payment", movement })
+                      }
+                    />
+                  )}
+                  <Links detail={detail} />
+                </>
+              ),
+          },
+        ]}
+      />
+      {detail === null || dialog === null ? null : dialog.kind === "pay" ? (
+        <PayDialog
+          detail={detail}
+          onClose={close}
+          onPaid={() => {
+            changed();
+            toast.success("Fiş kapandı.", {
+              action: {
+                label: "Fişi yazdır",
+                onClick: () => void print({ output: "receipt", record: id }),
+              },
+            });
+          }}
+        />
+      ) : dialog.kind === "line" ? (
+        <LineDialog
+          receipt={id}
+          line={dialog.line}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "discount" ? (
+        <DiscountDialog
+          receipt={id}
+          amount={detail.totals.discount}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "refund" ? (
+        <RefundDialog
+          detail={detail}
+          onClose={close}
+          onRefunded={(refund) => {
+            close();
+            toast.success("İade yapıldı.");
+            navigation.navigate({ view: "receipt", id: refund });
+          }}
+        />
+      ) : dialog.kind === "collect" && client !== null ? (
+        <CollectFor
+          client={client}
+          suggested={detail.receipt.open_debt}
+          onClose={close}
+          onCollected={changed}
+        />
+      ) : dialog.kind === "payment" ? (
+        <PaymentDialog
+          movement={dialog.movement}
+          onClose={close}
+          onChanged={changed}
+        />
+      ) : dialog.kind === "who" ? (
+        <ProgramRecordDialog
+          record="receipt"
+          row={detail.receipt}
+          fields={["client", "walk_in_name"]}
+          title={`Fişin ${lower("client.plural")}`}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : (
+        <ConfirmDialog
+          isOpen
+          variant="destructive"
+          title="Fiş silinsin mi?"
+          description="Ödemesi alınmamış fiş listeden kalkar."
+          confirmLabel="Fişi sil"
+          onClose={close}
+          onConfirm={() =>
+            act(async () => {
+              const { version } = detail.receipt;
+              const gone = await call<{ version: number }>(
+                "billing.receipt:remove",
+                { id, version }
+              );
+              navigation.navigate({ view: "till" });
+              toast.success("Fiş silindi.", {
+                action: {
+                  label: "Geri al",
+                  onClick: () =>
+                    void act(async () => {
+                      await call("billing.receipt:restore", {
+                        id,
+                        version: gone.version,
+                      });
+                      navigation.navigate({ view: "receipt", id });
+                    }),
+                },
+              });
+            })
+          }
+        />
+      )}
+    </>
+  );
+};
+
+/** The receipt's money, from the lines down to what is owed. */
+const Totals = ({
+  detail: { receipt, totals, lines },
+}: {
+  readonly detail: ReceiptDetail;
+}): ReactElement => {
+  const lineTotal = lines.reduce((sum, line) => sum + line.total, 0);
+  return (
+    <TotalsList
+      items={[
+        ...(totals.discount === 0
+          ? []
+          : [
+              { term: "Ara toplam", description: formatMoney(lineTotal) },
+              {
+                term: "İndirim",
+                description: `-${formatMoney(totals.discount)}`,
+              },
+            ]),
+        { term: "İçindeki KDV", description: formatMoney(totals.vat) },
+        {
+          term: "Toplam (KDV dahil)",
+          description: formatMoney(totals.payable),
+          isTotal: true,
+        },
+        ...(receipt.open_debt > 0
+          ? [
+              {
+                term: "Kalan borç",
+                description: formatMoney(receipt.open_debt),
+                isTotal: true,
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+};
+
+/** How a closed receipt was paid: the money, the deposits set off and the tips. */
+const Payments = ({
+  detail,
+  onOpen,
+}: {
+  readonly detail: ReceiptDetail;
+  readonly onOpen: (movement: string) => void;
+}): ReactElement => {
+  type Row = {
+    readonly id: string;
+    readonly what: string;
+    readonly amount: number;
+    readonly day: string;
+    readonly state: ReactElement | null;
+    readonly movement: string | null;
+  };
+  const whatOf = (payment: Payment): string =>
+    `${payment.kind === "refund" ? "Para iadesi" : payment.kind === "tip" ? "Bahşiş" : "Ödeme"} · ${METHOD_LABELS[payment.method ?? ""] ?? ""}`;
+  const rows: Row[] = [
+    ...detail.payments.map((payment) => ({
+      id: payment.id,
+      what: whatOf(payment),
+      amount: payment.amount,
+      day: formatDay(payment.date),
+      state: payment.isTakenBack ? (
+        <StatusBadge tone="neutral">Geri alındı</StatusBadge>
+      ) : null,
+      movement: payment.id,
+    })),
+    ...detail.deposits.map((deposit) => ({
+      id: deposit.id,
+      what: "Kapora",
+      amount: deposit.amount,
+      day: formatDay(deposit.date),
+      state: (
+        <StatusBadge tone="success">
+          {DEPOSIT_STATUSES[deposit.status] ?? ""}
+        </StatusBadge>
+      ),
+      movement: null,
+    })),
+  ];
+  return (
+    <TableCard title="Ödemeler">
+      <DataTable<Row>
+        label="Ödemeler"
+        rows={rows}
+        getRowKey={(row) => row.id}
+        emptyMessage="Bu fişte para alınmadı; tamamı veresiye."
+        onRowActivate={(row) => {
+          if (row.movement !== null) onOpen(row.movement);
+        }}
+        columns={[
+          {
+            key: "what",
+            label: "Ödeme",
+            isAlwaysVisible: true,
+            render: (row) => row.what,
+          },
+          { key: "day", label: "Tarih", render: (row) => row.day },
+          { key: "state", label: "Durum", render: (row) => row.state ?? "–" },
+          {
+            key: "amount",
+            label: "Tutar",
+            isMoney: true,
+            render: (row) => formatMoney(row.amount),
+          },
+        ]}
+      />
+    </TableCard>
+  );
+};
+
+/** What belongs to the receipt: its due day, its reason, tips' owners, refunds and invoice. */
+const Links = ({
+  detail,
+}: {
+  readonly detail: ReceiptDetail;
+}): ReactElement | null => {
+  const open = useOpen();
+  const facts = [
+    ...(detail.dueOn === null
+      ? []
+      : [{ label: "Ödeme tarihi", value: formatDay(detail.dueOn) }]),
+    ...(detail.reason === null ? [] : [{ label: "Not", value: detail.reason }]),
+    ...detail.tips.map((tip) => ({
+      label: "Bahşiş",
+      value: `${formatMoney(tip.amount)} · ${tip.staffName ?? "Ortak havuz"}`,
+    })),
+    ...(detail.refundOf === null
+      ? []
+      : [
+          {
+            label: "İade edilen fiş",
+            value: detail.refundOf.number,
+            onOpen: open("receipt", detail.refundOf.id),
+          },
+        ]),
+    ...detail.refunds.map((refund) => ({
+      label: "İade fişi",
+      value: `${refund.number} · ${formatMoney(refund.total)}`,
+      onOpen: open("receipt", refund.id),
+    })),
+    ...(detail.invoice === null
+      ? []
+      : [
+          {
+            label: "Fatura",
+            value: detail.invoice.number ?? "Taslak",
+            onOpen: open("invoice", detail.invoice.id),
+          },
+        ]),
+  ] as readonly { label: string; value: string; onOpen?: () => void }[];
+  return facts.length === 0 ? null : (
+    <ContentCard title="Bilgiler">
+      <FormGrid>
+        {facts.map((fact) => (
+          <FormGridItem key={`${fact.label}${fact.value}`} span={4}>
+            <ReadOnlyValue {...fact} />
+          </FormGridItem>
+        ))}
+      </FormGrid>
+    </ContentCard>
+  );
+};
+
+export { ReceiptPage };

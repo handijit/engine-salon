@@ -1,0 +1,806 @@
+import { formatDay, todayIso } from "@handijitcom/app-kit";
+import {
+  AccountState,
+  ContentCard,
+  RecordPage,
+  Reference,
+  StatementTable,
+  TableCard,
+  useAccountStatus,
+  useNavigation,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
+import {
+  ProgramRecordDialog,
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { CLIENT_STATUSES, DEPOSIT_STATUSES } from "@handijitcom/engine-salon";
+import {
+  Alert,
+  ConfirmDialog,
+  DataTable,
+  DateField,
+  Field,
+  FormGrid,
+  FormGridItem,
+  formatMoney,
+  formatPhone,
+  ReadOnlyValue,
+  StatusBadge,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { StatusTone } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { MergeDialog } from "../dialogs/client";
+import { CollectFor } from "../dialogs/collect";
+import { DepositDialog } from "../dialogs/deposit";
+import { PaymentDialog } from "../dialogs/payment";
+import { ReasonDialog } from "../dialogs/reason";
+import { LIST_LIMIT, useOpen, useSave } from "../kit";
+import type {
+  AccountNow,
+  ClientRow,
+  Named,
+  Page,
+  ReceiptListRow,
+} from "../kit";
+import type { Deposit } from "../receipt";
+import type { Route } from "../routes";
+import { useSlots } from "../slots";
+import { NewReceipt, useReceiptColumns } from "./TillPage";
+
+type AlertRow = {
+  readonly id: string;
+  readonly kind: string;
+  readonly body: string;
+  readonly requiresAck: boolean;
+  readonly openedOn: string;
+};
+type Debt = {
+  readonly movement: string;
+  readonly receipt: string | null;
+  readonly label: string;
+  readonly date: string;
+  readonly open: number;
+  readonly dueOn: string | null;
+  readonly isOverdue: boolean;
+};
+/** `party.client.summary`. */
+type Summary = {
+  readonly client: ClientRow & {
+    readonly preferred_staff: string | null;
+    readonly tax_number: string | null;
+  };
+  readonly preferredStaff: string | null;
+  readonly account: AccountNow;
+  readonly alerts: readonly AlertRow[];
+};
+type StatementLine = Omit<StatementRow, "document"> & {
+  readonly document: string;
+  readonly documentId: string;
+  readonly label: string;
+};
+
+const CARD_FIELDS = [
+  "name",
+  "phone",
+  "email",
+  "gender",
+  "birth_date",
+  "source_channel",
+  "campaign_code",
+  "preferred_staff",
+  "client_status",
+  "deposit_required",
+  "warning_note",
+] as const;
+/** What an invoice's e-document needs of the client, in its own dialog. */
+const INVOICE_FIELDS = [
+  "tax_number",
+  "tax_office",
+  "address",
+  "district",
+  "city",
+] as const;
+
+const DEPOSIT_TONES: Readonly<Record<string, StatusTone>> = {
+  requested: "warning",
+  held: "info",
+  applied: "success",
+  refunded: "neutral",
+  forfeited: "neutral",
+};
+
+/** The statement's first range: from the first day of last month up to today. */
+const firstRange = (): StatementRange => {
+  const today = todayIso();
+  const [year, month] = today.split("-").map(Number) as [number, number];
+  return {
+    from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
+    to: today,
+  };
+};
+
+type Dialog =
+  | {
+      readonly kind:
+        | "edit"
+        | "invoice"
+        | "collect"
+        | "deposit"
+        | "merge"
+        | "receipt"
+        | "alert"
+        | "remove";
+    }
+  | { readonly kind: "close-alert"; readonly alert: AlertRow }
+  | { readonly kind: "forfeit"; readonly deposit: Deposit }
+  | { readonly kind: "payment"; readonly movement: string }
+  | { readonly kind: "due"; readonly debt: Debt };
+
+/** Müşteri: the card, the visits and the account; what must be known stands on top. */
+const ClientPage = ({
+  id,
+  tab = "summary",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
+  const { call, term, lower } = useEngine();
+  const navigation = useNavigation<Route>();
+  const slots = useSlots();
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  // What the tabs read again after an act.
+  const [round, setRound] = useState(0);
+  const load = useLoad(
+    () => call<Summary>("party.client.summary", { client: id }),
+    [id, round]
+  );
+  const summary = load.data;
+  const client = summary?.client ?? null;
+  const balance = {
+    balance: summary?.account.balance ?? 0,
+    dueDate: summary?.account.dueDate ?? null,
+    today: todayIso(),
+  };
+  const status = useAccountStatus(balance);
+  const named: Named = { id, name: client?.name ?? "" };
+  const close = (): void => setDialog(null);
+  const changed = (): void => {
+    close();
+    setRound((value) => value + 1);
+  };
+  const act = async (work: () => Promise<void>): Promise<void> => {
+    try {
+      await work();
+    } catch (cause) {
+      toast.error(sayError(cause));
+    }
+  };
+  const newReceipt = {
+    label: "Yeni fiş",
+    onClick: () => setDialog({ kind: "receipt" }),
+  };
+  const owes = balance.balance > 0;
+  return (
+    <>
+      <RecordPage
+        title={client?.name ?? term("client")}
+        {...(client === null
+          ? {}
+          : {
+              status,
+              meta: [
+                client.client_no,
+                client.phone === null ? null : formatPhone(client.phone),
+                client.last_visit === null
+                  ? "Henüz gelmedi"
+                  : `Son ziyaret ${formatDay(client.last_visit)}`,
+              ]
+                .filter(Boolean)
+                .join(" · "),
+            })}
+        back={{
+          label: term("client.plural"),
+          onClick: () => navigation.navigate({ view: "clients" }),
+        }}
+        nextStep={
+          owes
+            ? {
+                label: "Tahsil et",
+                isWrite: true,
+                onClick: () => setDialog({ kind: "collect" }),
+              }
+            : { ...newReceipt, isWrite: true }
+        }
+        actions={[
+          ...(owes
+            ? [
+                {
+                  id: "receipt",
+                  label: newReceipt.label,
+                  isWrite: true,
+                  onSelect: newReceipt.onClick,
+                },
+              ]
+            : []),
+          {
+            id: "edit",
+            label: "Düzenle",
+            isWrite: true,
+            onSelect: () => setDialog({ kind: "edit" }),
+          },
+          {
+            id: "alert",
+            label: "Uyarı ekle",
+            isWrite: true,
+            onSelect: () => setDialog({ kind: "alert" }),
+          },
+          {
+            id: "deposit",
+            label: "Kapora al",
+            isWrite: true,
+            onSelect: () => setDialog({ kind: "deposit" }),
+          },
+          {
+            id: "invoice",
+            label: "Fatura bilgileri",
+            isWrite: true,
+            onSelect: () => setDialog({ kind: "invoice" }),
+          },
+          {
+            id: "merge",
+            label: "Aynı kişiyi birleştir",
+            isWrite: true,
+            onSelect: () => setDialog({ kind: "merge" }),
+          },
+          {
+            id: "remove",
+            label: `${term("client.acc").charAt(0).toLocaleUpperCase("tr-TR")}${term("client.acc").slice(1)} sil`,
+            isDanger: true,
+            onSelect: () => setDialog({ kind: "remove" }),
+          },
+        ]}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "client", id, tab: next })
+        }
+        isLoading={load.isLoading && summary === null}
+        error={load.error}
+        onRetry={load.reload}
+        testId="client"
+        tabs={[
+          {
+            id: "summary",
+            label: "Özet",
+            frame: "cards",
+            content:
+              summary === null ? null : (
+                <SummaryTab
+                  summary={summary}
+                  balance={balance}
+                  onCloseAlert={(alert) =>
+                    setDialog({ kind: "close-alert", alert })
+                  }
+                />
+              ),
+          },
+          {
+            id: "visits",
+            label: "Ziyaretler",
+            frame: "cards",
+            content: <VisitsTab key={round} client={id} />,
+          },
+          ...(slots.clientTabs ?? []).map(({ render, ...slot }) => ({
+            ...slot,
+            frame: "cards" as const,
+            content: render(id),
+          })),
+          {
+            id: "account",
+            label: "Hesap",
+            frame: "cards",
+            content: (
+              <AccountTab
+                key={round}
+                client={id}
+                onPayment={(movement) =>
+                  setDialog({ kind: "payment", movement })
+                }
+                onDue={(debt) => setDialog({ kind: "due", debt })}
+                onForfeit={(deposit) => setDialog({ kind: "forfeit", deposit })}
+              />
+            ),
+          },
+        ]}
+      />
+      {client === null || dialog === null ? null : dialog.kind === "edit" ? (
+        <ProgramRecordDialog
+          record="client"
+          row={client}
+          fields={CARD_FIELDS}
+          title={client.name}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "invoice" ? (
+        <ProgramRecordDialog
+          record="client"
+          row={client}
+          fields={INVOICE_FIELDS}
+          title={`Fatura bilgileri · ${client.name}`}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "collect" ? (
+        <CollectFor
+          client={named}
+          suggested={balance.balance}
+          onClose={close}
+          onCollected={changed}
+        />
+      ) : dialog.kind === "deposit" ? (
+        <DepositDialog client={named} onClose={close} onTaken={changed} />
+      ) : dialog.kind === "merge" ? (
+        <MergeDialog
+          keep={named}
+          phone={client.phone}
+          onClose={close}
+          onMerged={changed}
+        />
+      ) : dialog.kind === "receipt" ? (
+        <NewReceipt client={id} onClose={close} />
+      ) : dialog.kind === "alert" ? (
+        <ProgramRecordDialog
+          record="client_alert"
+          fields={["alert_kind", "body", "requires_ack"]}
+          initial={{ client: id }}
+          title={`Uyarı ekle · ${client.name}`}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "payment" ? (
+        <PaymentDialog
+          movement={dialog.movement}
+          onClose={close}
+          onChanged={changed}
+        />
+      ) : dialog.kind === "due" ? (
+        <DueDialog
+          client={id}
+          debt={dialog.debt}
+          onClose={close}
+          onSaved={changed}
+        />
+      ) : dialog.kind === "close-alert" ? (
+        <ReasonDialog
+          title="Uyarıyı kapat"
+          description={dialog.alert.body}
+          submitLabel="Uyarıyı kapat"
+          onClose={close}
+          onSubmit={async (reason) => {
+            await call("party.alert.close", {
+              alert: dialog.alert.id,
+              reason,
+            });
+            toast.success("Uyarı kapatıldı.");
+            changed();
+          }}
+        />
+      ) : dialog.kind === "forfeit" ? (
+        <ReasonDialog
+          title="Kaporayı yak"
+          description={`${formatMoney(dialog.deposit.amount)} kapora salonda kalır; ${lower("client")} artık kullanamaz.`}
+          submitLabel="Kaporayı yak"
+          onClose={close}
+          onSubmit={async (reason) => {
+            await call("billing.deposit.forfeit", {
+              deposit: dialog.deposit.id,
+              reason,
+            });
+            toast.success("Kapora yandı.");
+            changed();
+          }}
+        />
+      ) : (
+        <ConfirmDialog
+          isOpen
+          variant="destructive"
+          title={`${client.name} silinsin mi?`}
+          description="Listeden kalkar; fişleri ve hesap hareketleri kayıtlarda durur."
+          confirmLabel="Sil"
+          onClose={close}
+          onConfirm={() =>
+            act(async () => {
+              const gone = await call<{ version: number }>(
+                "party.client:remove",
+                { id, version: client.version }
+              );
+              navigation.navigate({ view: "clients" });
+              toast.success(`${client.name} silindi.`, {
+                action: {
+                  label: "Geri al",
+                  onClick: () =>
+                    void act(async () => {
+                      await call("party.client:restore", {
+                        id,
+                        version: gone.version,
+                      });
+                      navigation.navigate({ view: "client", id });
+                    }),
+                },
+              });
+            })
+          }
+        />
+      )}
+    </>
+  );
+};
+
+/** Özet: the open alerts, what is owed and the card. */
+const SummaryTab = ({
+  summary: { client, alerts, preferredStaff },
+  balance,
+  onCloseAlert,
+}: {
+  readonly summary: Summary;
+  readonly balance: Parameters<typeof AccountState>[0]["balance"];
+  readonly onCloseAlert: (alert: AlertRow) => void;
+}): ReactElement => {
+  const open = useOpen();
+  const statusLabel = CLIENT_STATUSES.find(
+    ({ value }) => value === client.client_status
+  )?.label;
+  return (
+    <>
+      {client.warning_note !== null && (
+        <Alert tone="warning" title="Uyarı notu">
+          {client.warning_note}
+        </Alert>
+      )}
+      {alerts.map((alert) => (
+        <Alert
+          key={alert.id}
+          tone="danger"
+          title={`${alert.kind} · ${formatDay(alert.openedOn)}`}
+          action={
+            <WriteButton
+              variant={UIVariant.SECONDARY}
+              size={UISize.XSMALL}
+              onClick={() => onCloseAlert(alert)}
+            >
+              Kapat
+            </WriteButton>
+          }
+        >
+          {alert.body}
+        </Alert>
+      ))}
+      <ContentCard title="Güncel borç" testId="client-balance">
+        <AccountState balance={balance} />
+      </ContentCard>
+      <ContentCard title="Bilgiler">
+        <FormGrid>
+          <FormGridItem span={4}>
+            <ReadOnlyValue
+              label="Telefon"
+              value={client.phone === null ? null : formatPhone(client.phone)}
+            />
+          </FormGridItem>
+          <FormGridItem span={4}>
+            <ReadOnlyValue label="E-posta" value={client.email} />
+          </FormGridItem>
+          <FormGridItem span={4}>
+            <ReadOnlyValue
+              label="Doğum tarihi"
+              value={
+                client.birth_date === null ? null : formatDay(client.birth_date)
+              }
+            />
+          </FormGridItem>
+          <FormGridItem span={4}>
+            <ReadOnlyValue label="Durum" value={statusLabel ?? null} />
+          </FormGridItem>
+          <FormGridItem span={4}>
+            <ReadOnlyValue
+              label="Tercih ettiği çalışan"
+              value={
+                preferredStaff === null ? null : (
+                  <Reference
+                    text={preferredStaff}
+                    onOpen={open("employee", client.preferred_staff)}
+                  />
+                )
+              }
+            />
+          </FormGridItem>
+          <FormGridItem span={4}>
+            <ReadOnlyValue
+              label="Ziyaret"
+              value={String(client.visit_count ?? 0)}
+            />
+          </FormGridItem>
+        </FormGrid>
+      </ContentCard>
+    </>
+  );
+};
+
+/** Ziyaretler: the client's receipts, the newest first. */
+const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
+  const { call } = useEngine();
+  const navigation = useNavigation<Route>();
+  const columns = useReceiptColumns(true);
+  const visits = useLoad(
+    () =>
+      call<Page<ReceiptListRow>>("billing.receipt:list", {
+        filters: { client: [client] },
+        limit: LIST_LIMIT,
+      }),
+    [client]
+  );
+  return (
+    <TableCard title="Ziyaretler">
+      <DataTable<ReceiptListRow>
+        label="Ziyaretler"
+        rows={visits.data?.rows ?? []}
+        getRowKey={(row) => row.id}
+        isLoading={visits.isLoading}
+        error={visits.error}
+        emptyMessage="Henüz fişi yok."
+        onRowActivate={(row) =>
+          navigation.navigate({ view: "receipt", id: row.id })
+        }
+        columns={columns}
+      />
+    </TableCard>
+  );
+};
+
+/** Hesap: the open debts with their days, the deposits and every movement with its document. */
+const AccountTab = ({
+  client,
+  onPayment,
+  onDue,
+  onForfeit,
+}: {
+  readonly client: string;
+  readonly onPayment: (movement: string) => void;
+  readonly onDue: (debt: Debt) => void;
+  readonly onForfeit: (deposit: Deposit) => void;
+}): ReactElement => {
+  const { call, print, excel } = useEngine();
+  const open = useOpen();
+  const [range, setRange] = useState<StatementRange>(firstRange);
+  const state = useLoad(
+    () => call<{ debts: readonly Debt[] }>("party.account.state", { client }),
+    [client]
+  );
+  const deposits = useLoad(
+    () => call<readonly Deposit[]>("billing.deposit.list", { client }),
+    [client]
+  );
+  const statement = useLoad(
+    () =>
+      call<{ rows: readonly StatementLine[] }>("party.account.statement", {
+        client,
+        ...range,
+      }),
+    [client, range.from, range.to]
+  );
+  /** A row opens its document: the receipt, the invoice, the payment. */
+  const openerOf = (line: StatementLine): (() => void) | undefined =>
+    line.document === "receipt" || line.document === "invoice"
+      ? open(line.document, line.documentId)
+      : line.document === "collection"
+        ? () => onPayment(line.documentId)
+        : undefined;
+  const statementItem = {
+    output: "account-statement",
+    record: client,
+    params: { from: range.from, to: range.to },
+  };
+  const debts = state.data?.debts ?? [];
+  const taken = deposits.data ?? [];
+  return (
+    <>
+      {debts.length > 0 && (
+        <TableCard title="Açık borçlar">
+          <DataTable<Debt>
+            label="Açık borçlar"
+            rows={debts}
+            getRowKey={(row) => row.movement}
+            columns={[
+              {
+                key: "label",
+                label: "Belge",
+                isAlwaysVisible: true,
+                render: (row) => (
+                  <Reference
+                    text={row.label}
+                    onOpen={open("receipt", row.receipt)}
+                  />
+                ),
+              },
+              {
+                key: "date",
+                label: "Tarih",
+                render: (row) => formatDay(row.date),
+              },
+              {
+                key: "due",
+                label: "Ödeme tarihi",
+                render: (row) =>
+                  row.dueOn === null ? (
+                    "–"
+                  ) : row.isOverdue ? (
+                    <StatusBadge tone="danger">
+                      {formatDay(row.dueOn)}
+                    </StatusBadge>
+                  ) : (
+                    formatDay(row.dueOn)
+                  ),
+              },
+              {
+                key: "open",
+                label: "Kalan",
+                isMoney: true,
+                render: (row) => formatMoney(row.open),
+              },
+              {
+                key: "actions",
+                srLabel: "İşlemler",
+                isPrintHidden: true,
+                render: (row) => (
+                  <WriteButton
+                    variant={UIVariant.SECONDARY}
+                    size={UISize.XSMALL}
+                    onClick={() => onDue(row)}
+                  >
+                    Tarihi değiştir
+                  </WriteButton>
+                ),
+              },
+            ]}
+          />
+        </TableCard>
+      )}
+      {taken.length > 0 && (
+        <TableCard title="Kaporalar">
+          <DataTable<Deposit>
+            label="Kaporalar"
+            rows={taken}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) => onPayment(row.movement)}
+            columns={[
+              {
+                key: "date",
+                label: "Tarih",
+                isAlwaysVisible: true,
+                render: (row) => formatDay(row.date),
+              },
+              {
+                key: "amount",
+                label: "Tutar",
+                isMoney: true,
+                render: (row) => formatMoney(row.amount),
+              },
+              {
+                key: "status",
+                label: "Durum",
+                render: (row) => (
+                  <StatusBadge tone={DEPOSIT_TONES[row.status] ?? "neutral"}>
+                    {DEPOSIT_STATUSES[row.status] ?? ""}
+                  </StatusBadge>
+                ),
+              },
+              {
+                key: "actions",
+                srLabel: "İşlemler",
+                isPrintHidden: true,
+                render: (row) =>
+                  row.status === "held" ? (
+                    <WriteButton
+                      variant={UIVariant.SECONDARY}
+                      size={UISize.XSMALL}
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        onForfeit(row);
+                      }}
+                    >
+                      Kaporayı yak
+                    </WriteButton>
+                  ) : null,
+              },
+            ]}
+          />
+        </TableCard>
+      )}
+      <StatementTable
+        rows={(statement.data?.rows ?? []).map((line) => {
+          const onOpen = openerOf(line);
+          return {
+            ...line,
+            document: {
+              label: line.label,
+              ...(onOpen === undefined ? {} : { onOpen }),
+            },
+          };
+        })}
+        range={range}
+        onRangeChange={setRange}
+        onPrint={() => void print(statementItem)}
+        onExport={() => void excel(statementItem)}
+        isLoading={statement.isLoading && statement.data === null}
+        error={statement.error}
+        onRetry={statement.reload}
+        emptyText="Bu tarihler arasında hareket yok."
+      />
+    </>
+  );
+};
+
+/** Ödeme tarihi: when an open debt is to be paid; blank leaves it without a day. */
+const DueDialog = ({
+  client,
+  debt,
+  onClose,
+  onSaved,
+}: {
+  readonly client: string;
+  readonly debt: Debt;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [dueOn, setDueOn] = useState(debt.dueOn ?? "");
+  const save = useSave(["dueOn"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`Ödeme tarihi · ${debt.label}`}
+      submitLabel="Kaydet"
+      isSubmitting={save.isSaving}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("party.account.due", {
+            client,
+            movement: debt.movement,
+            dueOn: dueOn === "" ? null : dueOn,
+          })
+        );
+        if (isDone) onSaved();
+      }}
+      size="compact"
+      testId="due-dialog"
+    >
+      <Field
+        label="Ödeme tarihi"
+        hint={`Kalan borç ${formatMoney(debt.open)}. Boş bırakılırsa tarihsiz kalır.`}
+        error={save.fieldError("dueOn")}
+      >
+        {(props) => (
+          <DateField
+            {...props}
+            min={todayIso()}
+            value={dueOn}
+            onChange={(event) => setDueOn(event.target.value)}
+          />
+        )}
+      </Field>
+    </WriteFormDialog>
+  );
+};
+
+export { ClientPage };

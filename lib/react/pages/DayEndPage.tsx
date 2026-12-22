@@ -1,0 +1,272 @@
+import { formatDay, todayIso } from "@handijitcom/app-kit";
+import {
+  ContentCard,
+  ListPage,
+  useNavigation,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import type { CashSession } from "@handijitcom/domain-treasury";
+import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
+import type { CashClosePort } from "@handijitcom/domain-treasury/react";
+import {
+  Button,
+  Checkbox,
+  ChipGroup,
+  DataTable,
+  Field,
+  formatMoney,
+  toast,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { countText, LIST_LIMIT, useSave } from "../kit";
+import type { Page } from "../kit";
+import type { Route } from "../routes";
+
+/** The day as `treasury.session.read` answers it: a blocker names what opens it. */
+type ReadDay = Omit<Awaited<ReturnType<CashClosePort["read"]>>, "blockers"> & {
+  readonly blockers: readonly {
+    readonly text: string;
+    readonly action: string;
+  }[];
+};
+type Pool = {
+  readonly amount: number;
+  readonly staff: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly minutes: number;
+  }[];
+};
+type PoolRule = "equal" | "hours";
+
+/** The day's shared tips among those who worked, equally or by their hours. */
+const PoolDialog = ({
+  pool,
+  onClose,
+  onShared,
+}: {
+  readonly pool: Pool;
+  readonly onClose: () => void;
+  readonly onShared: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [rule, setRule] = useState<PoolRule>("equal");
+  const [people, setPeople] = useState<ReadonlySet<string>>(
+    new Set(pool.staff.flatMap(({ id, minutes }) => (minutes > 0 ? [id] : [])))
+  );
+  const save = useSave(["rule"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title="Ortak bahşişi dağıt"
+      description={`Bugünün ortak bahşişi ${formatMoney(pool.amount)}.`}
+      submitLabel="Dağıt"
+      isSubmitting={save.isSaving}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("billing.tips.distribute", {
+            day: todayIso(),
+            rule,
+            staff: [...people],
+          })
+        );
+        if (!isDone) return;
+        toast.success("Bahşiş dağıtıldı.");
+        onShared();
+      }}
+      size="compact"
+      testId="pool-dialog"
+    >
+      <Field label="Nasıl" error={save.fieldError("rule")}>
+        {({ id }) => (
+          <ChipGroup<PoolRule>
+            id={id}
+            label="Nasıl"
+            options={[
+              { value: "equal", label: "Eşit" },
+              { value: "hours", label: "Çalışma saatine göre" },
+            ]}
+            value={rule}
+            onChange={(chosen) => {
+              if (chosen !== null) setRule(chosen);
+            }}
+          />
+        )}
+      </Field>
+      {pool.staff.map((person) => (
+        <Checkbox
+          key={person.id}
+          label={person.name}
+          checked={people.has(person.id)}
+          onChange={(event) => {
+            const next = new Set(people);
+            if (event.target.checked) next.add(person.id);
+            else next.delete(person.id);
+            setPeople(next);
+          }}
+        />
+      ))}
+    </WriteFormDialog>
+  );
+};
+
+/** Gün sonu: the till counted once, the difference explained, the day closed. */
+const DayEndPage = (): ReactElement => {
+  const { call, print, printMerged } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [isSharing, setSharing] = useState(false);
+  const pool = useLoad(
+    () => call<Pool>("billing.tips.pool", { day: todayIso() }),
+    []
+  );
+  const toTill = (): void => navigation.navigate({ view: "till" });
+  const shared = pool.data?.amount ?? 0;
+  return (
+    <>
+      <CashCloseWizard
+        port={{
+          read: async () => {
+            const day = await call<ReadDay>("treasury.session.read");
+            return {
+              ...day,
+              blockers: day.blockers.map(({ text, action }) => ({
+                text,
+                ...(action === "receipts"
+                  ? { action: { label: "Bekleyen fişler", onClick: toTill } }
+                  : {}),
+              })),
+            };
+          },
+          // Asking for the till opens its day.
+          open: () => Promise.resolve(),
+          close: (counts) => call("treasury.session.close", { counts }),
+          print: (sessions) =>
+            sessions.length === 1
+              ? print({ output: "cash-close", record: sessions[0] as string })
+              : printMerged(
+                  sessions.map((record) => ({ output: "cash-close", record }))
+                ),
+        }}
+        onDone={toTill}
+      />
+      {shared > 0 && (
+        <ContentCard
+          title="Ortak bahşiş"
+          actions={
+            <Button
+              variant={UIVariant.SECONDARY}
+              size={UISize.MEDIUM}
+              onClick={() => setSharing(true)}
+            >
+              Bahşişi dağıt
+            </Button>
+          }
+        >
+          <p>{`Bugün ortak havuzda ${formatMoney(shared)} bahşiş var.`}</p>
+        </ContentCard>
+      )}
+      {isSharing && pool.data !== null && (
+        <PoolDialog
+          pool={pool.data}
+          onClose={() => setSharing(false)}
+          onShared={() => {
+            setSharing(false);
+            pool.reload();
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+/** The days closed before, each with its report to print again. */
+const DayEndsPage = (): ReactElement => {
+  const { call, print } = useEngine();
+  const navigation = useNavigation<Route>();
+  const [search, setSearch] = useState("");
+  const list = useLoad(
+    () =>
+      call<Page<CashSession>>("treasury.session.list", { limit: LIST_LIMIT }),
+    []
+  );
+  const closed = (list.data?.rows ?? []).filter(
+    (row) =>
+      row.closingDate !== null && formatDay(row.closingDate).includes(search)
+  );
+  return (
+    <ListPage
+      title="Geçmiş gün sonları"
+      primaryAction={{
+        label: "Gün sonu yap",
+        onClick: () => navigation.navigate({ view: "day-end" }),
+      }}
+      search={{
+        value: search,
+        onChange: setSearch,
+        placeholder: "Tarih (21.12.2026)",
+      }}
+      footer={{
+        count: countText({ rows: closed, total: closed.length }, "gün"),
+        hint: "Satıra tıklayınca gün sonu tutanağı açılır",
+      }}
+      isLoading={list.isLoading}
+      error={list.error}
+      onRetry={list.reload}
+      isEmpty={closed.length === 0}
+      isFiltered={search !== ""}
+      onClearFilter={() => setSearch("")}
+      empty={{ title: "Henüz kapanmış gün yok." }}
+      testId="day-ends"
+    >
+      <DataTable<CashSession>
+        label="Geçmiş gün sonları"
+        rows={closed}
+        getRowKey={(row) => row.id}
+        onRowActivate={(row) =>
+          void print({ output: "cash-close", record: row.id })
+        }
+        columns={[
+          {
+            key: "day",
+            label: "Gün",
+            isAlwaysVisible: true,
+            render: (row) => formatDay(row.closingDate as string),
+          },
+          {
+            key: "expected",
+            label: "Kasada olması gereken",
+            isMoney: true,
+            render: (row) => formatMoney(row.expected ?? 0),
+          },
+          {
+            key: "counted",
+            label: "Sayılan",
+            isMoney: true,
+            render: (row) => formatMoney(row.counted ?? 0),
+          },
+          {
+            key: "difference",
+            label: "Fark",
+            isMoney: true,
+            render: (row) =>
+              row.difference === 0 || row.difference === null
+                ? "–"
+                : row.difference > 0
+                  ? `${formatMoney(row.difference)} fazla`
+                  : `${formatMoney(-row.difference)} eksik`,
+          },
+          { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+        ]}
+      />
+    </ListPage>
+  );
+};
+
+export { DayEndPage, DayEndsPage };

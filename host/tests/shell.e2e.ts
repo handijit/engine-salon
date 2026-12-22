@@ -1,8 +1,8 @@
 // The parts every program shares, driven in the built host as a user does.
 import { expect, test } from "@playwright/test";
 
-import { menu, settings } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { menu, openRow, settings } from "./drive";
+import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
   const { app, page } = await launchHost();
@@ -30,5 +30,57 @@ test("the shared parts work in the built host", async () => {
       page.getByRole("heading", { name: "Bugün" }).first()
     ).toBeVisible();
   });
+  await app.close();
+});
+
+// ORTAK section 11: without a valid license every write is greyed and says why; reading, printing,
+// exports and backups stay open. The engine adds its own writes here: a write without `isWrite`
+// on a page's action, or a dialog that is not `WriteFormDialog`, stays open and fails.
+test("the program is read-only while its license is not valid", async () => {
+  const { app, page } = await launchReadOnlyHost("Demir Ticaret");
+  await settings(page, "Firma");
+  const save = page.getByRole("button", { name: "Kaydet" }).first();
+  await expect(save).toBeDisabled();
+  await save.locator('xpath=ancestor::*[@tabindex="0"][1]').focus();
+  await expect(page.getByRole("tooltip")).toBeVisible();
+  await settings(page, "Yedekleme");
+  await expect(
+    page.getByRole("button", { name: "Şimdi yedek al" })
+  ).toBeEnabled();
+  // The till, a client and the staff: every way to write is greyed, the paper is not.
+  // By its words: a greyed button may draw its reason beside them, which joins its name.
+  const greyed = (name: string) =>
+    expect(
+      page.getByRole("button").filter({ hasText: name }).first()
+    ).toBeDisabled();
+  await menu(page, "Kasa");
+  await greyed("Yeni fiş");
+  await openRow(page, /Selin Arslan/);
+  await greyed("Ödemeyi al");
+  await greyed("Çıkar");
+  await expect(
+    page.getByRole("combobox", { name: "Hizmet ya da ürün ekle" })
+  ).toBeDisabled();
+  await menu(page, "Müşteriler");
+  await greyed("Yeni müşteri");
+  await openRow(page, /Fatma Şahin/);
+  await greyed("Tahsil et");
+  await page.getByRole("button", { name: "Diğer işlemler" }).click();
+  for (const name of ["Düzenle", "Kapora al", "Aynı kişiyi birleştir"])
+    await expect(
+      page.getByRole("menuitem").filter({ hasText: name })
+    ).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await page.getByRole("tab", { name: "Hesap" }).click();
+  await greyed("Tarihi değiştir");
+  await expect(
+    page.getByRole("button", { name: "Hesap dökümünü yazdır" })
+  ).toBeEnabled();
+  await menu(page, "Ürün ve stok");
+  await greyed("Yeni ürün");
+  await menu(page, "Personel");
+  await greyed("Yeni çalışan");
+  await settings(page, "Hizmetler");
+  await greyed("Hizmet ekle");
   await app.close();
 });

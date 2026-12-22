@@ -12,6 +12,8 @@ import { PROGRAM } from "../../program";
 
 declare const __BUILD_TARGET__: BuildTarget;
 const target = __BUILD_TARGET__;
+/** Whether this is a local build. A constant of its own, so a production build drops what it guards. */
+declare const __IS_LOCAL_BUILD__: boolean;
 
 const here = import.meta.dirname;
 
@@ -24,9 +26,13 @@ startProgram({
     dataProcess: join(here, "data.js"),
   },
   ...salonProgramOptions(PROGRAM),
+  // A local build opens in the license state `--handijit-license=` names (`revoked`: read-only).
   license: programLicense(target, {
     product: PROGRAM.id,
     version: app.getVersion(),
+    ...(__IS_LOCAL_BUILD__
+      ? { localState: app.commandLine.getSwitchValue("handijit-license") }
+      : {}),
   }),
   testHooks: target.testHooks,
   // The page asks for the updater's state as in every program; a local build never downloads.

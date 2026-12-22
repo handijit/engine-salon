@@ -5,3 +5,10 @@
 @import "@handijitcom/app-kit/program.css";
 @import "@handijitcom/ui/calendar.css";
 @import "@handijitcom/report/styles.css";
+@import "@handijitcom/domain-treasury/styles.css";
+@import "@handijitcom/domain-commercial-document/styles.css";
+
+/* The receipt's search box takes its card's toolbar: names and prices are long. */
+.salon-add-line {
+  width: min(100%, 420px);
+}
