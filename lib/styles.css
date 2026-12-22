@@ -102,17 +102,6 @@
   font-weight: 600;
 }
 
-/* Said only when the wait is one. */
-.salon-wait {
-  animation: salon-wait 0s 0.5s both;
-}
-
-@keyframes salon-wait {
-  from {
-    visibility: hidden;
-  }
-}
-
 /* A form's own words keep the lines they were written in. */
 .salon-body-text {
   margin: 0 0 var(--hd-space-4);

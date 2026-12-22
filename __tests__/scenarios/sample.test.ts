@@ -1,3 +1,4 @@
+import { ALL_RECORDS } from "@handijitcom/engine-salon";
 import { createSectorWriter } from "@handijitcom/engine-salon/sqlite";
 import { expect, it } from "vitest";
 
@@ -114,4 +115,27 @@ it("is not loaded behind a day the salon counted", () => {
   expect(() => salon.call("sample.load")).toThrow("tarihinde kapatıldı");
   expect(salon.list("party.client").total).toBe(0);
   expect(salon.list("billing.receipt").total).toBe(1);
+});
+
+it("answers a copy of any of its records, or refuses it in words", () => {
+  const salon = openSalon({ sector: { sample: SAMPLE } });
+  salon.call("sample.load");
+  const raw: string[] = [];
+  for (const record of ALL_RECORDS) {
+    const [first] = salon.list(record.channel).rows;
+    if (first === undefined) continue;
+    const row = salon.get(record.channel, first.id);
+    const copy = Object.fromEntries(
+      Object.entries(record.fields)
+        .filter(([name, field]) => field.readOnly !== true && name in row)
+        .map(([name]) => [name, row[name]])
+    );
+    try {
+      salon.call(`${record.channel}:save`, copy);
+    } catch (error) {
+      if (!("code" in (error as object)) || /constraint/iu.test(String(error)))
+        raw.push(`${record.id}: ${String(error)}`);
+    }
+  }
+  expect(raw).toEqual([]);
 });

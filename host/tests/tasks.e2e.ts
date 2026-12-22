@@ -192,7 +192,8 @@ test("a salon's day from the first start to the day end", async () => {
     ).toBeVisible();
     await page.getByLabel(/^Fark nedeni/).fill("Para üstü yanlış verildi");
     await button(page, "Kasayı kapat").click();
-    await expect(page.getByText(/kapatıldı|kapandı/).first()).toBeVisible();
+    // The receipt's own "Fiş kapandı." may still be on the screen.
+    await expect(page.getByText("Kasa kapandı.")).toBeVisible();
     await menu(page, "Müşteriler");
     await openRow(page, /Ayşe Yılmaz/);
     await tab(page, /^Ziyaretler/);
@@ -240,9 +241,8 @@ test("what a card keeps is asked for and read again", async () => {
     await page.getByRole("option", { name: option, exact: true }).click();
   };
   const type = async (label: RegExp, text: string): Promise<void> => {
-    await dialog(page).getByLabel(label).click();
-    await page.keyboard.press("ControlOrMeta+A");
-    await page.keyboard.type(text);
+    // The moment the dialog is there, as a fast hand does: nothing of it is lost.
+    await dialog(page).getByLabel(label).fill(text);
   };
   const save = async (): Promise<void> => {
     await button(dialog(page), "Kaydet").click();

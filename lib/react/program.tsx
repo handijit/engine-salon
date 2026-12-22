@@ -1,6 +1,7 @@
 import type { ProgramBridge } from "@handijitcom/app-kit";
 import {
   createHelpScreenOf,
+  DayStart,
   EngineProvider,
   FirstStart,
   ImportPage,
@@ -10,7 +11,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import { useNavigation, useReadOnly } from "@handijitcom/app-kit/react";
+import { useNavigation } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import { ALL_RECORDS, omit, SETUP_SETTING } from "@handijitcom/engine-salon";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
@@ -134,31 +135,6 @@ const Setup = ({
     if (Array.isArray(chosen)) onRead(chosen as readonly string[]);
   }, [chosen, onRead]);
   return null;
-};
-
-/**
- * The day's rents and calls are written before the first screen reads them; it is asked for once
- * more by the scheduler, for a program left open overnight.
- */
-const DayStart = ({
-  children,
-}: {
-  readonly children: ReactNode;
-}): ReactNode => {
-  const { call } = useEngine();
-  const isReadOnly = useReadOnly() !== null;
-  const load = useLoad(
-    () => (isReadOnly ? Promise.resolve({}) : call("shell.day.start", {})),
-    [isReadOnly]
-  );
-  // Seconds on a file of many thousand clients: it is said once half a second has gone.
-  return load.data === null && load.error === null ? (
-    <p className="salon-note salon-wait" role="status">
-      Gün hazırlanıyor…
-    </p>
-  ) : (
-    children
-  );
 };
 
 type Asked =
@@ -442,7 +418,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
           {chosen === null ? (
             <Setup onRead={setChosen} />
           ) : (
-            <DayStart>
+            <DayStart channel="shell.day.start">
               <SalonShell
                 program={program}
                 slots={slots}
