@@ -37,6 +37,11 @@ type SettingsScreenProps = {
   readonly section?: SettingsSection;
 };
 
+/** The salon's sample carries real-looking names: nothing marks them in the lists. */
+const SAMPLE_TEXTS = {
+  some: (rows: number): string => `${String(rows)} örnek kayıt var.`,
+};
+
 const HAS_IMPORT = ALL_RECORDS.some(isImported);
 
 type NamedRow = {
@@ -349,7 +354,11 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             </>
           ),
         },
-        { id: "sample", label: "Örnek veri", content: <SampleSettings /> },
+        {
+          id: "sample",
+          label: "Örnek veri",
+          content: <SampleSettings texts={SAMPLE_TEXTS} />,
+        },
         {
           id: "backup",
           label: "Yedekleme",

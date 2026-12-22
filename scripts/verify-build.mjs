@@ -35,6 +35,8 @@ const RULES = {
     allow: [
       PURE,
       /^node:(crypto|fs|os|path|sqlite)$/,
+      // A backup is main's work: the test world takes one as main does.
+      /^@handijitcom\/data\/node$/,
       /^@handijitcom\/[a-z][a-z-]*\/(sqlite|testing)$/,
     ],
     deny: [NO_PAGE_KIT],

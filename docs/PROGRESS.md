@@ -39,3 +39,8 @@ Every table of section 3.1 is in the first migration.
 - In a sample script a record's `:save` answers `{ ok, row }`, an operation its value.
 - A greyed button is found in a test by its words (`filter({ hasText })`), not by its exact name.
 - The SQL of the first migration may change until 1.0.0; a data file of an older build is then thrown away.
+- Reading the till (`treasury.session.read`) opens its day, a write: a read-only program shows the
+  closed days in place of the count.
+- A menu item clicked again keeps the screen's tab: a test names the tab it wants.
+- The QA gates find no overlap or squeeze: look at the shots after every package update.
+- Attachments are in a backup through `ATTACHMENT_MODULE`'s `files`; the data host gets no list.

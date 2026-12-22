@@ -10,4 +10,7 @@ All notable changes to this package are documented here. The format follows
 
 - The engine's frame: its entries, the settings table, the shared operations (settings, first
   start, search, transfer, sample, reports, outputs), the program shell and the host.
-- Requires @handijitcom/engine-kit ^2.2.2 and @handijitcom/app-kit ^7.2.2.
+- Clients, catalogue, staff, places and the till: receipts, split payments, debts, deposits, tips,
+  refunds, invoices and the day end, with their screens, reports and printouts; a client merge that
+  moves every package's rows.
+- Requires @handijitcom/data ^2.11.1, @handijitcom/engine-kit ^2.5.0 and @handijitcom/app-kit ^7.6.0.

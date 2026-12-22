@@ -3,6 +3,7 @@ import {
   ContentCard,
   ListPage,
   useNavigation,
+  useReadOnly,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
@@ -117,8 +118,8 @@ const PoolDialog = ({
   );
 };
 
-/** Gün sonu: the till counted once, the difference explained, the day closed. */
-const DayEndPage = (): ReactElement => {
+/** The till counted once, the difference explained, the day closed. */
+const DayEndWizard = (): ReactElement => {
   const { call, print, printMerged } = useEngine();
   const navigation = useNavigation<Route>();
   const [isSharing, setSharing] = useState(false);
@@ -205,6 +206,7 @@ const DayEndsPage = (): ReactElement => {
       title="Geçmiş gün sonları"
       primaryAction={{
         label: "Gün sonu yap",
+        isWrite: true,
         onClick: () => navigation.navigate({ view: "day-end" }),
       }}
       search={{
@@ -268,5 +270,9 @@ const DayEndsPage = (): ReactElement => {
     </ListPage>
   );
 };
+
+/** Gün sonu; asking for the till opens its day, so a read-only program shows the closed ones. */
+const DayEndPage = (): ReactElement =>
+  useReadOnly() === null ? <DayEndWizard /> : <DayEndsPage />;
 
 export { DayEndPage, DayEndsPage };

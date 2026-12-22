@@ -178,6 +178,12 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     })),
   ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
 
+/** Where a tile of Bugün lands: the list its number counts. */
+const TARGETS = {
+  "Bugün kapanan fiş 2 Listeyi gör →": "Kasa",
+  "Vadesi geçen 1 Listeyi gör →": "Müşteriler",
+};
+
 /** "Kart" is a way to pay beside the word it stands with, as it is alone (qa's own exception). */
 const allow = [...DEFAULT_ALLOW, /· Kart$/u, "Kart (TL)"];
 
@@ -212,6 +218,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
       allow,
       routes: group,
+      targets: TARGETS,
       viewports: [{ width: 1280, height: 800 }],
       themes: ["light"],
     });
@@ -234,6 +241,8 @@ test("QA gates of the read-only program", async () => {
   });
   const report = await runQa(page, qa, {
     out: join(import.meta.dirname, "../qa-report/read-only"),
+    // Its buttons are the shell test's: which are greyed, which stay open.
+    checks: ["tour"],
   });
   await app.close();
   assertQaPassed(report);

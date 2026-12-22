@@ -1,4 +1,6 @@
 // The parts every program shares, driven in the built host as a user does.
+import { readdirSync } from "node:fs";
+
 import { expect, test } from "@playwright/test";
 
 import { menu, openRow, settings } from "./drive";
@@ -33,6 +35,19 @@ test("the shared parts work in the built host", async () => {
   await app.close();
 });
 
+// A day's work is in a backup however the program is closed.
+test("closing the program takes a backup", async () => {
+  const { app, page, folder } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: false });
+  const backups = (): string[] =>
+    readdirSync(folder, { recursive: true, encoding: "utf8" }).filter((name) =>
+      /backups[\\/][^\\/]+\.zip$/.test(name)
+    );
+  const before = backups().length;
+  await app.close();
+  expect(backups().length).toBeGreaterThan(before);
+});
+
 // ORTAK section 11: without a valid license every write is greyed and says why; reading, printing,
 // exports and backups stay open. The engine adds its own writes here: a write without `isWrite`
 // on a page's action, or a dialog that is not `WriteFormDialog`, stays open and fails.
@@ -61,6 +76,10 @@ test("the program is read-only while its license is not valid", async () => {
   await expect(
     page.getByRole("combobox", { name: "Hizmet ya da ürün ekle" })
   ).toBeDisabled();
+  // Counting the till opens its day: the closed days are shown instead.
+  await menu(page, "Kasa");
+  await page.getByRole("tab", { name: "Gün sonu" }).click();
+  await greyed("Gün sonu yap");
   await menu(page, "Müşteriler");
   await greyed("Yeni müşteri");
   await openRow(page, /Fatma Şahin/);
