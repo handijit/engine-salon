@@ -25,6 +25,7 @@ import { ClientField, LIST_LIMIT, useWizardSave, useStaff } from "../kit";
 import type { ClientRow, Named, Page } from "../kit";
 import { NumberField } from "../number-field";
 import type { Route } from "../routes";
+import { useLanding } from "../use-landing";
 
 type Template = {
   readonly id: string;
@@ -71,6 +72,7 @@ const SellPackagePage = ({
 }): ReactElement => {
   const { call, print, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const { land, refused } = useLanding();
   const staff = useStaff();
   const today = todayIso();
   const [client, setClient] = useState<Named | null>(null);
@@ -155,51 +157,61 @@ const SellPackagePage = ({
   const sell = async (): Promise<void> => {
     let receipt: string | null = null;
     let sold = "";
-    await save.attempt(async () => {
-      if (
-        card.data !== null &&
-        ((needsAddress && address !== "") || (needsIdentity && identity !== ""))
-      ) {
-        await call("party.client:save", {
-          id: card.data.id,
-          version: card.data.version,
-          ...(needsAddress && address !== "" ? { address } : {}),
-          ...(needsIdentity && identity !== "" ? { tax_number: identity } : {}),
-        });
-        card.reload();
-      }
-      const made = await call<{ id: string; receipt: string | null }>(
-        "packages.sell",
-        {
-          client: client?.id,
-          template: template === OWN ? null : template,
-          name,
-          ...(template === OWN
-            ? {
-                lines: lines.map(({ service, attribute, sessions }) => ({
-                  service,
-                  attribute,
-                  sessions,
-                })),
-              }
-            : {}),
-          amount: total,
-          ...(isPlanned && cashPrice !== null ? { cashPrice } : {}),
-          expiresOn: expiresOn === "" ? null : expiresOn,
-          seller: seller === NOBODY ? null : seller,
-          plan: isPlanned
-            ? { downPayment: downPayment ?? 0, count, firstDue }
-            : null,
+    await save
+      .attempt(async () => {
+        if (
+          card.data !== null &&
+          ((needsAddress && address !== "") ||
+            (needsIdentity && identity !== ""))
+        ) {
+          await call("party.client:save", {
+            id: card.data.id,
+            version: card.data.version,
+            ...(needsAddress && address !== "" ? { address } : {}),
+            ...(needsIdentity && identity !== ""
+              ? { tax_number: identity }
+              : {}),
+          });
+          card.reload();
         }
-      );
-      ({ receipt, id: sold } = made);
-    });
+        const made = await call<{ id: string; receipt: string | null }>(
+          "packages.sell",
+          {
+            client: client?.id,
+            template: template === OWN ? null : template,
+            name,
+            ...(template === OWN
+              ? {
+                  lines: lines.map(({ service, attribute, sessions }) => ({
+                    service,
+                    attribute,
+                    sessions,
+                  })),
+                }
+              : {}),
+            amount: total,
+            ...(isPlanned && cashPrice !== null ? { cashPrice } : {}),
+            expiresOn: expiresOn === "" ? null : expiresOn,
+            seller: seller === NOBODY ? null : seller,
+            plan: isPlanned
+              ? { downPayment: downPayment ?? 0, count, firstDue }
+              : null,
+          }
+        );
+        ({ receipt, id: sold } = made);
+      })
+      .catch((error: unknown) => {
+        refused(error);
+        throw error;
+      });
     toast.success(`${term("package")} satıldı; ödemesini fişinden alın.`);
     if (isPrinted) void print({ output: "package-contract", record: sold });
-    navigation.navigate(
-      receipt === null
-        ? { view: "package", id: sold }
-        : { view: "receipt", id: receipt }
+    land(() =>
+      navigation.navigate(
+        receipt === null
+          ? { view: "package", id: sold }
+          : { view: "receipt", id: receipt }
+      )
     );
   };
 

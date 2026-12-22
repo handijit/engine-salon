@@ -180,7 +180,7 @@ scenario(
     await button(page, "İleri").click();
     await button(page, "İleri").click();
     await button(page, "İçe aktar").click();
-    await said(page, /17/);
+    await expect(button(page, "İçe aktar")).toHaveCount(0);
     await menu(page, "Takip");
     await tab(page, /^Başvurular/);
     await said(page, /19 başvuru|Başvurular\s*19/);

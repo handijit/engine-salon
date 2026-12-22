@@ -22,6 +22,7 @@ import { useState } from "react";
 import { useWizardSave } from "../kit";
 import type { ClientRow } from "../kit";
 import type { Route } from "../routes";
+import { useLanding } from "../use-landing";
 
 type Form = {
   readonly id: string;
@@ -49,6 +50,7 @@ const Signing = ({
 }): ReactElement => {
   const { call, print, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const { land, refused } = useLanding();
   const fill = useFormFill({ fields: form.fields });
   const [healthConsent, setHealthConsent] = useState(false);
   const [outcome, setOutcome] = useState<string | null>(null);
@@ -71,30 +73,35 @@ const Signing = ({
   };
   const sign = async (): Promise<void> => {
     let record = "";
-    await save.attempt(async () => {
-      const { id } = await call<{ id: string }>("documents.sign", {
-        form: form.id,
-        client: client.id,
-        appointment: route.appointment ?? null,
-        service: route.service ?? null,
-        answers: fill.values,
-        healthConsent,
-        outcome: form.isHealth ? outcome : null,
-        photoKeep,
-        photoPublish,
-        signerName,
-        guardianName,
-        signature,
+    await save
+      .attempt(async () => {
+        const { id } = await call<{ id: string }>("documents.sign", {
+          form: form.id,
+          client: client.id,
+          appointment: route.appointment ?? null,
+          service: route.service ?? null,
+          answers: fill.values,
+          healthConsent,
+          outcome: form.isHealth ? outcome : null,
+          photoKeep,
+          photoPublish,
+          signerName,
+          guardianName,
+          signature,
+        });
+        record = id;
+      })
+      .catch((error: unknown) => {
+        refused(error);
+        throw error;
       });
-      record = id;
-    });
     toast.success(`${form.name} kaydedildi.`, {
       action: {
         label: "Yazdır",
         onClick: () => void print({ output: "consent", record }),
       },
     });
-    back();
+    land(back);
   };
   const signStep = {
     id: "sign",

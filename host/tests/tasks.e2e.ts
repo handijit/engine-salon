@@ -192,9 +192,9 @@ test("a salon's day from the first start to the day end", async () => {
     ).toBeVisible();
     await page.getByLabel(/^Fark nedeni/).fill("Para üstü yanlış verildi");
     await button(page, "Kasayı kapat").click();
-    // The receipt's own "Fiş kapandı." may still be on the screen.
-    await expect(page.getByText("Kasa kapandı.")).toBeVisible();
+    // Who goes on before the till has answered is not taken back to it.
     await menu(page, "Müşteriler");
+    await expect(page.getByText("Kasa kapandı.")).toBeVisible();
     await openRow(page, /Ayşe Yılmaz/);
     await tab(page, /^Ziyaretler/);
     await row(page, /450,00 TL/)
