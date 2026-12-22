@@ -77,4 +77,7 @@ const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
 });
 
 export type { MessageText };
-export { MESSAGE_TEXTS, SETTING_DEFAULTS };
+/** The kinds of business the file was set up as (`shell.setup`). */
+const SETUP_SETTING = "shell.setup";
+
+export { MESSAGE_TEXTS, SETTING_DEFAULTS, SETUP_SETTING };

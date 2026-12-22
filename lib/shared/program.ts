@@ -1,3 +1,4 @@
+import type { JsonValue } from "@handijitcom/data";
 import { checkProfile } from "@handijitcom/engine-kit";
 import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
@@ -5,20 +6,49 @@ import { FOLLOWUP_KINDS } from "./followups";
 import type { FollowupKind } from "./followups";
 import { VALUE_LISTS, VALUE_SEEDS } from "./lists";
 import type { ValueListCode, ValueSeed } from "./lists";
+import { SETTING_DEFAULTS } from "./messages";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { ENGINE_TERMS } from "./terms";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
 const MENU_ITEMS = Object.freeze([
   "today",
+  "calendar",
   "till",
   "clients",
+  "followups",
+  "packages",
   "products",
   "staff",
   "reports",
 ] as const);
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
+
+/** What Bugün's main button does. */
+type PrimaryAction = "book" | "walkIn";
+
+/** What a kind of business changes in the program it was set up as. */
+type SetupChange = {
+  /** The sector's words over the program's. */
+  readonly terms?: TermWords;
+  readonly menu?: readonly MenuItemId[];
+  readonly primary?: PrimaryAction;
+};
+
+/** The kind of the business, asked once at the first start (ORTAK section 8). */
+type SalonSetup = {
+  /** The step's name ("İşletmenin türü"). */
+  readonly label: string;
+  readonly description?: string;
+  /** Several may be chosen (a beauty centre with laser and spa). Default one. */
+  readonly multiple?: boolean;
+  readonly options: readonly ({
+    readonly value: string;
+    readonly label: string;
+    readonly description?: string;
+  } & SetupChange)[];
+};
 
 /** What a program's sector file says (engine document section 8). */
 type SalonProgramSpec = {
@@ -38,14 +68,28 @@ type SalonProgramSpec = {
   readonly lists?: Partial<Record<ValueListCode, readonly ValueSeed[]>>;
   /** Whom the program says to call, each with its measure; default every kind of the engine. */
   readonly followups?: Partial<Record<FollowupKind, number>>;
+  /** The settings' values until the user changes them, over the engine's (`SETTING_DEFAULTS`). */
+  readonly settings?: Readonly<Record<string, JsonValue>>;
+  /** Bugün's main button; default `book`. */
+  readonly primary?: PrimaryAction;
+  readonly setup?: SalonSetup;
 };
 
 /** A program on the engine: the one object its three processes read. */
-type SalonProgramDefinition = Readonly<
-  Required<Omit<SalonProgramSpec, "lists" | "followups">>
-> & {
+type SalonProgramDefinition = {
+  readonly id: string;
+  readonly name: string;
+  readonly glyph: string;
+  readonly menu: readonly MenuItemId[];
+  readonly modules: readonly string[];
+  readonly terms: TermWords;
   readonly lists: Readonly<Record<ValueListCode, readonly ValueSeed[]>>;
   readonly followups: Readonly<Partial<Record<FollowupKind, number>>>;
+  readonly settings: Readonly<Record<string, JsonValue>>;
+  readonly primary: PrimaryAction;
+  readonly setup: SalonSetup | null;
+  /** The program as the business it was set up for; the options that change nothing are passed. */
+  readonly as: (chosen: readonly string[]) => SalonProgramDefinition;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -56,18 +100,22 @@ type SalonProgramDefinition = Readonly<
 };
 
 /** Builds a program from its sector's definition; a mistake in it is a `TypeError` at start. */
-const defineSalonProgram = ({
-  id,
-  name,
-  glyph,
-  menu = MENU_ITEMS,
-  modules = MODULE_LIST,
-  terms = {},
-  lists = {},
-  followups = Object.fromEntries(
-    FOLLOWUP_KINDS.map((kind) => [kind.id, kind.value])
-  ),
-}: SalonProgramSpec): SalonProgramDefinition => {
+const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
+  const {
+    id,
+    name,
+    glyph,
+    menu = MENU_ITEMS,
+    modules = MODULE_LIST,
+    terms = {},
+    lists = {},
+    followups = Object.fromEntries(
+      FOLLOWUP_KINDS.map((kind) => [kind.id, kind.value])
+    ),
+    settings = {},
+    primary = "book",
+    setup,
+  } = spec;
   checkProfile(
     { menu, modules },
     {
@@ -80,8 +128,11 @@ const defineSalonProgram = ({
   for (const list of Object.keys(lists))
     if (!(VALUE_LISTS as readonly string[]).includes(list))
       throw new TypeError(`defineSalonProgram: unknown value list "${list}"`);
+  for (const key of Object.keys(settings))
+    if (!Object.hasOwn(SETTING_DEFAULTS, key))
+      throw new TypeError(`defineSalonProgram: unknown setting "${key}"`);
   const term = ENGINE_TERMS.of(terms);
-  return Object.freeze({
+  const program: SalonProgramDefinition = Object.freeze({
     id,
     name,
     glyph,
@@ -90,12 +141,39 @@ const defineSalonProgram = ({
     terms: ENGINE_TERMS.all(terms),
     lists: Object.freeze({ ...VALUE_SEEDS, ...lists }),
     followups: Object.freeze({ ...followups }),
+    settings: Object.freeze({ ...SETTING_DEFAULTS, ...settings }),
+    primary,
+    setup: setup ?? null,
+    as: (chosen: readonly string[]) => {
+      const changes = (setup?.options ?? []).filter(({ value }) =>
+        chosen.includes(value)
+      );
+      if (changes.length === 0) return program;
+      return defineSalonProgram({
+        ...spec,
+        terms: Object.assign({}, terms, ...changes.map((each) => each.terms)),
+        ...Object.assign(
+          {},
+          ...changes.map((each) => ({
+            ...(each.menu === undefined ? {} : { menu: each.menu }),
+            ...(each.primary === undefined ? {} : { primary: each.primary }),
+          }))
+        ),
+      });
+    },
     isModuleOn: (module: string) => modules.includes(module),
     term,
     lookup: ENGINE_TERMS.lookup(terms),
     text: (ref: TextRef) => (typeof ref === "string" ? ref : term(ref.term)),
   });
+  return program;
 };
 
-export type { MenuItemId, SalonProgramDefinition, SalonProgramSpec };
+export type {
+  MenuItemId,
+  PrimaryAction,
+  SalonProgramDefinition,
+  SalonProgramSpec,
+  SalonSetup,
+};
 export { defineSalonProgram, MENU_ITEMS };

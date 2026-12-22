@@ -146,6 +146,7 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "followups.reopen": "write",
     "followups.rules": "read",
     "followups.rule.save": "write",
+    "shell.setup": "write",
     "dashboard.today": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",

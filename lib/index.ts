@@ -29,7 +29,11 @@ export {
   MANUAL_FOLLOWUP,
 } from "./shared/followups";
 export type { ValueListCode, ValueSeed } from "./shared/lists";
-export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
+export {
+  MESSAGE_TEXTS,
+  SETTING_DEFAULTS,
+  SETUP_SETTING,
+} from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { SalonModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";

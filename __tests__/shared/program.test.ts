@@ -40,6 +40,18 @@ describe("a program on the engine", () => {
     ).toThrow(/colours/);
   });
 
+  it("takes the sector's settings and refuses one the engine does not know", () => {
+    expect(
+      defineSalonProgram({
+        ...SPEC,
+        settings: { "packages.refundDays": 7 },
+      }).settings
+    ).toMatchObject({ "packages.refundDays": 7, "calendar.cancelHours": 24 });
+    expect(() =>
+      defineSalonProgram({ ...SPEC, settings: { "color.theme": "x" } })
+    ).toThrow(/color.theme/);
+  });
+
   it("says the engine's words the sector's way", () => {
     const program = defineSalonProgram({
       ...SPEC,

@@ -5,7 +5,6 @@ import { createEngineDataHost } from "@handijitcom/engine-kit/sqlite";
 import type {
   EngineModule,
   OperationTable,
-  SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
 import { createClientAccount } from "./account";
@@ -36,7 +35,9 @@ import { partyModule } from "./modules/party";
 import { personnelModule } from "./modules/personnel";
 import { resourcesModule } from "./modules/resources";
 import { sampleModule } from "./modules/sample";
+import type { SalonSampleScript } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import type { SetupScript } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { stockModule } from "./modules/stock";
 import { transferModule } from "./modules/transfer";
@@ -56,13 +57,18 @@ type SalonDataHostOptions = {
   readonly sector?: {
     readonly modules?: readonly EngineModule[];
     readonly operations?: (world: SalonWorld) => OperationTable;
-    readonly sample?: SampleScript;
+    readonly sample?: SalonSampleScript;
+    /**
+     * What a new file of the sector begins with (its services, cards, forms, commission rules),
+     * written once by the kinds of business chosen at the first start.
+     */
+    readonly setup?: SetupScript;
   };
   /** The clock in milliseconds; default `Date.now()`. */
   readonly now?: () => number;
 };
 
-const NO_SAMPLE: SampleScript = () => undefined;
+const NO_SAMPLE: SalonSampleScript = () => undefined;
 
 /** The data process's host of a program on the engine, over `data.sqlite`. */
 const createSalonDataHost = ({
@@ -132,7 +138,7 @@ const createSalonDataHost = ({
         ...commissionModule(world, periods),
         ...leadsModule(world, leads),
         ...followupsModule(world, followups),
-        ...shellModule(world),
+        ...shellModule(world, sector.setup),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),
@@ -143,5 +149,5 @@ const createSalonDataHost = ({
     },
   });
 
-export type { SalonDataHostOptions };
+export type { SalonDataHostOptions, SetupScript };
 export { createSalonDataHost };

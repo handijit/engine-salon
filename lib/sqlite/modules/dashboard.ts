@@ -22,10 +22,9 @@ const dashboardModule = ({
   program,
 }: SalonWorld): OperationTable => {
   registerReportFunctions(db.raw);
-  const definitions = salonReports(program.term);
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => definitions,
+    definitions: () => salonReports(program.term),
     groups: REPORT_GROUPS,
     isModuleOn: program.isModuleOn,
     today: clock.today,

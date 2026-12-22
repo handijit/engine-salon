@@ -124,6 +124,75 @@ describe("the data process", () => {
     expect(world.refusal("dashboard.report.list")).toBe("ENGINE_MODULE_OFF");
   });
 
+  it("is set up once as the kind of business it is, with its words and its lists", () => {
+    const program = defineSalonProgram({
+      id: "kuafor",
+      name: "Kuafor",
+      glyph: "program-frame",
+      setup: {
+        label: "İşletmenin türü",
+        options: [
+          { value: "women", label: "Kadın kuaförü" },
+          {
+            value: "barber",
+            label: "Berber",
+            menu: ["today", "clients", "reports"],
+            primary: "walkIn",
+            terms: { client: "Misafir" },
+          },
+        ],
+      },
+    });
+    const told: unknown[] = [];
+    const world = open({
+      program,
+      now: () => Date.parse("2026-12-22T09:00:00Z"),
+      sector: {
+        operations: (opened) => ({
+          "sector.word": () => opened.program.term("client"),
+          "sector.text": () => opened.program.text({ term: "client" }),
+          "sector.fails": () => ({ ok: false, message: "olmadı" }),
+        }),
+        setup: (call, context) => {
+          told.push(context, call("sector.word"));
+          call("core.staff-role:save", { label: "Sakal ustası" });
+          if (context.chosen.includes("women")) call("sector.fails");
+        },
+        sample: (_, { chosen }) => {
+          told.push(chosen);
+        },
+      },
+    });
+    expect(world.refusal("shell.setup", { chosen: ["spa"] })).toBe("INVALID");
+    // What the sector could not write undoes the choice with it.
+    expect(world.refusal("shell.setup", { chosen: ["women"] })).toBe("INVALID");
+    told.length = 0;
+    expect(world.call("shell.setup", { chosen: ["barber"] })).toEqual({
+      done: true,
+      chosen: ["barber"],
+    });
+    expect(world.call("shell.setup", { chosen: ["women"] })).toEqual({
+      done: false,
+      chosen: ["barber"],
+    });
+    expect(world.call("sector.text")).toBe("Misafir");
+    world.call("sample.load");
+    expect(told).toEqual([
+      { chosen: ["barber"], today: "2026-12-22" },
+      "Misafir",
+      ["barber"],
+    ]);
+    expect(open().call("shell.setup", { chosen: [] })).toEqual({
+      done: true,
+      chosen: [],
+    });
+    expect(program.as(["barber"])).toMatchObject({
+      menu: ["today", "clients", "reports"],
+      primary: "walkIn",
+    });
+    expect(program.as([])).toBe(program);
+  });
+
   it("takes a sector's tables and operations", () => {
     const world = open({
       sector: {

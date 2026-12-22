@@ -5,7 +5,7 @@ import {
   createOutputs,
 } from "@handijitcom/doc-template/sqlite";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
-import { SETTING_DEFAULTS } from "@handijitcom/engine-salon";
+import { SETUP_SETTING } from "@handijitcom/engine-salon";
 import { serviceRecordOps } from "@handijitcom/engine-kit";
 import type {
   FieldMap,
@@ -74,18 +74,30 @@ type SalonWorld = EngineWorld & {
  */
 const createWorld = (
   engine: EngineWorld,
-  { program, stylesheet }: WorldOptions
+  { program: base, stylesheet }: WorldOptions
 ): SalonWorld => {
   const { context, undo } = engine;
   const { data, transaction } = context;
   const hooks = createHooks(context.events);
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
-    isModuleOn: program.isModuleOn,
+    isModuleOn: base.isModuleOn,
     track: undo.track,
     transaction,
   };
   const clock = createCompanyClock(data);
+  const settings = createSettingStore(data, {
+    table: SETTING_TABLE,
+    defaults: { [SETUP_SETTING]: [], ...base.settings },
+  });
+  // The words are read at every use: the file learns what it is after it was opened.
+  const now = (): SalonProgramDefinition =>
+    base.as(settings.read(SETUP_SETTING) as readonly string[]);
+  const program: SalonProgramDefinition = {
+    ...base,
+    term: (key) => now().term(key),
+    text: (ref) => now().text(ref),
+  };
   const lists = createLists(data);
   return {
     ...engine,
@@ -93,10 +105,7 @@ const createWorld = (
     data,
     operations,
     clock,
-    settings: createSettingStore(data, {
-      table: SETTING_TABLE,
-      defaults: SETTING_DEFAULTS,
-    }),
+    settings,
     outputs: createOutputs({
       data,
       store: createDocTemplateStore(data),
