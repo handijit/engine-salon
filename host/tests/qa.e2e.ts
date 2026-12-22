@@ -466,6 +466,17 @@ const TARGETS = {
   "5.400,00 TL": "Kasa",
   // The question before a changed dialog is left: the list stays under it.
   "Kaydetmeden devam et": "Takip",
+  // A day of Ziyaretler opens that day's visit or receipt, which is headed by the client's name.
+  ...Object.fromEntries(
+    Array.from({ length: 200 }, (_, back) => [
+      new Date(Date.now() - back * 86_400_000).toLocaleDateString("tr-TR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "numeric",
+      }),
+      "Fatma Şahin",
+    ])
+  ),
 };
 
 /**
