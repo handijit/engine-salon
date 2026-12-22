@@ -17,12 +17,14 @@ import {
   company,
   dialog,
   field,
+  inDays,
   menu,
   more,
   openRow,
   pickHour,
   said,
   tab,
+  written,
 } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
@@ -143,7 +145,7 @@ task(
     await box.getByRole("combobox", { name: /Tür/ }).focus();
     await page.keyboard.press("Enter");
     await page.keyboard.press("Enter");
-    await box.getByLabel(/^Gün/).fill("2027-02-20");
+    await box.getByLabel(/^Gün/).fill(inDays(60));
     await field(box, /Anlaşılan tutar/).fill("12000");
     await field(box, /Kapora/).fill("3000");
     await page.keyboard.press("Enter");
@@ -194,7 +196,7 @@ task(
     await button(page, "Ödemeyi al").click();
     const box = dialog(page);
     await box.getByRole("textbox", { name: "1. ödemenin tutarı" }).fill("875");
-    await box.getByLabel(/Kalanın ödeme tarihi/).fill("2027-01-10");
+    await box.getByLabel(/Kalanın ödeme tarihi/).fill(inDays(19));
     await button(box, "Veresiye kapat").click();
     await said(page, "575,00 TL borçlu");
   }
@@ -222,10 +224,10 @@ task(
     await page.keyboard.type("Fiyat");
     await expect(page.getByRole("option").first()).toContainText("Fiyat");
     await page.keyboard.press("Enter");
-    await box.getByLabel(/Dönüş günü/).fill("2026-12-29");
+    await box.getByLabel(/Dönüş günü/).fill(inDays(7));
     await button(box, "Kaydet").click();
     await closed(page);
-    await said(page, "29.12.2026");
+    await said(page, written(inDays(7)));
   }
 );
 
@@ -264,7 +266,7 @@ task(
     await client(page, box, "Ceren");
     await choose(page, box.getByRole("combobox", { name: /Hizmet/ }), "Lazer");
     // Thirty days after the last one, as the service asks.
-    await box.getByLabel(/^Gün/).fill("2027-01-25");
+    await box.getByLabel(/^Gün/).fill(inDays(34));
     await pickHour(page);
     await button(box, "Randevuyu kaydet").click();
     await closed(page);

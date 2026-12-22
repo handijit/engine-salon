@@ -88,3 +88,15 @@ export const company = async (page: Page): Promise<void> => {
   await button(page, "Kaydet").click();
   await said(page, "Firma bilgileri kaydedildi.");
 };
+
+/** A day `count` days on as a date field takes it, no Sunday: nobody works on it. */
+export const inDays = (count: number): string => {
+  const day = new Date();
+  day.setDate(day.getDate() + count);
+  if (day.getDay() === 0) day.setDate(day.getDate() + 1);
+  // Swedish writes a day as ISO does, in the computer's own zone.
+  return day.toLocaleDateString("sv-SE");
+};
+/** The same day as the program writes it. */
+export const written = (iso: string): string =>
+  iso.split("-").reverse().join(".");

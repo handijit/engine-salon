@@ -17,6 +17,7 @@ import {
   company,
   dialog,
   field,
+  inDays,
   menu,
   more,
   openRow,
@@ -93,7 +94,7 @@ scenario("S04: a session before its day asks for a reason", async (page) => {
   const box = dialog(page);
   await client(page, box, "Ceren");
   await choose(page, box.getByRole("combobox", { name: /Hizmet/ }), "Lazer");
-  await box.getByLabel(/^Gün/).fill("2027-01-05");
+  await box.getByLabel(/^Gün/).fill(inDays(14));
   await box.getByLabel(/^Saat/).fill("11:00");
   await button(box, "Randevuyu kaydet").click();
   // The focus stands in the reason, what stands against it read under the field.
@@ -117,7 +118,7 @@ scenario("S09: a visit waits for the form its service needs", async (page) => {
     box.getByRole("combobox", { name: /Hizmet/ }),
     "Cilt bakımı"
   );
-  await box.getByLabel(/^Gün/).fill("2026-12-28");
+  await box.getByLabel(/^Gün/).fill(inDays(6));
   await box.getByLabel(/^Saat/).fill("14:00");
   await button(box, "Randevuyu kaydet").click();
   await closed(page);
@@ -213,7 +214,7 @@ scenario(
     await button(page, "Ödemeyi al").click();
     const box = dialog(page);
     await box.getByRole("textbox", { name: "1. ödemenin tutarı" }).fill("700");
-    await box.getByLabel(/Kalanın ödeme tarihi/).fill("2027-01-01");
+    await box.getByLabel(/Kalanın ödeme tarihi/).fill(inDays(10));
     await button(box, "Veresiye kapat").click();
     // 1.100 of before and the 500 left; the invoice owes nothing more.
     await said(page, "1.600,00 TL borçlu");
@@ -231,7 +232,7 @@ scenario(
     await tab(page, /^Ziyaretler/);
     // The oldest is closed first: what is left is this day's.
     await expect(
-      page.getByRole("row", { name: /10\.12\.2026/ }).first()
+      page.getByRole("row", { name: /F000004/ }).first()
     ).toContainText("0,00 TL");
     await expect(
       page.getByRole("row", { name: /F000009/ }).first()
