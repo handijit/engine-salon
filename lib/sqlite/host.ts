@@ -8,12 +8,20 @@ import type {
   SampleScript,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { createClientAccount } from "./account";
 import { SALON_MIGRATION_CHAIN } from "./chain";
+import { billingModule } from "./modules/billing";
+import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { partyModule } from "./modules/party";
+import { resourcesModule } from "./modules/resources";
 import { sampleModule } from "./modules/sample";
 import { shellModule } from "./modules/shell";
+import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
+import { registerOutputs } from "./outputs";
+import { createReceipts } from "./receipts";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
 import type { SalonWorld } from "./world";
@@ -54,9 +62,22 @@ const createSalonDataHost = ({
       : { sector: { modules: sector.modules } }),
     operations: (engine) => {
       const world = createWorld(engine, { program, stylesheet });
+      engine.context.transaction(() => {
+        world.lists.install(program.lists);
+        if (program.isModuleOn("billing"))
+          world.services.invoices.ensureSeries();
+      });
+      const account = createClientAccount(world);
+      const receipts = createReceipts(world, account);
+      registerOutputs(world, { account, receipts });
       const operations = {
         ...coreModule(world),
-        ...shellModule(world, { sources: [], hasRecords: () => false }),
+        ...partyModule(world, account),
+        ...catalogModule(world),
+        ...staffModule(world),
+        ...resourcesModule(world),
+        ...billingModule(world, { account, receipts }),
+        ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),
         ...sampleModule(world, sector.sample ?? NO_SAMPLE),

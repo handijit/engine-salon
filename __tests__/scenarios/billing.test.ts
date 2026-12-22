@@ -1,0 +1,911 @@
+import { describe, expect, it } from "vitest";
+
+import { DAY, openSalon, tl } from "../support/salon";
+
+describe("a receipt", () => {
+  it("is closed with split payments and a tip that is no revenue", () => {
+    const salon = openSalon();
+    const ali = salon.employee("Ali Usta");
+    const veli = salon.client("Veli Can");
+    const cut = salon.service("Saç kesimi", 400);
+    const wax = salon.product("Şekillendirici", 250);
+    const id = salon.receipt(veli, [cut, { performer: ali.id }], [wax]);
+    expect(salon.detail(id).totals["payable"]).toBe(tl(650));
+    const closed = salon.call("billing.receipt.pay", {
+      receipt: id,
+      payments: [
+        { method: "card", amount: tl(400) },
+        { method: "cash", amount: tl(250) },
+      ],
+      tips: [
+        { staff: ali.id, amount: tl(50), method: "cash" },
+        { staff: null, amount: tl(20), method: "cash" },
+      ],
+    });
+    expect(closed).toMatchObject({
+      number: "F000001",
+      status: "paid",
+      total: tl(650),
+      open_debt: 0,
+    });
+    const { payments, tips } = salon.detail(id);
+    expect(payments.map((row) => [row["kind"], row["amount"]])).toEqual(
+      expect.arrayContaining([
+        ["collection", tl(400)],
+        ["collection", tl(250)],
+        ["tip", tl(50)],
+        ["tip", tl(20)],
+      ])
+    );
+    expect(tips.map((tip) => tip["staffName"])).toEqual(["Ali Usta", null]);
+    expect(salon.account(veli)).toMatchObject({ balance: 0, debts: [] });
+    expect(salon.get("party.client", veli.id)).toMatchObject({
+      last_visit: DAY,
+      visit_count: 1,
+    });
+    expect(salon.call("dashboard.today")).toMatchObject({
+      collected: tl(650),
+      receipts: { count: 1, total: tl(650) },
+    });
+    expect(
+      salon.refusal("billing.receipt.pay", { receipt: id, payments: [] })
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("changes while it is open, and is brought back when removed", () => {
+    const salon = openSalon();
+    const cut = salon.service("Saç kesimi", 400);
+    const id = salon.receipt("Kapıdan gelen", [cut]);
+    const [line] = salon.detail(id).lines;
+    salon.call("billing.receipt.updateLine", {
+      receipt: id,
+      line: line!.id,
+      quantity: 20_000,
+      discountRate: 1_000,
+    });
+    expect(salon.detail(id).totals["payable"]).toBe(tl(720));
+    salon.call("billing.receipt.updateLine", {
+      receipt: id,
+      line: line!.id,
+      quantity: undefined,
+      unitPrice: 5_000_000,
+      discountRate: 0,
+      performer: null,
+      seller: null,
+    });
+    expect(salon.detail(id).totals["payable"]).toBe(tl(1_000));
+    // A quantity alone keeps the price, the discount and who did it.
+    salon.call("billing.receipt.updateLine", {
+      receipt: id,
+      line: line!.id,
+      quantity: 20_000,
+    });
+    salon.call("billing.receipt.discount", { receipt: id, amount: tl(100) });
+    expect(salon.detail(id).totals["payable"]).toBe(tl(900));
+    expect(
+      salon.refusal("billing.receipt.discount", {
+        receipt: id,
+        amount: tl(1_001),
+      })
+    ).toBe("INVALID");
+    salon.call("billing.receipt.discount", { receipt: id, amount: 0 });
+    // The name and then a client of the salon.
+    const row = salon.get("billing.receipt", id);
+    const named = salon.change("billing.receipt", row, {
+      walk_in_name: "Ayşe",
+    });
+    expect(named["client_name"]).toBe("Ayşe");
+    const ayse = salon.client("Ayşe Kaya");
+    const known = salon.change("billing.receipt", named, { client: ayse.id });
+    expect(known).toMatchObject({ client_name: "Ayşe Kaya", client: ayse.id });
+    expect(
+      salon.refusal("billing.receipt:save", {
+        id,
+        version: known.version,
+        client: null,
+        walk_in_name: null,
+      })
+    ).toBe("INVALID");
+    salon.call("billing.receipt.removeLine", { receipt: id, line: line!.id });
+    expect(
+      salon.refusal("billing.receipt.removeLine", {
+        receipt: id,
+        line: line!.id,
+      })
+    ).toBe("NOT_FOUND");
+    expect(
+      salon.refusal("billing.receipt.pay", { receipt: id, payments: [] })
+    ).toBe("INVALID");
+    const last = salon.get("billing.receipt", id);
+    salon.call("billing.receipt:remove", { id, version: last.version });
+    expect(salon.list("billing.receipt").total).toBe(0);
+    salon.call("billing.receipt:restore", { id, version: last.version + 1 });
+    expect(salon.list("billing.receipt").total).toBe(1);
+  });
+
+  it("asks why when the discount passes the limit", () => {
+    const salon = openSalon();
+    const cut = salon.service("Saç kesimi", 400);
+    const id = salon.receipt("Kapıdan gelen", [cut]);
+    salon.call("billing.receipt.discount", { receipt: id, amount: tl(41) });
+    expect(
+      salon.refusal("billing.receipt.pay", {
+        receipt: id,
+        payments: [{ method: "cash", amount: tl(359) }],
+      })
+    ).toBe("INVALID");
+    salon.pay(id, 359, { discountReason: "Tanıdık" });
+    expect(salon.detail(id).reason).toBe("İndirim nedeni: Tanıdık");
+  });
+
+  it("refuses what it cannot be", () => {
+    const salon = openSalon();
+    const cut = salon.service("Saç kesimi", 400);
+    const wax = salon.product("Fiyatsız", 0, { sale_price: null });
+    const id = salon.receipt("Kapıdan gelen", [cut]);
+    const add = (kind: string, item: string) =>
+      salon.refusal("billing.receipt.addLine", { receipt: id, kind, item });
+    expect(add("service", wax.id)).toBe("NOT_FOUND");
+    expect(add("product", cut.id)).toBe("NOT_FOUND");
+    expect(add("product", wax.id)).toBe("INVALID");
+    // Nobody to owe the rest; more than it costs.
+    expect(
+      salon.refusal("billing.receipt.pay", { receipt: id, payments: [] })
+    ).toBe("INVALID");
+    expect(
+      salon.refusal("billing.receipt.pay", {
+        receipt: id,
+        payments: [{ method: "cash", amount: tl(401) }],
+      })
+    ).toBe("INVALID");
+    expect(
+      salon.refusal("billing.refund", {
+        receipt: id,
+        lines: [{ line: "x", quantity: 1 }],
+        reason: "x",
+      })
+    ).toBe("WRONG_STATUS");
+    expect(salon.refusal("billing.receipt.detail", { receipt: "yok" })).toBe(
+      "NOT_FOUND"
+    );
+    expect(
+      salon.refusal("billing.receipt:save", {
+        client: "yok",
+      })
+    ).toBe("INVALID");
+  });
+
+  it("finds what is sold by its name, with the regions' own prices", () => {
+    const salon = openSalon();
+    const region = salon.add("core.attribute", {
+      label: "Koltuk altı",
+      minutes: 15,
+    });
+    const laser = salon.service("Lazer epilasyon", 900, {
+      is_regional: true,
+      prices: [{ attribute: region.id, price: 3_000_000 }],
+    });
+    salon.product("Lazer sonrası krem", 250);
+    salon.product("Lazer jeli", 100, { stock_kind: "cabin" });
+    const found = salon.call<Record<string, unknown>[]>("billing.items.find", {
+      search: "lazer",
+    });
+    expect(found.map((row) => row["name"])).toEqual([
+      "Lazer epilasyon",
+      "Lazer sonrası krem",
+    ]);
+    expect(found[0]).toMatchObject({
+      regions: [{ id: region.id, label: "Koltuk altı", price: 3_000_000 }],
+    });
+    const id = salon.receipt("Kapıdan gelen", [
+      laser,
+      { attribute: region.id },
+    ]);
+    expect(salon.detail(id).lines[0]).toMatchObject({
+      name: "Lazer epilasyon (Koltuk altı)",
+      total: tl(300),
+    });
+  });
+});
+
+describe("S19: what is left unpaid", () => {
+  it("is one debt of the client, closed oldest first and late after its day", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can", { opening_balance: tl(500) });
+    const colour = salon.service("Saç boyama", 1_200);
+    const id = salon.receipt(veli, [colour]);
+    const closed = salon.pay(id, 700, { dueOn: "2027-01-01" });
+    expect(closed).toMatchObject({ status: "credit", open_debt: tl(500) });
+    expect(salon.account(veli)).toMatchObject({ balance: tl(1_000) });
+    const paper = salon.text(salon.print("receipt", id).html);
+    expect(paper).toContain("Önceki borcunuz 500,00 TL borçlu");
+    expect(paper).toContain("Bu belge 1.200,00 TL");
+    expect(paper).toContain("Ödenen 700,00 TL");
+    expect(paper).toContain("Toplam borcunuz 1.000,00 TL borçlu");
+
+    // The invoice changes nothing on the account.
+    const draft = salon.call<{ id: string; version: number }>(
+      "billing.invoice.draft",
+      { receipt: id }
+    );
+    salon.call("billing.invoice.issue", {
+      invoice: draft.id,
+      version: draft.version,
+    });
+    expect(salon.account(veli).balance).toBe(tl(1_000));
+    expect(salon.text(salon.print("invoice", draft.id).html)).toContain(
+      "Toplam borcunuz 1.000,00 TL borçlu"
+    );
+
+    const made = salon.call<{ id: string; number: string }>("billing.collect", {
+      client: veli.id,
+      amount: tl(600),
+      method: "wire_transfer",
+    });
+    expect(salon.account(veli)).toMatchObject({
+      balance: tl(400),
+      debts: [expect.objectContaining({ receipt: id, open: tl(400) })],
+    });
+    expect(salon.statement(veli).rows.map((row) => row["label"])).toEqual([
+      "Devir",
+      "Fiş F000001",
+      expect.stringMatching(/^Fatura /),
+      expect.stringContaining(made.number),
+    ]);
+
+    salon.days(11);
+    expect(salon.get("billing.receipt", id)["status"]).toBe("overdue");
+    expect(salon.account(veli)).toMatchObject({ overdue: tl(400) });
+    const debtors = salon.call<{ rows: Record<string, unknown>[] }>(
+      "party.account.debtors",
+      { overdue: true }
+    );
+    expect(debtors.rows).toEqual([
+      expect.objectContaining({ client: veli.id, balance: tl(400) }),
+    ]);
+    expect(
+      salon.list("billing.receipt", {
+        filters: { status: ["overdue"], date: { from: DAY, to: DAY } },
+      }).total
+    ).toBe(1);
+    expect(
+      salon.list("billing.receipt", { filters: { status: ["paid"], date: {} } })
+        .total
+    ).toBe(0);
+  });
+
+  it("takes a payment day that is not past, on a debt still open", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
+    expect(
+      salon.refusal("billing.receipt.pay", {
+        receipt: id,
+        payments: [],
+        dueOn: "2026-12-01",
+      })
+    ).toBe("INVALID");
+    salon.pay(id, 0);
+    const [debt] = salon.account(veli).debts;
+    const due = (dueOn: string | null, movement = debt!["movement"]) =>
+      salon.refusal("party.account.due", { client: veli.id, movement, dueOn });
+    expect(due("2026-12-01")).toBe("INVALID");
+    expect(due("2026-12-30", "yok")).toBe("WRONG_STATUS");
+    expect(due("2026-12-30")).toBeUndefined();
+    expect(salon.account(veli).dueDate).toBe("2026-12-30");
+    expect(due(null)).toBeUndefined();
+  });
+});
+
+describe("money taken back", () => {
+  it("is owed again: a receipt's payment, a collection, and a tip is its staff's no more", () => {
+    const salon = openSalon();
+    const ali = salon.employee("Ali Usta");
+    const veli = salon.client("Veli Can");
+    const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
+    salon.pay(id, 400, {
+      tips: [{ staff: ali.id, amount: tl(30), method: "cash" }],
+    });
+    const [payment, tip] = ["collection", "tip"].map((kind) =>
+      salon.detail(id).payments.find((row) => row["kind"] === kind)!
+    );
+    const back = (movement: string) =>
+      salon.call("billing.collect.reverse", { movement, reason: "Yanlış" });
+    expect(salon.get("party.client", veli.id)["visit_count"]).toBe(1);
+    back(payment!.id);
+    expect(salon.get("billing.receipt", id)).toMatchObject({
+      status: "credit",
+      open_debt: tl(400),
+    });
+    back(tip!.id);
+    expect(salon.detail(id).tips).toEqual([]);
+    const made = salon.call<{ id: string }>("billing.collect", {
+      client: veli.id,
+      amount: tl(400),
+      method: "cash",
+    });
+    expect(salon.account(veli).balance).toBe(0);
+    back(made.id);
+    expect(salon.account(veli).balance).toBe(tl(400));
+    expect(
+      salon.text(salon.print("payment", made.id).html).toLocaleLowerCase("tr")
+    ).toContain("iptal edildi");
+    expect(
+      salon.refusal("billing.collect.reverse", {
+        movement: made.id,
+        reason: "Yine",
+      })
+    ).toBeDefined();
+  });
+
+  it("is a refund of its own once the day is closed", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
+    salon.pay(id, 400);
+    const [payment] = salon.detail(id).payments;
+    closeDay(salon, tl(400));
+    salon.days(1);
+    const { movements } = salon.call<{ movements: string[] }>(
+      "billing.collect.reverse",
+      { movement: payment!.id, reason: "Yanlış" }
+    );
+    expect(salon.get("billing.receipt", id)["open_debt"]).toBe(tl(400));
+    expect(salon.text(salon.print("payment", movements[0]!).html)).toContain(
+      "İADE TEDİYE MAKBUZU"
+    );
+    // Its counter-line is no payment to take back again.
+    expect(
+      salon.refusal("billing.collect.reverse", {
+        movement: movements[0]!,
+        reason: "Yine",
+      })
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("of a client whose day is closed is owed again by its own name", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can", { opening_balance: tl(300) });
+    const made = salon.call<{ id: string }>("billing.collect", {
+      client: veli.id,
+      amount: tl(300),
+      method: "cash",
+    });
+    closeDay(salon, tl(300));
+    salon.days(1);
+    salon.call("billing.collect.reverse", {
+      movement: made.id,
+      reason: "Yanlış müşteri",
+    });
+    expect(salon.account(veli)).toMatchObject({ balance: tl(300) });
+    expect(salon.account(veli).debts).toEqual([
+      expect.objectContaining({ open: tl(300), receipt: null, label: "Devir" }),
+    ]);
+  });
+
+  it("is not taken back alone from a receipt of nobody", () => {
+    const salon = openSalon();
+    const id = salon.receipt("Kapıdan gelen", [
+      salon.service("Saç kesimi", 400),
+    ]);
+    salon.pay(id, 400);
+    expect(
+      salon.refusal("billing.collect.reverse", {
+        movement: salon.detail(id).payments[0]!.id,
+        reason: "Yanlış",
+      })
+    ).toBe("WRONG_STATUS");
+  });
+});
+
+describe("a refund", () => {
+  it("takes off what is owed first, then money goes back", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const cut = salon.service("Saç kesimi", 400);
+    const wax = salon.product("Şekillendirici", 250);
+    const id = salon.receipt(veli, [cut], [wax, { quantity: 20_000 }]);
+    salon.pay(id, 800);
+    expect(salon.account(veli).balance).toBe(tl(100));
+    const line = salon.detail(id).lines[1]!;
+    const { id: refundId } = salon.call<{ id: string }>("billing.refund", {
+      receipt: id,
+      lines: [{ line: line.id, quantity: 10_000 }],
+      reason: "Bozuk",
+    });
+    expect(salon.account(veli).balance).toBe(0);
+    expect(salon.get("billing.receipt", id)["status"]).toBe("paid");
+    const refund = salon.detail(refundId);
+    expect(refund).toMatchObject({
+      receipt: { status: "refund", number: "IA000001", total: tl(250) },
+      refundOf: { id, number: "F000001" },
+      payments: [expect.objectContaining({ kind: "refund", amount: -tl(150) })],
+    });
+    expect(salon.detail(id).lines[1]!.left).toBe(10_000);
+    expect(salon.detail(id).refunds).toHaveLength(1);
+    const paper = salon.text(salon.print("receipt", refundId, "A5").html);
+    expect(paper).toContain("İade fişi");
+    expect(paper).toContain("Borcundan düşülen");
+    const again = (receipt: string, quantity = 20_000) =>
+      salon.refusal("billing.refund", {
+        receipt,
+        lines: [{ line: line.id, quantity }],
+        reason: "Yine",
+      });
+    expect(again(id)).toBeDefined();
+    expect(again(refundId)).toBe("WRONG_STATUS");
+    expect(
+      salon.refusal("billing.collect.reverse", {
+        movement: refund.payments[0]!.id,
+        reason: "Yanlış",
+      })
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("shares the receipt's discount", () => {
+    const salon = openSalon();
+    const cut = salon.service("Saç kesimi", 300);
+    const wash = salon.service("Yıkama", 100);
+    const id = salon.receipt("Kapıdan gelen", [cut], [wash]);
+    // A change of one line leaves the other as it was.
+    const ali = salon.employee("Ali Usta");
+    salon.call("billing.receipt.updateLine", {
+      receipt: id,
+      line: salon.detail(id).lines[1]!.id,
+      performer: ali.id,
+    });
+    expect(
+      salon.detail(id).lines.map((line) => [line["performerName"], line.total])
+    ).toEqual([
+      [null, tl(300)],
+      ["Ali Usta", tl(100)],
+    ]);
+    salon.call("billing.receipt.discount", { receipt: id, amount: tl(40) });
+    salon.pay(id, 360);
+    const { id: refundId } = salon.call<{ id: string }>("billing.refund", {
+      receipt: id,
+      lines: [{ line: salon.detail(id).lines[0]!.id, quantity: 10_000 }],
+      method: "cash",
+      reason: "Beğenmedi",
+    });
+    expect(salon.detail(refundId).receipt["total"]).toBe(tl(270));
+  });
+});
+
+describe("a deposit", () => {
+  it("pays a receipt whatever else is owed, and what is over stays the client's", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can", { opening_balance: tl(500) });
+    const take = (amount: number) =>
+      salon.call<{ deposit: string; id: string }>("billing.deposit.take", {
+        client: veli.id,
+        amount: tl(amount),
+        method: "cash",
+      });
+    const first = take(300);
+    const second = take(200);
+    const spare = take(50);
+    expect(salon.account(veli).balance).toBe(tl(-50));
+    const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
+    expect(salon.detail(id).heldDeposits).toHaveLength(3);
+    const closed = salon.pay(id, 0, {
+      deposits: [first.deposit, second.deposit, spare.deposit],
+    });
+    expect(closed).toMatchObject({ status: "paid", open_debt: 0 });
+    expect(salon.detail(id).deposits.map((row) => row["status"])).toEqual([
+      "applied",
+      "applied",
+    ]);
+    expect(salon.account(veli).balance).toBe(tl(350));
+    expect(
+      salon.refusal("billing.collect.reverse", {
+        movement: first.id,
+        reason: "Yanlış",
+      })
+    ).toBe("WRONG_STATUS");
+    expect(salon.text(salon.print("receipt", id).html)).toContain(
+      "Kapora 400,00 TL"
+    );
+    expect(
+      salon.call<unknown[]>("billing.deposit.list", { client: veli.id })
+    ).toHaveLength(3);
+    const other = salon.receipt(salon.client("Ayşe Kaya"), [
+      salon.service("Yıkama", 100),
+    ]);
+    expect(
+      salon.refusal("billing.receipt.pay", {
+        receipt: other,
+        payments: [],
+        deposits: [spare.deposit],
+      })
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("is given back or forfeited", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const take = (target: unknown = null) =>
+      salon.call<{ deposit: string; id: string }>("billing.deposit.take", {
+        client: veli.id,
+        target,
+        amount: tl(300),
+        method: "cash",
+      });
+    const given = take();
+    salon.call("billing.collect.reverse", {
+      movement: given.id,
+      reason: "Vazgeçti",
+    });
+    expect(salon.account(veli).balance).toBe(0);
+    const burnt = take({ type: "salon.appointment", id: veli.id });
+    salon.call("billing.deposit.forfeit", {
+      deposit: burnt.deposit,
+      reason: "Gelmedi",
+    });
+    expect(salon.account(veli)).toMatchObject({ balance: 0, debts: [] });
+    expect(salon.statement(veli).rows.map((row) => row["label"])).toContain(
+      "Yanan kapora"
+    );
+    expect(
+      salon
+        .call<{ status: string }[]>("billing.deposit.list", {
+          client: veli.id,
+        })
+        .map((row) => row.status)
+    ).toEqual(["forfeited", "refunded"]);
+    expect(
+      salon.refusal("billing.deposit.take", {
+        client: "yok",
+        amount: 1,
+        method: "cash",
+      })
+    ).toBe("NOT_FOUND");
+  });
+});
+
+/** Closes the till's day at a count. */
+const closeDay = (
+  salon: ReturnType<typeof openSalon>,
+  counted: number,
+  note: string | null = null
+) => {
+  const { tills } = salon.call<{
+    tills: { summary: { session: { id: string } } }[];
+  }>("treasury.session.read");
+  return salon.call<{ id: string; difference: number }[]>(
+    "treasury.session.close",
+    { counts: [{ sessionId: tills[0]!.summary.session.id, counted, note }] }
+  );
+};
+
+describe("a deposit of a closed day", () => {
+  it("goes back in cash, and what it had closed is owed again", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const given = salon.call<{ id: string }>("billing.deposit.take", {
+      client: veli.id,
+      amount: tl(300),
+      method: "cash",
+    });
+    closeDay(salon, tl(300));
+    salon.days(1);
+    salon.pay(salon.receipt(veli, [salon.service("Saç kesimi", 400)]), 0);
+    expect(salon.account(veli).balance).toBe(tl(100));
+    salon.call("billing.collect.reverse", {
+      movement: given.id,
+      reason: "Vazgeçti",
+    });
+    const { balance, debts } = salon.account(veli);
+    expect(balance).toBe(tl(400));
+    expect(debts).toEqual([
+      expect.objectContaining({ label: "Fiş F000001", open: tl(400) }),
+    ]);
+  });
+});
+
+describe("S10: the day end", () => {
+  it("waits for the open receipts, then keeps the difference", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const cut = salon.service("Saç kesimi", 400);
+    const id = salon.receipt(veli, [cut]);
+    const read = () =>
+      salon.call<{
+        tills: {
+          summary: { session: { id: string }; expected: number } | null;
+          accountId: string;
+          comparisons: unknown[];
+          lines: unknown[];
+        }[];
+        blockers: { action: string; text: string }[];
+      }>("treasury.session.read");
+    expect(read().blockers).toEqual([
+      { action: "receipts", text: expect.stringContaining("1 açık fiş") },
+    ]);
+    const { session } = read().tills[0]!.summary!;
+    expect(
+      salon.refusal("treasury.session.close", {
+        counts: [{ sessionId: session.id, counted: 0 }],
+      })
+    ).toBe("BLOCKED");
+    salon.call("billing.receipt.pay", {
+      receipt: id,
+      payments: [
+        { method: "cash", amount: tl(200) },
+        { method: "card", amount: tl(100) },
+      ],
+      tips: [{ staff: null, amount: tl(10), method: "cash" }],
+    });
+    expect(read().tills[0]).toMatchObject({
+      summary: { expected: tl(210) },
+      comparisons: [{ label: "Kart", expected: tl(100) }],
+      lines: [
+        { label: "Bahşiş (ciroya girmez)", amount: tl(10) },
+        { label: "Veresiye bırakılan", amount: tl(100) },
+      ],
+    });
+    // A difference asks for its reason.
+    expect(
+      salon.refusal("treasury.session.close", {
+        counts: [{ sessionId: session.id, counted: tl(160) }],
+      })
+    ).toBeDefined();
+    const [closed] = closeDay(salon, tl(160), "Bozuk para");
+    expect(closed!.difference).toBe(-tl(50));
+    expect(salon.text(salon.print("cash-close", closed!.id).html)).toContain(
+      "Bahşiş"
+    );
+    expect(
+      salon.call<{ total: number }>("treasury.session.list", {}).total
+    ).toBe(1);
+    // The next read opens the day again.
+    const after = read();
+    expect(after.tills[0]!.summary).not.toBeNull();
+    salon.restart();
+    expect(salon.list("billing.receipt").total).toBe(1);
+  });
+});
+
+describe("what later modules wait with", () => {
+  it("is listed at the till and holds the day end", () => {
+    const salon = openSalon();
+    const { hooks } = salon.engine();
+    const waiting = {
+      source: { type: "salon.appointment", id: "a" },
+      client: null,
+      name: "Veli",
+      text: "Saç kesimi",
+      since: "10:00",
+    };
+    hooks.pendingReceipts.push(() => [waiting]);
+    hooks.sessionBlockers.push((day) => [
+      { action: "appointments", text: `${day} randevuları açık.` },
+    ]);
+    expect(salon.call("billing.pending")).toEqual([waiting]);
+    expect(salon.call("dashboard.today")).toMatchObject({ pending: [waiting] });
+    expect(salon.call("treasury.session.read")).toMatchObject({
+      blockers: [{ action: "appointments", text: `${DAY} randevuları açık.` }],
+    });
+  });
+});
+
+describe("the tip pool", () => {
+  it("is shared equally or by the hours worked", () => {
+    const salon = openSalon();
+    // 22 December 2026 is a Tuesday.
+    const ali = salon.employee("Ali Usta", {
+      hours: [{ day: "2", start: "09:00", end: "18:00" }],
+    });
+    const ece = salon.employee("Ece Usta", {
+      hours: [
+        { day: "2", start: "09:00", end: "12:00" },
+        { day: "3", start: "09:00", end: "18:00" },
+      ],
+    });
+    const can = salon.employee("Can Usta");
+    const cut = salon.service("Saç kesimi", 400);
+    const tip = (amount: number) =>
+      salon.pay(salon.receipt("Kapıdan gelen", [cut]), 400, {
+        tips: [{ staff: null, amount: tl(amount), method: "cash" }],
+      });
+    const share = (rule: string, staff: { id: string }[]) =>
+      salon.call<{ amount: number }[]>("billing.tips.distribute", {
+        day: DAY,
+        rule,
+        staff: staff.map((row) => row.id),
+      });
+    expect(
+      salon.refusal("billing.tips.distribute", {
+        day: DAY,
+        rule: "equal",
+        staff: [ali.id],
+      })
+    ).toBe("WRONG_STATUS");
+    tip(70);
+    tip(50);
+    expect(salon.call("billing.tips.pool", { day: DAY })).toMatchObject({
+      amount: tl(120),
+      staff: expect.arrayContaining([
+        expect.objectContaining({ id: ali.id, minutes: 540 }),
+        expect.objectContaining({ id: can.id, minutes: 0 }),
+      ]),
+    });
+    expect(
+      salon.refusal("billing.tips.distribute", {
+        day: DAY,
+        rule: "hours",
+        staff: [can.id],
+      })
+    ).toBe("INVALID");
+    expect(
+      salon.refusal("billing.tips.distribute", {
+        day: DAY,
+        rule: "hours",
+        staff: ["yok"],
+      })
+    ).toBe("INVALID");
+    expect(share("hours", [ali, ece]).map((row) => row.amount)).toEqual([
+      tl(90),
+      tl(30),
+    ]);
+    expect(salon.call("billing.tips.pool", { day: DAY })).toMatchObject({
+      amount: 0,
+    });
+    tip(1);
+    expect(share("equal", [ali, ece, can]).map((row) => row.amount)).toEqual([
+      34, 33, 33,
+    ]);
+  });
+});
+
+describe("invoices", () => {
+  it("S20: are numbered by their customer, and say what is missing for the e-document", () => {
+    const salon = openSalon();
+    const cut = salon.service("Saç kesimi", 400);
+    const firm = salon.client("Demir Kuaför Ltd", {
+      e_invoice: true,
+      tax_number: "1234567890",
+    });
+    const person = salon.client("Veli Can");
+    const issue = (who: typeof firm) => {
+      const id = salon.receipt(who, [cut]);
+      salon.pay(id, 400);
+      const draft = salon.call<{ id: string; version: number }>(
+        "billing.invoice.draft",
+        { receipt: id }
+      );
+      expect(salon.refusal("billing.invoice.draft", { receipt: id })).toBe(
+        "CONFLICT"
+      );
+      return {
+        receipt: id,
+        ...salon.call<{ id: string; number: string }>("billing.invoice.issue", {
+          invoice: draft.id,
+          version: draft.version,
+        }),
+      };
+    };
+    const eInvoice = issue(firm);
+    const eArchive = issue(person);
+    expect(eInvoice.number).toMatch(/^EFT/);
+    expect(eArchive.number).toMatch(/^SFT/);
+    const check = salon.call<{ issues: unknown[] }>(
+      "billing.invoice.eInvoice.check",
+      { invoice: eInvoice.id }
+    );
+    expect(check.issues.length).toBeGreaterThan(0);
+    expect(
+      salon.refusal("billing.invoice.eInvoice", { invoice: eInvoice.id })
+    ).toBeDefined();
+    // A taxpayer's invoice is not one for the e-Arşiv portal.
+    expect(
+      salon.call("billing.invoice.eArchive.portal", { invoice: eInvoice.id })
+    ).toMatchObject({
+      issues: [expect.objectContaining({ code: "PORTAL_EINVOICE_BUYER" })],
+    });
+    expect(
+      salon.list("billing.invoice", { filters: { "no-e-document": true } })
+        .total
+    ).toBe(2);
+    salon.call("billing.invoice.eDocument", {
+      invoice: eArchive.id,
+      number: "GIB2026000000001",
+      uuid: "6f1f2c1e-7a5e-4d0c-9b53-0a4f3f2b1c11",
+    });
+    expect(salon.get("billing.invoice", eArchive.id)).toMatchObject({
+      e_document_number: "GIB2026000000001",
+      client: person.id,
+      receipt: eArchive.receipt,
+      open_amount: 0,
+    });
+    salon.call("billing.invoice.eDocument", {
+      invoice: eArchive.id,
+      number: "",
+      uuid: "",
+    });
+    expect(
+      salon.call("billing.invoice.detail", { invoice: eArchive.id })
+    ).toMatchObject({ lacks_e_document: true, related: [] });
+    expect(
+      salon.refusal("billing.invoice.detail", { invoice: eArchive.receipt })
+    ).toBe("NOT_FOUND");
+  });
+
+  it("follow the refund, never the account", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const cut = salon.service("Saç kesimi", 400);
+    const wax = salon.product("Şekillendirici", 250);
+    const id = salon.receipt(veli, [cut], [wax]);
+    salon.pay(id, 650);
+    const [first, second] = salon.detail(id).lines;
+    const refund = (line: string) =>
+      salon.call<{ id: string }>("billing.refund", {
+        receipt: id,
+        lines: [{ line, quantity: 10_000 }],
+        reason: "İade",
+      }).id;
+    const early = refund(second!.id);
+    expect(salon.refusal("billing.invoice.return", { receipt: early })).toBe(
+      "WRONG_STATUS"
+    );
+    expect(salon.refusal("billing.invoice.return", { receipt: id })).toBe(
+      "WRONG_STATUS"
+    );
+    expect(salon.refusal("billing.invoice.draft", { receipt: early })).toBe(
+      "WRONG_STATUS"
+    );
+    const draft = salon.call<{ id: string; version: number }>(
+      "billing.invoice.draft",
+      { receipt: id }
+    );
+    // Only what was not given back is invoiced; a removed draft leaves the receipt free.
+    expect(salon.get("billing.invoice", draft.id)["payable"]).toBe(tl(400));
+    salon.call("billing.invoice:remove", draft);
+    const again = salon.call<{ id: string; version: number }>(
+      "billing.invoice.draft",
+      { receipt: id }
+    );
+    salon.call("billing.invoice.issue", {
+      invoice: again.id,
+      version: again.version,
+    });
+    const late = refund(first!.id);
+    const back = salon.call<{ id: string; version: number }>(
+      "billing.invoice.return",
+      { receipt: late }
+    );
+    salon.call("billing.invoice.issue", {
+      invoice: back.id,
+      version: back.version,
+    });
+    expect(salon.get("billing.invoice", back.id)).toMatchObject({
+      payable: tl(400),
+      open_amount: null,
+      receipt: late,
+    });
+    // What went back before the invoice is not on it, so nothing of it returns.
+    expect(salon.refusal("billing.invoice.return", { receipt: early })).toBe(
+      "WRONG_STATUS"
+    );
+    expect(salon.print("invoice", back.id).title).toMatch(/^İade faturası /);
+    expect(salon.account(veli).balance).toBe(0);
+    expect(salon.detail(late).invoice).toMatchObject({ isDraft: false });
+
+    const whole = salon.receipt(veli, [cut]);
+    salon.pay(whole, 400);
+    salon.call("billing.refund", {
+      receipt: whole,
+      lines: [{ line: salon.detail(whole).lines[0]!.id, quantity: 10_000 }],
+      reason: "İade",
+    });
+    expect(salon.refusal("billing.invoice.draft", { receipt: whole })).toBe(
+      "WRONG_STATUS"
+    );
+    const nobody = salon.receipt("Kapıdan gelen", [cut]);
+    salon.pay(nobody, 400);
+    expect(salon.refusal("billing.invoice.draft", { receipt: nobody })).toBe(
+      "WRONG_STATUS"
+    );
+  });
+});

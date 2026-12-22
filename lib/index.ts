@@ -3,6 +3,20 @@ export {
   SALON_OPERATIONS,
   SALON_OUTPUT_CHANNELS,
 } from "./shared/channels";
+export {
+  REFUND_SLIP,
+  SALE_SLIP,
+  SALON_RECORD_TYPES,
+  SLIP_TYPES,
+} from "./shared/documents";
+export { salonError } from "./shared/errors";
+export {
+  VALUE_LIST_RECORDS,
+  VALUE_LISTS,
+  VALUE_SEEDS,
+  valueRef,
+} from "./shared/lists";
+export type { ValueListCode, ValueSeed } from "./shared/lists";
 export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { SalonModule } from "./shared/modules";
@@ -13,6 +27,7 @@ export type {
   SalonProgramDefinition,
   SalonProgramSpec,
 } from "./shared/program";
+export { omit } from "./shared/omit";
 export {
   ALL_RECORDS,
   isExported,
@@ -20,5 +35,9 @@ export {
   RECORDS,
   SERVICE_RECORDS,
 } from "./shared/records";
-export { REPORT_GROUPS, REPORTS } from "./shared/reports";
+export * from "./shared/records/billing";
+export * from "./shared/records/catalog";
+export * from "./shared/records/party";
+export * from "./shared/records/staff";
+export { REPORT_GROUPS, salonReports } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

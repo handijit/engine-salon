@@ -4,16 +4,28 @@
  */
 const MODULE_LIST = [
   "core",
-  "shell",
-  "sample",
-  "transfer",
+  "party",
+  "messaging",
+  "catalog",
+  "staff",
+  "resources",
+  "billing",
   "dashboard",
+  "transfer",
+  "sample",
+  "shell",
 ] as const;
 
 type SalonModule = (typeof MODULE_LIST)[number];
 
 /** The module a module needs: a program that has the first must have the second. */
 const MODULE_NEEDS: Readonly<Record<string, string>> = Object.freeze({
+  party: "core",
+  messaging: "party",
+  catalog: "core",
+  staff: "catalog",
+  resources: "staff",
+  billing: "staff",
   dashboard: "core",
 });
 

@@ -1,0 +1,930 @@
+import { newId } from "@handijitcom/data";
+import { getIsoWeekday } from "@handijitcom/date";
+import { allocate } from "@handijitcom/decimal";
+import type { Kurus } from "@handijitcom/decimal";
+import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
+import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
+import type {
+  CashSession,
+  MovementListRow,
+} from "@handijitcom/domain-treasury";
+import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
+import {
+  CLIENT,
+  INVOICE,
+  omit,
+  RECEIPT,
+  salonError,
+  SALON_RECORD_TYPES,
+} from "@handijitcom/engine-salon";
+import {
+  allOf,
+  inClause,
+  operation,
+  operationTable,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import type { ClientAccount } from "../account";
+import type { SessionBlocker } from "../hooks";
+import { day, id, kurus, nothing, reason } from "../input";
+import { PAY_METHODS } from "../receipts";
+import type { LineRow, ReceiptRow, Receipts } from "../receipts";
+import { tableRecord } from "../table-record";
+import type { SalonWorld } from "../world";
+
+const [SALES_INVOICE] = SALES_INVOICE_TYPES;
+const method = z.enum(PAY_METHODS);
+
+/** A sale's debt on the ledger as a column of the open one. */
+const debtSql = (column: string): string => `(SELECT ${column}
+  FROM party_movement m JOIN party_open_item o ON o.movement_id = m.id
+  LEFT JOIN party_item_due u ON u.movement_id = m.id AND u.deleted_at IS NULL
+  WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = t.id AND m.side = 'debit')`;
+const OPEN_DEBT = `COALESCE(${debtSql("o.open_amount")}, 0)`;
+
+/** The receipts as Kasa lists them. */
+const receiptRecord = (
+  { clock, data }: SalonWorld,
+  receipts: Receipts
+): RecordService => {
+  const status = (): string => `CASE
+    WHEN t.status = 'open' THEN 'open'
+    WHEN t.kind = 'refund' THEN 'refund'
+    WHEN ${OPEN_DEBT} = 0 THEN 'paid'
+    WHEN ${debtSql("u.due_on")} < '${clock.today()}' THEN 'overdue'
+    ELSE 'credit' END`;
+  const record = tableRecord(data, {
+    table: "receipt",
+    joins: "JOIN commercialdocument_document d ON d.id = t.document_id",
+    select:
+      () => `COALESCE(d.number, '') AS number, d.date AS date, d.time AS time,
+      t.client_id AS client, NULLIF(t.walk_in_name, '') AS walk_in_name,
+      d.party_name AS client_name, t.kind AS kind, ${status()} AS status,
+      d.payable_amount AS total, ${OPEN_DEBT} AS open_debt`,
+    search: "d.search",
+    name: "t.created_at",
+    sorts: { date: "d.date" },
+    filters: {
+      client: "t.client_id",
+      status: (value) => inClause(status(), value),
+      date: (value) => {
+        const { from = null, to = null } = value as {
+          from?: string | null;
+          to?: string | null;
+        };
+        return allOf([
+          {
+            sql: from === null ? "" : "d.date >= ?",
+            params: from === null ? [] : [from],
+          },
+          {
+            sql: to === null ? "" : "d.date <= ?",
+            params: to === null ? [] : [to],
+          },
+        ]);
+      },
+    },
+    write: ({ value, previous }) => {
+      const client = value("client") as string | null;
+      const name = ((value("walk_in_name") ?? "") as string).trim();
+      return previous === null
+        ? receipts.opened(client, name)
+        : receipts.renamed(receipts.needOpen(previous.id), client, name);
+    },
+  });
+  return {
+    ...record,
+    remove: (item) => {
+      const receipt = receipts.needOpen(item.id);
+      const document = receipts.documentOf(receipt);
+      receipts.receipts.remove(receipt.id, item.version);
+      receipts.removeDraft(document);
+    },
+    restore: (item) => {
+      const row = record.restore(item) as RecordServiceRow;
+      receipts.restoreDraft(item.id);
+      return row;
+    },
+  };
+};
+
+/** `billing`: the receipts, the clients' payments and deposits, the invoices and the day end. */
+const billingModule = (
+  world: SalonWorld,
+  { account, receipts }: { account: ClientAccount; receipts: Receipts }
+): OperationTable => {
+  const { bridge, clock, data, hooks, operations, outputs, services } = world;
+  const { documents, employee, invoices, party, plan, treasury } = services;
+  const { deposits, tips } = receipts;
+  const { db } = data;
+
+  const clientOf = (clientId: string): RecordServiceRow => {
+    const row = world.record(CLIENT.id).get(clientId);
+    if (row === null) throw salonError("NOT_FOUND", "Müşteri bulunamadı.");
+    return row;
+  };
+  const staffName = (staffId: string | null): string | null =>
+    staffId === null
+      ? null
+      : (employee.staff.get(staffId as never) as { name: string }).name;
+
+  // --- Invoices --------------------------------------------------------------------------------
+  const invoiceRow = (document: {
+    readonly id: string;
+    readonly type: string;
+    readonly finalizedAt: string | null;
+    readonly eDocumentNumber: string | null;
+    readonly totals: CommercialDocument["totals"];
+  }) => {
+    const receipt = receipts.ofInvoice(document.id);
+    return {
+      client: receipt.client_id,
+      receipt: receipt.id,
+      open_amount:
+        document.type === SALES_INVOICE && document.finalizedAt !== null
+          ? Math.min(receipts.debtOf(receipt).open, document.totals.payable)
+          : null,
+      lacks_e_document:
+        document.finalizedAt !== null && document.eDocumentNumber === null,
+    };
+  };
+  // Without a restore: a removed draft is prepared again from its receipt, which may have
+  // another invoice by then.
+  const invoiceRecord = omit(
+    documentRecordService(documents, {
+      types: [...SALES_INVOICE_TYPES],
+      row: invoiceRow,
+      filters: {
+        "no-e-document": (row, value) =>
+          (row as Record<string, unknown>)["lacks_e_document"] === value,
+      },
+    }),
+    "restore"
+  );
+  const needInvoice = (documentId: string): CommercialDocument => {
+    const document = documents.get(documentId);
+    if (
+      document === null ||
+      !(SALES_INVOICE_TYPES as readonly string[]).includes(document.type)
+    )
+      throw salonError("NOT_FOUND", "Fatura bulunamadı.");
+    return document;
+  };
+  /** The live invoice of a receipt; a removed draft is none. */
+  const invoiceOf = (receipt: ReceiptRow): CommercialDocument | null => {
+    const document =
+      receipt.invoice_document_id === null
+        ? null
+        : documents.get(receipt.invoice_document_id);
+    return document === null || document.status === "cancelled"
+      ? null
+      : document;
+  };
+  const freeOfInvoice = (receipt: ReceiptRow): void => {
+    if (invoiceOf(receipt) !== null)
+      throw salonError("CONFLICT", "Bu fişin faturası zaten var.");
+  };
+  const bindInvoice = (
+    receipt: ReceiptRow,
+    document: CommercialDocument
+  ): { id: string; version: number } => {
+    receipts.receipts.update(receipt.id, receipt.version, {
+      invoice_document_id: document.id,
+    });
+    return { id: document.id, version: document.version };
+  };
+
+  // --- Reading ---------------------------------------------------------------------------------
+  const paymentView = (row: MovementListRow) => ({
+    id: row.id,
+    number: row.number,
+    kind: row.kind,
+    method: row.method,
+    amount: row.amount,
+    date: row.date,
+    undo: row.undo,
+    isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
+  });
+  /** What moved for a receipt; a line taken back shows as taken back, its counter-line does not. */
+  const movesOf = (receiptId: string) =>
+    receipts
+      .movementsOf(SALON_RECORD_TYPES.receipt, receiptId)
+      .filter((row) => row.reversalOf === null)
+      .map(paymentView);
+  const depositView = (deposit: Readonly<Record<string, unknown>>) => ({
+    id: deposit["id"] as string,
+    amount: deposit["amount"] as number,
+    status: deposit["status"] as string,
+    receipt: deposit["receipt_id"] as string | null,
+    movement: deposit["treasury_movement_id"] as string,
+    date: treasury.getMovement(deposit["treasury_movement_id"] as never).date,
+  });
+
+  const detail = (receiptId: string) => {
+    const receipt = receipts.need(receiptId);
+    const document = receipts.documentOf(receipt);
+    const row = world.record(RECEIPT.id).get(receiptId) as RecordServiceRow;
+    const accountId = receipts.accountOf(receipt);
+    const left = new Map(
+      receipt.kind === "sale" && receipt.status === "closed"
+        ? documents
+            .remaining(document.id, receipts.refundType)
+            .map((line) => [line.lineId, line.remaining as number])
+        : []
+    );
+    const byDocumentLine = new Map(
+      receipts.linesOf(receiptId).map((line) => [line.document_line_id, line])
+    );
+    const invoice = invoiceOf(receipt);
+    return {
+      receipt: row,
+      reason: document.note,
+      lines: document.lines.map((line) => {
+        const own = byDocumentLine.get(line.id) as LineRow;
+        return {
+          id: own.id,
+          kind: own.line_kind,
+          name: line.description,
+          quantity: line.quantity,
+          left: left.get(line.id) ?? 0,
+          unitPrice: line.unitPrice,
+          discountRate: line.discountRates[0] ?? 0,
+          gross: line.grossAmount,
+          total: line.lineTotal,
+          coverage: own.coverage,
+          performer: own.performer_staff_id,
+          performerName: staffName(own.performer_staff_id),
+          seller: own.seller_staff_id,
+          sellerName: staffName(own.seller_staff_id),
+        };
+      }),
+      totals: {
+        gross: document.lines.reduce((sum, line) => sum + line.grossAmount, 0),
+        discount: document.totals.documentDiscount,
+        vat: document.totals.vatTotal,
+        payable: document.totals.payable,
+      },
+      payments: movesOf(receiptId),
+      tips: tips
+        .list({
+          where: "receipt_id = ? AND reversed_by IS NULL",
+          params: [receiptId],
+        })
+        .map((tip) => ({
+          id: tip["id"] as string,
+          amount: tip["amount"] as number,
+          staff: tip["staff_id"] as string | null,
+          staffName: staffName(tip["staff_id"] as string | null),
+        })),
+      deposits: receipts.depositsOf(receiptId).map(depositView),
+      heldDeposits:
+        receipt.client_id === null || receipt.status === "closed"
+          ? []
+          : deposits
+              .list({
+                where: "client_id = ? AND status = 'held'",
+                params: [receipt.client_id],
+              })
+              .map(depositView),
+      account: accountId === null ? null : account.state(accountId),
+      dueOn: receipts.debtOf(receipt).dueOn,
+      refundOf:
+        receipt.refund_of_id === null
+          ? null
+          : {
+              id: receipt.refund_of_id,
+              number: receipts.documentOf(receipts.need(receipt.refund_of_id))
+                .number,
+            },
+      refunds: receipts.refundsOf(receiptId).map((refund) => ({
+        id: refund.id,
+        number: receipts.documentOf(refund).number,
+        total: receipts.documentOf(refund).totals.payable,
+      })),
+      invoice:
+        invoice === null
+          ? null
+          : {
+              id: invoice.id,
+              number: invoice.number,
+              isDraft: invoice.finalizedAt === null,
+            },
+    };
+  };
+
+  // --- The day end -----------------------------------------------------------------------------
+  const blockersOf = (today: string): SessionBlocker[] => {
+    const open = receipts.receipts.count({ where: "status = 'open'" });
+    return [
+      ...(open === 0
+        ? []
+        : [
+            {
+              action: "receipts",
+              text: `${String(open)} açık fiş var; ödemesini alın ya da silin.`,
+            },
+          ]),
+      ...hooks.sessionBlockers.flatMap((source) => source(today)),
+    ];
+  };
+  const dayLines = (today: string): { label: string; amount: Kurus }[] => {
+    const one = (sql: string): Kurus =>
+      (db.prepare(sql).get(today) as { amount: number }).amount as Kurus;
+    return [
+      {
+        label: "Bahşiş (ciroya girmez)",
+        amount: one(
+          `SELECT COALESCE(SUM(p.amount), 0) AS amount FROM salon_tip p
+           JOIN treasury_movement m ON m.id = p.treasury_movement_id
+           WHERE m.date = ? AND p.reversed_by IS NULL AND p.deleted_at IS NULL`
+        ),
+      },
+      {
+        label: "Veresiye bırakılan",
+        amount: one(
+          `SELECT COALESCE(SUM(r.credit_amount), 0) AS amount FROM salon_receipt r
+           JOIN commercialdocument_document d ON d.id = r.document_id
+           WHERE d.date = ? AND r.kind = 'sale' AND r.status = 'closed' AND r.deleted_at IS NULL`
+        ),
+      },
+    ].filter((line) => line.amount > 0);
+  };
+  const readSession = () => {
+    const today = clock.today();
+    const till = treasury.accountFor({ method: "cash" });
+    const pos = new Set(
+      treasury.listAccounts({ kind: "pos" }).map((each) => each.id)
+    );
+    const card = treasury
+      .daySummary({ date: today })
+      .rows.filter((row) => pos.has(row.accountId))
+      .reduce((sum, row) => sum + row.in - row.out, 0);
+    // Asking for the till opened its day.
+    const { id: sessionId } = treasury.currentSession(till.id) as CashSession;
+    return {
+      tills: [
+        {
+          accountId: till.id,
+          summary: treasury.sessionSummary(sessionId),
+          comparisons:
+            card === 0 ? [] : [{ label: "Kart", expected: card as Kurus }],
+          lines: dayLines(today),
+        },
+      ],
+      blockers: blockersOf(today),
+    };
+  };
+
+  // --- The tip pool ----------------------------------------------------------------------------
+  const poolOf = (date: string) =>
+    db
+      .prepare(
+        `SELECT p.id AS id, p.receipt_id AS receipt, p.amount AS amount,
+           p.treasury_movement_id AS movement
+         FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
+         WHERE m.date = ? AND p.staff_id IS NULL AND p.reversed_by IS NULL AND p.deleted_at IS NULL
+         ORDER BY p.created_at, p.id`
+      )
+      .all(date) as {
+      id: string;
+      receipt: string;
+      amount: number;
+      movement: string;
+    }[];
+  const minutes = (time: string): number =>
+    Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  /** Who works on a day by their weekly hours, and how long. */
+  const workingOn = (date: string) => {
+    const weekday = getIsoWeekday(date);
+    return employee.staff
+      .list({ status: ["active"], limit: 500 })
+      .rows.map((card) => ({
+        id: card.id as string,
+        name: card.name,
+        minutes: plan
+          .hours(card.id)
+          .filter((row) => row.weekday === weekday)
+          .reduce((sum, row) => sum + minutes(row.end) - minutes(row.start), 0),
+      }));
+  };
+
+  // --- Money without a receipt -----------------------------------------------------------------
+  const needDeposit = (depositId: string) => {
+    const deposit = deposits.require(depositId);
+    if (deposit["status"] !== "held")
+      throw salonError("WRONG_STATUS", "Bu kapora kullanılmış ya da kapanmış.");
+    return deposit;
+  };
+  const returnDeposit = (
+    deposit: Readonly<Record<string, unknown>>,
+    why: string
+  ) => {
+    const back = treasury.takeBack(deposit["treasury_movement_id"] as never, {
+      reason: why,
+    });
+    deposits.update(deposit["id"] as string, deposit["version"] as number, {
+      status: "refunded",
+    });
+    return back;
+  };
+  const collected = (movementId: string) => {
+    const movement = treasury.getMovement(movementId as never);
+    outputs.render({ output: "payment", record: movement.id });
+    return { id: movement.id, number: movement.number };
+  };
+
+  return {
+    ...bridge(RECEIPT, receiptRecord(world, receipts)),
+    ...bridge(INVOICE, invoiceRecord as unknown as RecordService),
+    ...operationTable(operations, "billing", {
+      "billing.pending": operation({
+        input: nothing,
+        run: () => hooks.pendingReceipts.flatMap((source) => source()),
+      }),
+      // A service or a product as the receipt's search box finds it; a scanned barcode finds one.
+      "billing.items.find": operation({
+        input: z.object({ search: z.string().default("") }),
+        run: ({ search }) =>
+          (["service", "product"] as const).flatMap((kind) =>
+            world
+              .record(kind)
+              .list({
+                search,
+                filters: { active: true },
+                sort: { field: "name", direction: "asc" },
+                offset: 0,
+                limit: 20,
+              })
+              .rows.filter(
+                (row) => kind === "service" || row["stock_kind"] !== "cabin"
+              )
+              .map((row) => ({
+                kind,
+                item: row.id,
+                name: row["name"] as string,
+                price: row["sale_price"] as number | null,
+                barcode: (row["barcode"] ?? null) as string | null,
+                regions: (
+                  (row["prices"] ?? []) as readonly {
+                    attribute: string;
+                    price: number;
+                  }[]
+                ).map(({ attribute, price }) => ({
+                  id: attribute,
+                  price,
+                  label: world.record("attribute").get(attribute)?.[
+                    "label"
+                  ] as string,
+                })),
+              }))
+          ),
+      }),
+      "billing.receipt.detail": operation({
+        input: z.object({ receipt: id }),
+        run: ({ receipt }) => detail(receipt),
+      }),
+      "billing.receipt.addLine": operation({
+        input: z.object({
+          receipt: id,
+          kind: z.enum(["service", "product"]),
+          item: id,
+          attribute: id.nullable().default(null),
+          quantity: z.number().int().min(1).max(100_000_000).default(10_000),
+          performer: id.nullable().default(null),
+          seller: id.nullable().default(null),
+        }),
+        undo: "Fişe eklendi",
+        run: ({ receipt, ...line }) => ({
+          line: receipts.addLine(receipts.needOpen(receipt), line),
+        }),
+      }),
+      "billing.receipt.updateLine": operation({
+        input: z.object({
+          receipt: id,
+          line: id,
+          quantity: z.number().int().min(1).max(100_000_000).optional(),
+          unitPrice: z.number().int().min(0).max(10_000_000_000).optional(),
+          discountRate: z.number().int().min(0).max(10_000).optional(),
+          performer: id.nullable().optional(),
+          seller: id.nullable().optional(),
+        }),
+        undo: "Satır değişti",
+        run: ({ receipt, line, ...change }) => {
+          receipts.updateLine(receipts.needOpen(receipt), line, change);
+        },
+      }),
+      "billing.receipt.removeLine": operation({
+        input: z.object({ receipt: id, line: id }),
+        undo: "Satır silindi",
+        run: ({ receipt, line }) => {
+          receipts.removeLine(receipts.needOpen(receipt), line);
+        },
+      }),
+      "billing.receipt.discount": operation({
+        input: z.object({
+          receipt: id,
+          amount: z.number().int().min(0).max(100_000_000_000),
+        }),
+        undo: "İndirim değişti",
+        run: ({ receipt, amount }) => {
+          receipts.discount(receipts.needOpen(receipt), amount);
+        },
+      }),
+      "billing.receipt.pay": operation({
+        input: z.object({
+          receipt: id,
+          payments: z.array(z.object({ method, amount: kurus })).max(20),
+          deposits: z.array(id).max(20).default([]),
+          tips: z
+            .array(z.object({ staff: id.nullable(), amount: kurus, method }))
+            .max(20)
+            .default([]),
+          dueOn: day.nullable().default(null),
+          discountReason: reason.nullable().default(null),
+        }),
+        write: true,
+        run: ({ receipt, ...paying }) => {
+          if (paying.dueOn !== null && paying.dueOn < clock.today())
+            throw salonError(
+              "INVALID",
+              "Ödeme tarihi bugünden önce olamaz.",
+              "dueOn"
+            );
+          receipts.pay(receipts.needOpen(receipt), paying);
+          return world.record(RECEIPT.id).get(receipt);
+        },
+      }),
+      "billing.refund": operation({
+        input: z.object({
+          receipt: id,
+          lines: z
+            .array(z.object({ line: id, quantity: z.number().int().min(1) }))
+            .min(1, "İade edilecek satırı seçin."),
+          method: method.default("cash"),
+          reason,
+        }),
+        write: true,
+        run: ({ receipt, lines, method: how, reason: why }) => ({
+          id: receipts.refund(receipts.needClosed(receipt), lines, how, why),
+        }),
+      }),
+
+      "billing.collect": operation({
+        input: z.object({ client: id, amount: kurus, method }),
+        write: true,
+        run: ({ client, amount, method: how }) => {
+          const { cash } = party.ledger.collect({
+            accountId: clientOf(client)["account_id"] as never,
+            date: clock.today(),
+            amount: amount as Kurus,
+            cashAccountId: treasury.accountFor({ method: how }).id,
+            method: how,
+            allocate: "oldest",
+          });
+          return collected(cash.sourceId);
+        },
+      }),
+      "billing.collect.reverse": operation({
+        input: z.object({ movement: id, reason }),
+        write: true,
+        run: ({ movement: movementId, reason: why }) => {
+          const movement = treasury.getMovement(movementId as never);
+          const deposit = deposits.list({
+            where: "treasury_movement_id = ?",
+            params: [movementId],
+          })[0];
+          const back =
+            movement.sourceType === SALON_RECORD_TYPES.receipt
+              ? receipts.takeBackPayment(movement, why)
+              : deposit === undefined
+                ? treasury.takeBack(movement.id, { reason: why })
+                : returnDeposit(needDeposit(deposit["id"] as string), why);
+          // A payment of a closed day goes back with a receipt of its own.
+          for (const row of back)
+            if (row.number !== null)
+              outputs.render({ output: "payment", record: row.id });
+          return { movements: back.map((row) => row.id) };
+        },
+      }),
+
+      "billing.deposit.list": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) =>
+          deposits
+            .list({
+              where: "client_id = ? AND status <> 'requested'",
+              params: [client],
+              orderBy: "created_at DESC, id",
+            })
+            .map(depositView),
+      }),
+      "billing.deposit.take": operation({
+        input: z.object({
+          client: id,
+          target: z.object({ type: z.string(), id }).nullable().default(null),
+          amount: kurus,
+          method,
+        }),
+        write: true,
+        run: ({ client, target, amount, method: how }) => {
+          const depositId = newId();
+          const row = clientOf(client);
+          const movement = receipts.receive(
+            "down_payment",
+            how,
+            amount,
+            { type: SALON_RECORD_TYPES.deposit, id: depositId },
+            {
+              partyName: row["name"] as string,
+              reference: "",
+              partyAccountId: row["account_id"] as never,
+            }
+          );
+          deposits.insert({
+            id: depositId,
+            client_id: client,
+            target_type: target?.type ?? null,
+            target_id: target?.id ?? null,
+            amount,
+            treasury_movement_id: movement.id,
+            status: "held",
+          });
+          return { deposit: depositId, ...collected(movement.id) };
+        },
+      }),
+      "billing.deposit.forfeit": operation({
+        input: z.object({ deposit: id, reason }),
+        write: true,
+        run: ({ deposit: depositId, reason: why }) => {
+          const deposit = needDeposit(depositId);
+          receipts.spendDeposit(
+            {
+              id: depositId,
+              movement: deposit["treasury_movement_id"] as string,
+            },
+            clientOf(deposit["client_id"] as string)["account_id"] as never,
+            deposit["amount"] as number,
+            "Yanan kapora"
+          );
+          deposits.update(
+            depositId,
+            deposit["version"] as number,
+            { status: "forfeited" },
+            { reason: why }
+          );
+        },
+      }),
+
+      "billing.invoice.draft": operation({
+        input: z.object({ receipt: id }),
+        undo: "Fatura taslağı hazırlandı",
+        run: ({ receipt: receiptId }) => {
+          const receipt = receipts.needClosed(receiptId);
+          if (receipt.kind === "refund")
+            throw salonError(
+              "WRONG_STATUS",
+              "İade fişinden iade faturası kesilir."
+            );
+          if (receipt.client_id === null)
+            throw salonError(
+              "WRONG_STATUS",
+              "Fatura müşteri kaydına kesilir; bu fişte müşteri seçilmemiş."
+            );
+          freeOfInvoice(receipt);
+          // What was given back before the invoice is not invoiced.
+          const lines = documents
+            .remaining(receipt.document_id, receipts.refundType)
+            .flatMap((line) =>
+              line.remaining === null || line.remaining === 0
+                ? []
+                : [{ line: line.lineId, quantity: line.remaining }]
+            );
+          if (lines.length === 0)
+            throw salonError("WRONG_STATUS", "Bu fişin tamamı iade edilmiş.");
+          return bindInvoice(
+            receipt,
+            documents.convert([receipt.document_id], SALES_INVOICE, {
+              date: clock.today(),
+              note: null,
+              lines,
+            })
+          );
+        },
+      }),
+      "billing.invoice.return": operation({
+        input: z.object({ receipt: id }),
+        undo: "İade faturası taslağı hazırlandı",
+        run: ({ receipt: refundId }) => {
+          const refund = receipts.needClosed(refundId);
+          if (refund.kind !== "refund")
+            throw salonError(
+              "WRONG_STATUS",
+              "Önce fişi iade edin; iade faturası iade fişinden kesilir."
+            );
+          freeOfInvoice(refund);
+          const invoice = invoiceOf(
+            receipts.need(refund.refund_of_id as string)
+          );
+          if (invoice === null || invoice.finalizedAt === null)
+            throw salonError(
+              "WRONG_STATUS",
+              "İade edilen fişin kesilmiş faturası yok."
+            );
+          if (
+            (receipts.documentOf(refund).finalizedAt as string) <
+            invoice.createdAt
+          )
+            throw salonError(
+              "WRONG_STATUS",
+              "Bu iade faturadan önce yapılmış; fatura zaten iadesiz kesildi."
+            );
+          const invoiced = new Map(
+            invoice.lines.map((line) => [line.sourceLineId, line.id])
+          );
+          const lines = receipts
+            .documentOf(refund)
+            .lines.map(({ sourceLineId, quantity }) => {
+              return { line: invoiced.get(sourceLineId) as string, quantity };
+            });
+          return bindInvoice(
+            refund,
+            invoices.returnDraft(invoice.id, { date: clock.today(), lines })
+          );
+        },
+      }),
+      "billing.invoice.issue": operation({
+        input: z.object({ invoice: id, version: z.number().int().min(1) }),
+        write: true,
+        run: ({ invoice, version }) => {
+          needInvoice(invoice);
+          const issued = invoices.issue(invoice, version);
+          outputs.render({ output: "invoice", record: issued.id });
+          return { id: issued.id, number: issued.number };
+        },
+      }),
+      "billing.invoice.detail": operation({
+        input: z.object({ invoice: id }),
+        run: ({ invoice: documentId }) => {
+          const document = needInvoice(documentId);
+          return {
+            document,
+            ...invoiceRow(document),
+            related: invoices.related(documentId),
+          };
+        },
+      }),
+      "billing.invoice.eInvoice.check": operation({
+        input: z.object({ invoice: id }),
+        run: ({ invoice }) => invoices.check(invoice),
+      }),
+      "billing.invoice.eInvoice": operation({
+        input: z.object({ invoice: id }),
+        run: ({ invoice }) => invoices.file(invoice),
+      }),
+      "billing.invoice.eArchive.portal": operation({
+        input: z.object({ invoice: id }),
+        run: ({ invoice }) => invoices.portal(invoice),
+      }),
+      "billing.invoice.eDocument": operation({
+        input: z.object({
+          invoice: id,
+          number: z.string().trim().max(40),
+          uuid: z.string().trim().max(40),
+        }),
+        write: true,
+        run: ({ invoice, number, uuid }) => {
+          invoices.recordEDocument(invoice, {
+            number: number === "" ? null : number,
+            uuid: uuid === "" ? null : uuid,
+          } as never);
+        },
+      }),
+
+      "billing.tips.pool": operation({
+        input: z.object({ day }),
+        run: ({ day: date }) => ({
+          amount: poolOf(date).reduce((sum, tip) => sum + tip.amount, 0),
+          staff: workingOn(date),
+        }),
+      }),
+      "billing.tips.distribute": operation({
+        input: z.object({
+          day,
+          rule: z.enum(["equal", "hours"]),
+          staff: z.array(id).min(1, "En az bir çalışan seçin."),
+        }),
+        write: true,
+        run: ({ day: date, rule, staff }) => {
+          const pool = poolOf(date);
+          if (pool.length === 0)
+            throw salonError("WRONG_STATUS", "Dağıtılacak bahşiş yok.");
+          const working = new Map(
+            workingOn(date).map((person) => [person.id, person.minutes])
+          );
+          const weights = staff.map((person) =>
+            rule === "equal" ? 1 : (working.get(person) ?? 0)
+          );
+          if (weights.every((weight) => weight === 0))
+            throw salonError(
+              "INVALID",
+              "Seçilenlerin o gün çalışma saati yok; eşit dağıtın.",
+              "rule"
+            );
+          const shares = allocate(
+            pool.reduce((sum, tip) => sum + tip.amount, 0) as Kurus,
+            weights,
+            "largestShare"
+          );
+          // Each pooled tip is spread in turn, so every row keeps the receipt it came from.
+          const left: number[] = [...shares];
+          for (const tip of pool) {
+            let rest = tip.amount;
+            let first: string | null = null;
+            for (const [index, person] of staff.entries()) {
+              const amount = Math.min(rest, left[index] as number);
+              if (amount === 0) continue;
+              rest -= amount;
+              left[index] = (left[index] as number) - amount;
+              const row = tips.insert({
+                receipt_id: tip.receipt,
+                staff_id: person,
+                amount,
+                treasury_movement_id: tip.movement,
+              });
+              first ??= row["id"] as string;
+              hooks.events.emit({
+                type: "salon.tip.posted",
+                tipId: row["id"] as string,
+                staffId: person,
+                amount,
+              });
+            }
+            tips.link(tip.id, "reversed_by", first);
+          }
+          return staff.map((person, index) => ({
+            staff: person,
+            name: staffName(person),
+            amount: shares[index] as number,
+          }));
+        },
+      }),
+
+      "treasury.session.read": operation({
+        input: nothing,
+        write: true,
+        run: readSession,
+      }),
+      "treasury.session.close": operation({
+        input: z.object({
+          counts: z
+            .array(
+              z.object({
+                sessionId: id,
+                counted: z.number().int().min(0),
+                comparisons: z
+                  .array(
+                    z.object({
+                      label: z.string(),
+                      expected: z.number().int(),
+                      reported: z.number().int(),
+                    })
+                  )
+                  .default([]),
+                note: z.string().nullable().default(null),
+              })
+            )
+            .min(1),
+        }),
+        write: true,
+        run: ({ counts }) => {
+          const [blocker] = blockersOf(clock.today());
+          if (blocker !== undefined) throw salonError("BLOCKED", blocker.text);
+          const closed = treasury.closeSessions(
+            counts.map((count) => ({
+              ...(count as never as Record<string, never>),
+              date: clock.today(),
+            })) as never
+          );
+          for (const session of closed)
+            outputs.render({ output: "cash-close", record: session.id });
+          return closed.map(({ id: sessionId, difference }) => ({
+            id: sessionId,
+            difference,
+          }));
+        },
+      }),
+      "treasury.session.list": operation({
+        input: z.object({
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        run: (page) => treasury.listSessions(page),
+      }),
+    }),
+  };
+};
+
+export { billingModule };

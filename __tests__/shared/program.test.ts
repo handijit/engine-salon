@@ -7,7 +7,7 @@ import {
   MODULE_LIST,
   OUTPUT_NAMES,
   RECORDS,
-  REPORTS,
+  salonReports,
   SERVICE_RECORDS,
   SETTING_DEFAULTS,
   SALON_CHANNELS,
@@ -34,21 +34,27 @@ describe("a program on the engine", () => {
     ).toThrow(TypeError);
   });
 
+  it("refuses a value list the engine does not know", () => {
+    expect(() =>
+      defineSalonProgram({ ...SPEC, lists: { colours: [] } as never })
+    ).toThrow(/colours/);
+  });
+
   it("says the engine's words the sector's way", () => {
     const program = defineSalonProgram({
       ...SPEC,
       terms: {
-        record: "Dosya",
-        "record.plural": "Dosyalar",
-        "record.acc": "dosyayı",
+        client: "Danışan",
+        "client.plural": "Danışanlar",
+        "client.acc": "danışanı",
       },
     });
-    expect(program.term("record")).toBe("Dosya");
-    expect(program.lookup("record.plural")).toBe("Dosyalar");
+    expect(program.term("client")).toBe("Danışan");
+    expect(program.lookup("client.plural")).toBe("Danışanlar");
     expect(program.lookup("unknown")).toBeUndefined();
-    expect(program.text({ term: "record" })).toBe("Dosya");
+    expect(program.text({ term: "client" })).toBe("Danışan");
     expect(program.text("Ad")).toBe("Ad");
-    expect(program.terms["record.acc"]).toBe("dosyayı");
+    expect(program.terms["client.acc"]).toBe("danışanı");
   });
 });
 
@@ -64,7 +70,8 @@ describe("the engine's lists", () => {
   it("puts every record and report in a module of the engine", () => {
     for (const { module } of [...RECORDS, ...SERVICE_RECORDS])
       expect(MODULE_LIST).toContain(module);
-    for (const { group } of REPORTS) expect(MODULE_LIST).toContain(group);
+    for (const { group } of salonReports((key) => key))
+      expect(MODULE_LIST).toContain(group);
   });
 
   it("has a default for every message text, with only the marks the text fills", () => {
@@ -80,8 +87,10 @@ describe("the engine's lists", () => {
   it("exports and imports the records that say how", () => {
     expect(isExported({ export: { columns: ["name"] } })).toBe(true);
     expect(isExported({})).toBe(false);
+    expect(isExported({ export: false })).toBe(false);
     expect(isImported({ import: {} })).toBe(true);
     expect(isImported({})).toBe(false);
+    expect(isImported({ import: false })).toBe(false);
   });
 
   it("names every output", () => {

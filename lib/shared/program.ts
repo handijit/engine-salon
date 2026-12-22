@@ -1,11 +1,20 @@
 import { checkProfile } from "@handijitcom/engine-kit";
 import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
+import { VALUE_LISTS, VALUE_SEEDS } from "./lists";
+import type { ValueListCode, ValueSeed } from "./lists";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
 import { ENGINE_TERMS } from "./terms";
 
 /** The sidebar's items the engine has, Bugün first and Raporlar last. */
-const MENU_ITEMS = Object.freeze(["today", "reports"] as const);
+const MENU_ITEMS = Object.freeze([
+  "today",
+  "clients",
+  "catalog",
+  "staff",
+  "till",
+  "reports",
+] as const);
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
@@ -23,10 +32,15 @@ type SalonProgramSpec = {
   readonly modules?: readonly string[];
   /** The sector's words over the engine's. */
   readonly terms?: TermWords;
+  /** The value lists the sector starts with in place of the engine's (`VALUE_SEEDS`). */
+  readonly lists?: Partial<Record<ValueListCode, readonly ValueSeed[]>>;
 };
 
 /** A program on the engine: the one object its three processes read. */
-type SalonProgramDefinition = Readonly<Required<SalonProgramSpec>> & {
+type SalonProgramDefinition = Readonly<
+  Required<Omit<SalonProgramSpec, "lists">>
+> & {
+  readonly lists: Readonly<Record<ValueListCode, readonly ValueSeed[]>>;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -44,6 +58,7 @@ const defineSalonProgram = ({
   menu = MENU_ITEMS,
   modules = MODULE_LIST,
   terms = {},
+  lists = {},
 }: SalonProgramSpec): SalonProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -54,6 +69,9 @@ const defineSalonProgram = ({
       moduleNeeds: MODULE_NEEDS,
     }
   );
+  for (const list of Object.keys(lists))
+    if (!(VALUE_LISTS as readonly string[]).includes(list))
+      throw new TypeError(`defineSalonProgram: unknown value list "${list}"`);
   const term = ENGINE_TERMS.of(terms);
   return Object.freeze({
     id,
@@ -62,6 +80,7 @@ const defineSalonProgram = ({
     menu,
     modules,
     terms: ENGINE_TERMS.all(terms),
+    lists: Object.freeze({ ...VALUE_SEEDS, ...lists }),
     isModuleOn: (module: string) => modules.includes(module),
     term,
     lookup: ENGINE_TERMS.lookup(terms),

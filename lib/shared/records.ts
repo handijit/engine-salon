@@ -1,10 +1,36 @@
 import type { RecordDefinition } from "@handijitcom/engine-kit";
 
+import { VALUE_LIST_RECORDS } from "./lists";
+import { INVOICE, RECEIPT } from "./records/billing";
+import {
+  INTERVAL_RULE,
+  PACKAGE_TEMPLATE,
+  PRODUCT,
+  SERVICE,
+  SERVICE_SET,
+} from "./records/catalog";
+import { ALERT, CLIENT } from "./records/party";
+import { EMPLOYEE, RESOURCE, SKILL } from "./records/staff";
+
 /** The records engine-kit keeps itself (their tables come from the definition). */
 const RECORDS: readonly RecordDefinition[] = Object.freeze([]);
 
 /** The records a domain package or the engine's own service keeps (`serviceRecordOps`). */
-const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([]);
+const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
+  CLIENT,
+  ALERT,
+  PRODUCT,
+  SERVICE,
+  SERVICE_SET,
+  INTERVAL_RULE,
+  PACKAGE_TEMPLATE,
+  EMPLOYEE,
+  SKILL,
+  RESOURCE,
+  RECEIPT,
+  INVOICE,
+  ...VALUE_LIST_RECORDS,
+] as unknown as readonly RecordDefinition[]);
 
 /** Every record, in the order the export and the import list them. */
 const ALL_RECORDS: readonly RecordDefinition[] = Object.freeze([
@@ -14,10 +40,10 @@ const ALL_RECORDS: readonly RecordDefinition[] = Object.freeze([
 
 /** Whether a record goes into the Excel export; one that declares no columns stays out. */
 const isExported = (record: Pick<RecordDefinition, "export">): boolean =>
-  record.export !== undefined;
+  typeof record.export === "object";
 
 /** Whether a spreadsheet can bring the record in. */
 const isImported = (record: Pick<RecordDefinition, "import">): boolean =>
-  record.import !== undefined;
+  typeof record.import === "object";
 
 export { ALL_RECORDS, isExported, isImported, RECORDS, SERVICE_RECORDS };

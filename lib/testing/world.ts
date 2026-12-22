@@ -95,10 +95,20 @@ const createTestWorld = ({
       return given as T;
     if (given.ok === false) {
       const refusal = given as Refusal;
-      throw Object.assign(new Error(`${channel}: ${refusal.message}`), {
-        code: refusal.code,
-        refusal,
-      });
+      throw Object.assign(
+        new Error(
+          [
+            `${channel}: ${refusal.message}`,
+            ...refusal.fields.map(
+              ({ field, message }) => `${field}: ${message}`
+            ),
+          ].join(" ")
+        ),
+        {
+          code: refusal.code,
+          refusal,
+        }
+      );
     }
     if ("value" in given) return given.value as T;
     return ("row" in given ? given.row : given) as T;

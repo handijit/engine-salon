@@ -200,6 +200,18 @@ describe("the data process", () => {
     expect(() => createTestWorld({ sector: { modules: [broken] } })).toThrow();
   });
 
+  it("opens a program without a till", () => {
+    const world = open({
+      program: defineSalonProgram({
+        id: "deneme",
+        name: "Deneme",
+        glyph: "program-frame",
+        modules: ["core", "shell"],
+      }),
+    });
+    expect(world.refusal("billing.pending")).toBe("ENGINE_MODULE_OFF");
+  });
+
   it("throws a fault with its code", () => {
     const world = open();
     expect(() => world.call("no.such.operation")).toThrow();
@@ -207,5 +219,9 @@ describe("the data process", () => {
     expect(() =>
       world.call("core.settings.save", { key: "a", value: 1, version: 9 })
     ).toThrow(/core\.settings\.save/);
+    // A refusal of a field names it.
+    expect(() => world.call("party.client:save", { name: "" })).toThrow(
+      /phone: /
+    );
   });
 });

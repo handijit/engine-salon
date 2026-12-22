@@ -74,6 +74,8 @@ const key = (of: string): Column => ({
   sql: "TEXT NOT NULL",
   spec: { type: "text", businessKey: of },
 });
+/** The Turkish sort key of a name (`sortKeyTr`). */
+const sortText: Column = { sql: "TEXT NOT NULL", spec: { type: "text" } };
 const flag = (isOn = false): Column => ({
   sql: `INTEGER NOT NULL DEFAULT ${isOn ? 1 : 0} CHECK ($ IN (0,1))`,
   spec: { type: "boolean" },
@@ -163,11 +165,13 @@ const TABLES: Readonly<Record<string, Table>> = {
       code: required,
       code_key: key("code"),
       label: required,
+      label_sort: sortText,
       sort_order: whole("$ >= 0", 0),
       color_role: text,
       active: flag(true),
       attributes_json: object,
     },
+    search: ["label"],
     unique: [["list_id", "code_key"]],
   },
   // party
@@ -277,13 +281,14 @@ const TABLES: Readonly<Record<string, Table>> = {
     columns: {
       service_id: childOf("salon_service"),
       attribute_code: required,
-      variant_id: ref("product_variant"),
+      price: scaled("price4"),
     },
     unique: [["service_id", "attribute_code"]],
   },
   service_set: {
     columns: {
       name: required,
+      name_sort: sortText,
       code_key: key("name"),
       transition_min: whole("$ >= 0", 0),
       price: optionalScaled("kurus"),
@@ -305,6 +310,7 @@ const TABLES: Readonly<Record<string, Table>> = {
   interval_rule: {
     columns: {
       name: required,
+      name_sort: sortText,
       code_key: key("name"),
       service_id: optionalRef("salon_service"),
       attribute_code: text,
@@ -340,6 +346,7 @@ const TABLES: Readonly<Record<string, Table>> = {
   package_template: {
     columns: {
       name: required,
+      name_sort: sortText,
       code_key: key("name"),
       price: scaled("kurus"),
       validity_days: optionalWhole("$ > 0"),
@@ -414,6 +421,7 @@ const TABLES: Readonly<Record<string, Table>> = {
   form_template: {
     columns: {
       name: required,
+      name_sort: sortText,
       code_key: key("name"),
       kind: choice([
         "info_consent",
@@ -575,6 +583,7 @@ const TABLES: Readonly<Record<string, Table>> = {
   card_template: {
     columns: {
       name: required,
+      name_sort: sortText,
       code_key: key("name"),
       kind: choice([
         "color_formula",
@@ -725,7 +734,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       walk_in_name: text,
       kind: choice(["sale", "refund"]),
       refund_of_id: optionalRef("salon_receipt"),
-      status: choice(["open", "closed", "cancelled"]),
+      status: choice(["open", "closed"]),
       credit_amount: scaled("kurus"),
       invoice_document_id: optionalRef("commercialdocument_document"),
     },

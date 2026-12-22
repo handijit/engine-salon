@@ -4,6 +4,8 @@ import {
   settingsOps,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { VALUE_LIST_RECORDS, VALUE_LISTS } from "@handijitcom/engine-salon";
+import type { ValueListCode } from "@handijitcom/engine-salon";
 import { z } from "zod";
 
 import type { SalonWorld } from "../world";
@@ -26,13 +28,24 @@ const outputItem = z.object({
   params: z.record(z.string(), z.unknown()).optional(),
 });
 
-/** `core`: the settings, the program's words and the outputs main asks for. */
+/** `core`: the settings, the program's words, the value lists and the outputs main asks for. */
 const coreModule = ({
+  bridge,
+  lists,
   operations,
   outputs,
   program,
   settings,
 }: SalonWorld): OperationTable => ({
+  ...Object.assign(
+    {},
+    ...VALUE_LISTS.map((list: ValueListCode, index) =>
+      bridge(
+        VALUE_LIST_RECORDS[index] as (typeof VALUE_LIST_RECORDS)[number],
+        lists.record(list)
+      )
+    )
+  ),
   ...settingsOps(operations, {
     settings,
     schemaOf,

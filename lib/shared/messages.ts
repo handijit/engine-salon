@@ -8,14 +8,60 @@ type MessageText = {
   readonly marks: readonly string[];
 };
 
+/** What a text about an appointment fills. */
+const VISIT = ["müşteri", "tarih", "saat", "hizmet", "firma", "telefon"];
+
 /**
  * The program's ready texts (ORTAK section 13: the program sends nothing, the user presses Send
  * in WhatsApp). Every text also has {müşteri}, {firma} and {telefon}.
  */
-const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([]);
+const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
+  {
+    kind: "appointment",
+    label: "Randevu teyidi",
+    setting: "messaging.text.appointment",
+    marks: VISIT,
+  },
+  {
+    kind: "appointmentReminder",
+    label: "Randevu hatırlatması",
+    setting: "messaging.text.appointmentReminder",
+    marks: VISIT,
+  },
+  {
+    kind: "preSession",
+    label: "Seans öncesi bilgilendirme",
+    setting: "messaging.text.preSession",
+    marks: VISIT,
+  },
+  {
+    kind: "sessionsLeft",
+    label: "Kalan seans",
+    setting: "messaging.text.sessionsLeft",
+    marks: ["müşteri", "paket", "kalan", "tarih", "firma", "telefon"],
+  },
+  {
+    kind: "invite",
+    label: "Randevu daveti",
+    setting: "messaging.text.invite",
+    marks: ["müşteri", "hizmet", "firma", "telefon"],
+  },
+]);
 
 /** Every setting's value until the user changes it. */
-const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({});
+const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+  "billing.discountLimitPct": 1_000,
+  "messaging.text.appointment":
+    "Merhaba {müşteri}, {tarih} günü saat {saat} için {hizmet} randevunuz oluşturuldu. {firma} {telefon}",
+  "messaging.text.appointmentReminder":
+    "Merhaba {müşteri}, {tarih} günü saat {saat} için {hizmet} randevunuzu hatırlatırız. Gelemeyecekseniz bize yazın. {firma} {telefon}",
+  "messaging.text.preSession":
+    "Merhaba {müşteri}, {tarih} günü saat {saat} seansınızdan önce bölgeyi tıraşlayın, krem sürmeyin ve güneşlenmeyin. {firma} {telefon}",
+  "messaging.text.sessionsLeft":
+    "Merhaba {müşteri}, {paket} paketinizde {kalan} seansınız kaldı. Son kullanım: {tarih}. {firma} {telefon}",
+  "messaging.text.invite":
+    "Merhaba {müşteri}, {hizmet} için sizi yeniden bekliyoruz. Uygun gününüzü yazarsanız yer ayıralım. {firma} {telefon}",
+});
 
 export type { MessageText };
 export { MESSAGE_TEXTS, SETTING_DEFAULTS };
