@@ -1,18 +1,7 @@
-# Progress of engine-salon
+# Notes on engine-salon
 
-Deleted when the engine is ready for its first release. The contract is program-docs
-`engines/engine-salon-doc.md`, the screens `ux/salon.md`.
-
-## Done
-
-Every module of the contract's section 2: records, invariants, operations, outputs, reports and
-screens; every table of section 3.1 is in the first migration. The scenarios S01–S20 are unit tests
-(`__tests__/scenarios`; S16 with `VOLUME=1`), the tasks U1–U10 and Z1–Z9 are host tests with their
-clicks (`host/tests/budgets.e2e.ts`), and the scenarios a user walks through screens are host tests too:
-S03, S04, S09, S11, S19, S20 (`scenarios.e2e.ts`), S10 (`tasks.e2e.ts`), S14 (`backup.e2e.ts`), S15 (all of
-these but S14 run without internet), S18's read-only program (`shell.e2e.ts`). The guided tours
-(`lib/react/tours.tsx`) are run to their ends by "QA guided tours" (`qa.e2e.ts`); a program adds the tours of
-its own tasks through `slots.tours`.
+What the code does not say by itself. The contract is program-docs `engines/engine-salon-doc.md`, the
+screens `ux/salon.md`.
 
 ## How the modules meet (`lib/sqlite/hooks.ts`)
 
@@ -36,12 +25,15 @@ its own tasks through `slots.tours`.
   required one can never be written.
 - An action that takes money away changes what the QA buttons find next: a screen's opener makes a new
   receipt when the sample's is paid.
-
+- The QA run counts on today's lists of the sample: one that passes midnight finds them empty. Start it earlier
+  or after.
+- A record that stays when the sample goes is whole by the tables of `PARTS` (`lib/sqlite/modules/sample.ts`): a
+  new table of a record's own is written there; `sample-own.test.ts` finds the missing one.
 - A service whose moments are business facts takes `facts` (the company's clock) in
   `createServices`, not `data`: else a sample's past day opens the till today.
 - In a sample script a record's `:save` answers `{ ok, row }`, an operation its value.
 - A greyed button is found in a test by its words (`filter({ hasText })`), not by its exact name.
-- The SQL of the first migration may change until 1.0.0; a data file of an older build is then thrown away.
+- The first migration is out with 1.0.0: a change to a table is a migration of its own.
 - Reading the till (`treasury.session.read`) opens its day, a write: a read-only program shows the
   closed days in place of the count.
 - A menu item clicked again keeps the screen's tab: a test names the tab it wants.
