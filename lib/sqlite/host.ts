@@ -15,6 +15,7 @@ import { createCards } from "./cards";
 import { SALON_MIGRATION_CHAIN } from "./chain";
 import { createCommission } from "./commission";
 import { createDayLock } from "./day-lock";
+import { createFollowups } from "./followups";
 import { registerEventOutputs } from "./event-outputs";
 import { createFormKeeper } from "./form-keeper";
 import { createLeads } from "./leads";
@@ -28,6 +29,7 @@ import { commissionModule } from "./modules/commission";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
 import { documentsModule } from "./modules/documents";
+import { followupsModule } from "./modules/followups";
 import { leadsModule } from "./modules/leads";
 import { packagesModule } from "./modules/packages";
 import { partyModule } from "./modules/party";
@@ -103,6 +105,7 @@ const createSalonDataHost = ({
         packages,
       });
       const leads = createLeads(world, appointments);
+      const followups = createFollowups(world);
       registerOutputs(world, { account, receipts });
       registerEventOutputs(world);
       registerCareOutputs(world, {
@@ -128,6 +131,7 @@ const createSalonDataHost = ({
         ...personnelModule(world, ledger),
         ...commissionModule(world, periods),
         ...leadsModule(world, leads),
+        ...followupsModule(world, followups),
         ...shellModule(world),
         ...dashboardModule(world),
         ...transferModule(world),

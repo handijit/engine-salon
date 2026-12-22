@@ -1,6 +1,8 @@
 import { checkProfile } from "@handijitcom/engine-kit";
 import type { TermWords, TextRef } from "@handijitcom/engine-kit";
 
+import { FOLLOWUP_KINDS } from "./followups";
+import type { FollowupKind } from "./followups";
 import { VALUE_LISTS, VALUE_SEEDS } from "./lists";
 import type { ValueListCode, ValueSeed } from "./lists";
 import { MODULE_LIST, MODULE_NEEDS } from "./modules";
@@ -34,13 +36,16 @@ type SalonProgramSpec = {
   readonly terms?: TermWords;
   /** The value lists the sector starts with in place of the engine's (`VALUE_SEEDS`). */
   readonly lists?: Partial<Record<ValueListCode, readonly ValueSeed[]>>;
+  /** Whom the program says to call, each with its measure; default every kind of the engine. */
+  readonly followups?: Partial<Record<FollowupKind, number>>;
 };
 
 /** A program on the engine: the one object its three processes read. */
 type SalonProgramDefinition = Readonly<
-  Required<Omit<SalonProgramSpec, "lists">>
+  Required<Omit<SalonProgramSpec, "lists" | "followups">>
 > & {
   readonly lists: Readonly<Record<ValueListCode, readonly ValueSeed[]>>;
+  readonly followups: Readonly<Partial<Record<FollowupKind, number>>>;
   readonly isModuleOn: (module: string) => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
@@ -59,6 +64,9 @@ const defineSalonProgram = ({
   modules = MODULE_LIST,
   terms = {},
   lists = {},
+  followups = Object.fromEntries(
+    FOLLOWUP_KINDS.map((kind) => [kind.id, kind.value])
+  ),
 }: SalonProgramSpec): SalonProgramDefinition => {
   checkProfile(
     { menu, modules },
@@ -81,6 +89,7 @@ const defineSalonProgram = ({
     modules,
     terms: ENGINE_TERMS.all(terms),
     lists: Object.freeze({ ...VALUE_SEEDS, ...lists }),
+    followups: Object.freeze({ ...followups }),
     isModuleOn: (module: string) => modules.includes(module),
     term,
     lookup: ENGINE_TERMS.lookup(terms),

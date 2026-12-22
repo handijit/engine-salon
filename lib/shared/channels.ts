@@ -18,7 +18,10 @@ const SALON_OUTPUT_CHANNELS = Object.freeze([
 ] as const);
 
 /** What the scheduler runs (section 5.3), never a page. */
-const SALON_JOB_CHANNELS = Object.freeze(["personnel.rent.accrue"] as const);
+const SALON_JOB_CHANNELS = Object.freeze([
+  "personnel.rent.accrue",
+  "followups.scan",
+] as const);
 
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
@@ -134,6 +137,15 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "leads.event.plan": "write",
     "leads.event.step": "write",
     "leads.event.cancel": "write",
+    "followups.list": "read",
+    "followups.add": "write",
+    "followups.result": "write",
+    "followups.postpone": "write",
+    "followups.assign": "write",
+    "followups.close": "write",
+    "followups.reopen": "write",
+    "followups.rules": "read",
+    "followups.rule.save": "write",
     "dashboard.today": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",

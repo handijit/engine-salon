@@ -21,6 +21,13 @@ export {
   VALUE_SEEDS,
   valueRef,
 } from "./shared/lists";
+export type { FollowupKind, FollowupStatusId } from "./shared/followups";
+export {
+  FOLLOWUP_KINDS,
+  FOLLOWUP_STATUSES,
+  followupKindLabel,
+  MANUAL_FOLLOWUP,
+} from "./shared/followups";
 export type { ValueListCode, ValueSeed } from "./shared/lists";
 export { MESSAGE_TEXTS, SETTING_DEFAULTS } from "./shared/messages";
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";

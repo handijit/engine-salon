@@ -711,10 +711,13 @@ const calendarModule = (
           startsAt: wallTime,
           sourceChannel: id.nullable().optional(),
           note: z.string().max(1000).optional(),
+          /** The row of Takip it is given from. */
+          followup: id.nullable().default(null),
           override,
         }),
         write: true,
         run: ({
+          followup,
           client,
           items: wanted,
           set,
@@ -736,6 +739,12 @@ const calendarModule = (
                 }),
             ...(note === undefined ? {} : { note }),
           });
+          if (booking.appointment === null)
+            hooks.events.emit({
+              type: "salon.appointment.booked",
+              appointmentId: booked,
+              followup,
+            });
           return {
             id: booked,
             needsDeposit: client !== null && appointments.needsDeposit(client),

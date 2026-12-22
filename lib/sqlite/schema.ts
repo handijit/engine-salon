@@ -909,6 +909,9 @@ const TABLES: Readonly<Record<string, Table>> = {
       median_interval_days: whole("$ > 0"),
       source: choice(["history", "default"]),
       last_visit_on: day,
+      // The visit it is counted from (a finished appointment, else a receipt) and what was done.
+      ...linked("last"),
+      last_service_id: ref("salon_service"),
       expected_on: day,
       delay_days: whole("1"),
       computed_at: instant,

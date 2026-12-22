@@ -23,6 +23,12 @@ type SalonEvent =
       readonly type: "salon.appointment.reopened";
       readonly appointmentId: string;
     }
+  /** A new one is in the calendar, maybe from a row of the calls (`followup`). */
+  | {
+      readonly type: "salon.appointment.booked";
+      readonly appointmentId: string;
+      readonly followup: string | null;
+    }
   /** Its time came free (cancelled, postponed): others may be offered it. */
   | {
       readonly type: "salon.appointment.freed";
