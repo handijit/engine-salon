@@ -109,6 +109,19 @@ scenario("S04: a session before its day asks for a reason", async (page) => {
   await closed(page);
 });
 
+/** Signs on the pad of the open page. */
+const drawSignature = async (page: Page): Promise<void> => {
+  const pad = page.locator("canvas").first();
+  await pad.scrollIntoViewIfNeeded();
+  const at = await pad.boundingBox();
+  if (at === null) throw new Error("No signature pad.");
+  await page.mouse.move(at.x + 40, at.y + 40);
+  await page.mouse.down();
+  await page.mouse.move(at.x + 160, at.y + 70, { steps: 8 });
+  await page.mouse.move(at.x + 240, at.y + 30, { steps: 8 });
+  await page.mouse.up();
+};
+
 scenario("S09: a visit waits for the form its service needs", async (page) => {
   await page.keyboard.press("F2");
   await button(page, "Randevu ver").click();
@@ -132,15 +145,7 @@ scenario("S09: a visit waits for the form its service needs", async (page) => {
   await button(dialog(page), "Vazgeç").click();
   await button(page, "İmzalat").click();
   await field(page, /^İmzalayan/).fill("Fatma Şahin");
-  const pad = page.locator("canvas").first();
-  await pad.scrollIntoViewIfNeeded();
-  const at = await pad.boundingBox();
-  if (at === null) throw new Error("No signature pad.");
-  await page.mouse.move(at.x + 40, at.y + 40);
-  await page.mouse.down();
-  await page.mouse.move(at.x + 160, at.y + 70, { steps: 8 });
-  await page.mouse.move(at.x + 240, at.y + 30, { steps: 8 });
-  await page.mouse.up();
+  await drawSignature(page);
   await button(page, "İmzalandı olarak kaydet").click();
   await said(page, "İmzalandı");
   await button(page, "Başlat").click();
@@ -296,5 +301,65 @@ scenario(
     await button(page, "e-Fatura XML olarak kaydet").click();
     await expect.poll(() => existsSync(file)).toBe(true);
     expect(readFileSync(file, "utf8")).toContain("Karşıyaka");
+  }
+);
+
+/** Every answer of the program comes half a second late from now on. */
+const slowDown = (app: ElectronApplication): Promise<number> =>
+  app.evaluate(({ ipcMain }) => {
+    type Handler = (...args: unknown[]) => unknown;
+    const { _invokeHandlers: handlers } = ipcMain as unknown as {
+      _invokeHandlers: Map<string, Handler>;
+    };
+    for (const [channel, handler] of [...handlers])
+      handlers.set(channel, async (...args) => {
+        await new Promise((go) => setTimeout(go, 500));
+        return handler(...args);
+      });
+    return handlers.size;
+  });
+/** Goes to the call list right after the last press and is still there once `done` is said. */
+const goesOn = async (page: Page, done: string | RegExp): Promise<void> => {
+  await menu(page, "Takip");
+  await expect(page.getByText(done).first()).toHaveCount(0);
+  await said(page, done);
+  // What would take the person back comes with the answer.
+  await page.waitForTimeout(700);
+  await expect(
+    page.getByRole("heading", { name: "Takip", exact: true }).first()
+  ).toBeVisible();
+};
+
+scenario(
+  "who leaves before a package's sale has answered is not taken to it",
+  async (page, app) => {
+    await menu(page, "Paketler");
+    await button(page, "Paket sat").click();
+    await client(page, page, "Fatma");
+    await page.getByRole("combobox", { name: /Hazır paket/ }).click();
+    await page.getByRole("option", { name: /6 seans/ }).click();
+    await button(page, "İleri").click();
+    await button(page, "İleri").click();
+    expect(await slowDown(app)).toBeGreaterThan(0);
+    await button(page, "Satışı kaydet").click();
+    await goesOn(page, /satıldı; ödemesini/);
+  }
+);
+
+scenario(
+  "who leaves before a signature has answered is not taken back to the client",
+  async (page, app) => {
+    await menu(page, "Müşteriler");
+    await openRow(page, /Fatma Şahin/);
+    await tab(page, /^Formlar/);
+    await button(page, "Form imzalat").click();
+    await dialog(page).getByRole("combobox", { name: /Form/ }).first().click();
+    await page.getByRole("option", { name: /Fotoğraf izni/ }).click();
+    await button(dialog(page), "Formu aç").click();
+    await field(page, /^İmzalayan/).fill("Fatma Şahin");
+    await drawSignature(page);
+    await slowDown(app);
+    await button(page, "İmzalandı olarak kaydet").click();
+    await goesOn(page, /kaydedildi\.$/);
   }
 );
