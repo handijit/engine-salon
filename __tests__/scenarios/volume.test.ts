@@ -1,5 +1,7 @@
 import { addDays } from "@handijitcom/date";
 import { newId } from "@handijitcom/data";
+import { initialValues } from "@handijitcom/report";
+import type { OpenedReport } from "@handijitcom/report";
 import { expect, it } from "vitest";
 
 import { copier, writeHistory } from "../support/history";
@@ -144,10 +146,16 @@ it.runIf(process.env["VOLUME"] === "1")(
     const reports = salon
       .call<{ reports: { id: string }[] }[]>("dashboard.report.list")
       .flatMap((group) => group.reports);
-    for (const { id } of reports)
+    for (const { id } of reports) {
+      // As its screen opens it: the first page of its own filters.
+      const { definition } = salon.call<OpenedReport>("dashboard.report.get", {
+        id,
+      });
+      const filters = initialValues(definition, DAY);
       measure(`report ${id}`, 1_000, () =>
-        salon.call("dashboard.report.page", { id, request: {} })
+        salon.call("dashboard.report.page", { id, request: { filters } })
       );
+    }
     const start = performance.now();
     salon.call("followups.scan");
     times["followups.scan"] = Math.round(performance.now() - start);

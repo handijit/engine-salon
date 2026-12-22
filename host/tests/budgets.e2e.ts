@@ -6,9 +6,24 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { expect, test } from "@playwright/test";
-import type { ElectronApplication, Locator, Page } from "@playwright/test";
+import type { ElectronApplication, Page } from "@playwright/test";
 
-import { answerDialogs, menu, openRow, settings } from "./drive";
+import {
+  answerDialogs,
+  button,
+  choose,
+  client,
+  closed,
+  company,
+  dialog,
+  field,
+  menu,
+  more,
+  openRow,
+  pickHour,
+  said,
+  tab,
+} from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 /** The presses of the mouse a task takes. */
