@@ -1,5 +1,7 @@
-import type { HomeTile } from "@handijitcom/app-kit/react";
+import type { GuidedTour, HomeTile } from "@handijitcom/app-kit/react";
 import type { ReactNode } from "react";
+
+import type { Route } from "./routes";
 
 /** A tab a sector adds to the client's page (engine document section 2, `salon.client.tabs`). */
 type ClientTab = {
@@ -13,6 +15,8 @@ type SalonSlots = {
   readonly clientTabs?: readonly ClientTab[];
   /** Counted tiles of Bugün (`salon.dashboard.tiles`), after the engine's. */
   readonly homeTiles?: readonly HomeTile[];
+  /** The guided tours of the program's own tasks (TASARIM section 11), after the engine's. */
+  readonly tours?: readonly GuidedTour<Route>[];
 };
 
 export type { ClientTab, SalonSlots };

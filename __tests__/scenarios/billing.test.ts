@@ -774,6 +774,47 @@ describe("the tip pool", () => {
 });
 
 describe("invoices", () => {
+  it("write the e-document out when both sides' details are whole", () => {
+    const salon = openSalon();
+    const { version } = salon.call<{ version: number }>("core.company.get");
+    salon.call("core.company.save", {
+      version,
+      name: "Mavi Salon",
+      legal_name: "Mavi Kuaförlük Ltd. Şti.",
+      tax_number: "1234567890",
+      tax_office: "Kadıköy",
+      address: "Moda Cad. 1",
+      district: "Kadıköy",
+      city: "İstanbul",
+    });
+    const firm = salon.client("Demir Kuaför Ltd", {
+      e_invoice: true,
+      tax_number: "1234567890",
+      tax_office: "Kadıköy",
+      address: "Moda Cad. 2",
+      district: "Kadıköy",
+      city: "İstanbul",
+    });
+    const id = salon.receipt(
+      firm,
+      [salon.service("Saç kesimi", 400)],
+      [salon.product("Şekillendirici", 250)]
+    );
+    salon.pay(id, 650);
+    const draft = salon.call<{ id: string; version: number }>(
+      "billing.invoice.draft",
+      { receipt: id }
+    );
+    const invoice = draft.id;
+    salon.call("billing.invoice.issue", { invoice, version: draft.version });
+    expect(
+      salon.call("billing.invoice.eInvoice.check", { invoice })
+    ).toMatchObject({ issues: [] });
+    expect(
+      JSON.stringify(salon.call("billing.invoice.eInvoice", { invoice }))
+    ).toContain("Demir Kuaför");
+  });
+
   it("S20: are numbered by their customer, and say what is missing for the e-document", () => {
     const salon = openSalon();
     const cut = salon.service("Saç kesimi", 400);

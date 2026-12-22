@@ -16,4 +16,6 @@ All notable changes to this package are documented here. The format follows
 - The calendar with its free times, places and devices; cards, forms and photos; session packages
   with instalments, freezing and refunds; stock and consumption; commission and the staff's
   accounts; follow-ups, leads and event files.
-- Requires @handijitcom/app-kit ^8.0.0, @handijitcom/engine-kit ^2.10.0 and @handijitcom/ui ^4.18.7.
+- The guided tours: the general one and one for each main task of the shared screens; a program adds
+  its own through `slots.tours`.
+- Requires @handijitcom/app-kit ^8.2.0, @handijitcom/engine-kit ^2.11.1 and @handijitcom/ui ^4.18.10.

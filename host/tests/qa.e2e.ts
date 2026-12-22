@@ -475,6 +475,30 @@ for (let from = 0; from < ALL.length; from += GROUP) {
   });
 }
 
+test("QA guided tours", async () => {
+  test.setTimeout(10 * 60_000);
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const qa = defineQa({
+    app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
+    routes: [{ name: "Bugün", open: (each) => menu(asPage(each), "Bugün") }],
+    viewports: [{ width: 1280, height: 800 }],
+    themes: ["light"],
+    // Every tour Yardım lists, run to its end: a step whose target is not found is a finding.
+    tours: {
+      open: (each) =>
+        asPage(each).getByText("Yardım", { exact: true }).first().click(),
+    },
+  });
+  const report = await runQa(page, qa, {
+    out: join(import.meta.dirname, "../qa-report/tours"),
+    checks: ["tours"],
+  });
+  await app.close();
+  assertQaPassed(report);
+});
+
 test("QA gates of the read-only program", async () => {
   test.setTimeout(30 * 60_000);
   const { app, page } = await launchReadOnlyHost("Demir Ticaret");

@@ -459,7 +459,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                                 srLabel: "İşlemler",
                                 isPrintHidden: true,
                                 render: (line: ReceiptLine) => (
-                                  <span className="salon-actions">
+                                  <span className="salon-actions salon-actions--row">
                                     {(line.usable !== null ||
                                       line.coverage === "package") && (
                                       <WriteButton

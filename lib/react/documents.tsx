@@ -384,7 +384,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
               srLabel: "İşlemler",
               isPrintHidden: true,
               render: (row) => (
-                <span className="salon-actions">
+                <span className="salon-actions salon-actions--row">
                   <Button
                     type="button"
                     variant={UIVariant.SECONDARY}

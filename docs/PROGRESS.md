@@ -10,7 +10,9 @@ screens; every table of section 3.1 is in the first migration. The scenarios S01
 (`__tests__/scenarios`; S16 with `VOLUME=1`), the tasks U1–U10 and Z1–Z9 are host tests with their
 clicks (`host/tests/budgets.e2e.ts`), and the scenarios a user walks through screens are host tests too:
 S03, S04, S09, S11, S19, S20 (`scenarios.e2e.ts`), S10 (`tasks.e2e.ts`), S14 (`backup.e2e.ts`), S15 (all of
-these but S14 run without internet), S18's read-only program (`shell.e2e.ts`).
+these but S14 run without internet), S18's read-only program (`shell.e2e.ts`). The guided tours
+(`lib/react/tours.tsx`) are run to their ends by "QA guided tours" (`qa.e2e.ts`); a program adds the tours of
+its own tasks through `slots.tours`.
 
 ## How the modules meet (`lib/sqlite/hooks.ts`)
 

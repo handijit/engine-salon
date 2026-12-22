@@ -227,7 +227,7 @@ const ServicesPage = ({
               srLabel: "İşlemler",
               isPrintHidden: true,
               render: (row) => (
-                <span className="salon-actions">
+                <span className="salon-actions salon-actions--row">
                   {(
                     [
                       ["detail", "Adımlar ve malzeme"],

@@ -48,6 +48,12 @@
   width: 100%;
 }
 
+/* A row's own controls stand beside each other: stacked, one row would take the place of four. */
+.salon-actions--row {
+  flex-wrap: nowrap;
+  justify-content: end;
+}
+
 /* What was chosen in a form, a line each with its own controls. */
 .salon-picked {
   display: grid;

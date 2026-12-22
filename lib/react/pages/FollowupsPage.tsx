@@ -470,7 +470,7 @@ const FollowupsPage = ({
                       </WriteButton>
                     )
                   ) : (
-                    <span className="salon-actions">
+                    <span className="salon-actions salon-actions--row">
                       {hasCalendar && row.client !== null && (
                         <WriteButton
                           type="button"

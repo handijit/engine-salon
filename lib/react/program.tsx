@@ -54,6 +54,7 @@ import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
 import type { SalonSlots } from "./slots";
 import { useTimers } from "./timers";
+import { toursOf } from "./tours";
 import { timeOf } from "./visit";
 
 type SalonProgramProps = {
@@ -255,6 +256,10 @@ const SalonProgram: FC<SalonProgramProps> = ({
       }),
     [program]
   );
+  const tours = useMemo(
+    () => [...toursOf(program), ...(slots.tours ?? [])],
+    [program, slots]
+  );
   const helpScreenOf = useMemo(
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
@@ -364,6 +369,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
         />
       }
       help={HELP}
+      tours={tours}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (
         <FirstStart
