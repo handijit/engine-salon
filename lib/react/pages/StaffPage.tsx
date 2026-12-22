@@ -12,6 +12,7 @@ import {
 import {
   ProgramRecordDialog,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { CommissionTab } from "@handijitcom/domain-commission/react";
@@ -46,7 +47,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
-import { act, countText, LIST_LIMIT, useSave, useStaff } from "../kit";
+import { act, countText, LIST_LIMIT, useStaff } from "../kit";
 import type { Page } from "../kit";
 import { CommissionRuleList, SkillList, ValueList } from "../lists";
 import { Personnel } from "../personnel";
@@ -698,7 +699,7 @@ const AwayDialog = ({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [note, setNote] = useState("");
-  const save = useSave(["from", "to", "start", "end"]);
+  const save = useFormSave(["from", "to", "start", "end"]);
   return (
     <WriteFormDialog
       isOpen
@@ -823,7 +824,7 @@ const LeaveDialog = ({
   const staff = useStaff().filter(({ id }) => id !== person.id);
   const [leftOn, setLeftOn] = useState(todayIso());
   const [target, setTarget] = useState("");
-  const save = useSave(["leftOn", "target"]);
+  const save = useFormSave(["leftOn", "target"]);
   const preview = useLoad(
     () =>
       call<{ work: readonly Work[] }>("staff.leave.preview", {

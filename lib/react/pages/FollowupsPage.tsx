@@ -10,6 +10,7 @@ import {
 import {
   ProgramRecordDialog,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { FOLLOWUP_STATUS_TONES } from "@handijitcom/domain-reminder";
@@ -44,14 +45,7 @@ import { useState } from "react";
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
-import {
-  act,
-  ClientField,
-  countText,
-  LIST_LIMIT,
-  useOpen,
-  useSave,
-} from "../kit";
+import { act, ClientField, countText, LIST_LIMIT, useOpen } from "../kit";
 import type { Named, Page } from "../kit";
 import { ValueList } from "../lists";
 import type { FollowupsTab, Route } from "../routes";
@@ -234,7 +228,7 @@ const FollowupsPage = ({
     onClick: () => setDialog({ kind: "lead" }),
   };
   const add = {
-    label: "Takip ekle",
+    label: "Yeni takip",
     onClick: () => setDialog({ kind: "add" }),
   };
   return (
@@ -588,7 +582,7 @@ const PostponeDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [until, setUntil] = useState("");
-  const save = useSave(["until"]);
+  const save = useFormSave(["until"]);
   return (
     <WriteFormDialog
       isOpen
@@ -624,7 +618,7 @@ const PostponeDialog = ({
   );
 };
 
-/** Takip ekle: somebody to call for a reason of your own. */
+/** Yeni takip: somebody to call for a reason of your own. */
 const AddFollowup = ({
   client: first = null,
   onClose,
@@ -638,12 +632,12 @@ const AddFollowup = ({
   const [client, setClient] = useState<Named | null>(first);
   const [dueOn, setDueOn] = useState(todayIso());
   const [detail, setDetail] = useState("");
-  const save = useSave(["client", "dueOn", "detail"]);
+  const save = useFormSave(["client", "dueOn", "detail"]);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title="Takip ekle"
+      title="Yeni takip"
       submitLabel="Kaydet"
       isSubmitting={save.isSaving}
       isDirty={detail !== ""}

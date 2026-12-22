@@ -1,4 +1,4 @@
-import { newId } from "@handijitcom/data";
+import { newId, searchText, searchWords } from "@handijitcom/data";
 import { getIsoWeekday } from "@handijitcom/date";
 import { allocate } from "@handijitcom/decimal";
 import type { Kurus } from "@handijitcom/decimal";
@@ -46,6 +46,67 @@ const debtSql = (column: string): string => `(SELECT ${column}
   LEFT JOIN party_item_due u ON u.movement_id = m.id AND u.deleted_at IS NULL
   WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = t.id AND m.side = 'debit')`;
 const OPEN_DEBT = `COALESCE(${debtSql("o.open_amount")}, 0)`;
+
+/** The rows of services or products still sold, by name. */
+const soldRows = (
+  world: SalonWorld,
+  kind: "service" | "product",
+  search: string
+): readonly RecordServiceRow[] =>
+  world.record(kind).list({
+    search,
+    filters: { active: true },
+    sort: { field: "name", direction: "asc" },
+    offset: 0,
+    limit: 20,
+  }).rows;
+
+/** What a search box finds to sell: a service of regions also by a region's name ("koltuk altı"). */
+const itemsFound = (world: SalonWorld, search: string) => {
+  const words = searchWords(search);
+  const holds = (text: string): boolean =>
+    words.every((word) => searchText(text).includes(word));
+  const item = (kind: "service" | "product", row: RecordServiceRow) => ({
+    kind,
+    item: row.id,
+    name: row["name"] as string,
+    price: row["sale_price"] as number | null,
+    barcode: (row["barcode"] ?? null) as string | null,
+    regions: (
+      (row["prices"] ?? []) as readonly { attribute: string; price: number }[]
+    ).map(({ attribute, price }) => ({
+      id: attribute,
+      price,
+      label: world.record("attribute").get(attribute)?.["label"] as string,
+    })),
+  });
+  const named = soldRows(world, "service", search);
+  const byRegion = (
+    world.data.db
+      .prepare(
+        "SELECT DISTINCT service_id AS id FROM salon_service_price WHERE deleted_at IS NULL"
+      )
+      .all() as { id: string }[]
+  )
+    .filter(({ id: service }) => named.every((row) => row.id !== service))
+    .map(({ id: service }) => world.record("service").get(service))
+    .filter((row) => row?.["active"] === true)
+    .map((row) => item("service", row as RecordServiceRow))
+    .map((found) => ({
+      ...found,
+      regions: found.regions.filter(({ label }) =>
+        holds(`${found.name} ${label}`)
+      ),
+    }))
+    .filter(({ regions }) => regions.length > 0);
+  return [
+    ...named.map((row) => item("service", row)),
+    ...byRegion,
+    ...soldRows(world, "product", search)
+      .filter((row) => row["stock_kind"] !== "cabin")
+      .map((row) => item("product", row)),
+  ];
+};
 
 /** The receipts as Kasa lists them. */
 const receiptRecord = (
@@ -526,40 +587,7 @@ const billingModule = (
       // A service or a product as the receipt's search box finds it; a scanned barcode finds one.
       "billing.items.find": operation({
         input: z.object({ search: z.string().default("") }),
-        run: ({ search }) =>
-          (["service", "product"] as const).flatMap((kind) =>
-            world
-              .record(kind)
-              .list({
-                search,
-                filters: { active: true },
-                sort: { field: "name", direction: "asc" },
-                offset: 0,
-                limit: 20,
-              })
-              .rows.filter(
-                (row) => kind === "service" || row["stock_kind"] !== "cabin"
-              )
-              .map((row) => ({
-                kind,
-                item: row.id,
-                name: row["name"] as string,
-                price: row["sale_price"] as number | null,
-                barcode: (row["barcode"] ?? null) as string | null,
-                regions: (
-                  (row["prices"] ?? []) as readonly {
-                    attribute: string;
-                    price: number;
-                  }[]
-                ).map(({ attribute, price }) => ({
-                  id: attribute,
-                  price,
-                  label: world.record("attribute").get(attribute)?.[
-                    "label"
-                  ] as string,
-                })),
-              }))
-          ),
+        run: ({ search }) => itemsFound(world, search),
       }),
       "billing.receipt.detail": operation({
         input: z.object({ receipt: id }),
@@ -810,7 +838,7 @@ const billingModule = (
           if (receipt.client_id === null)
             throw salonError(
               "WRONG_STATUS",
-              "Fatura müşteri kaydına kesilir; bu fişte müşteri seçilmemiş."
+              "Fatura kayıtlı birine kesilir; bu fişte kimse seçilmemiş."
             );
           freeOfInvoice(receipt);
           // What was given back before the invoice is not invoiced.

@@ -3,12 +3,15 @@ import {
   TableCard,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { DataTable, FormGrid, FormGridItem } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useSave } from "../kit";
 import { NumberField } from "../number-field";
 
 /** `followups.rules`. */
@@ -100,7 +103,7 @@ const RuleDialog = ({
   const [value, setValue] = useState<number | null>(rule.value);
   const [attempts, setAttempts] = useState<number | null>(rule.maxAttempts);
   const [retry, setRetry] = useState<number | null>(rule.retryDays);
-  const save = useSave(["value", "maxAttempts", "retryDays"]);
+  const save = useFormSave(["value", "maxAttempts", "retryDays"]);
   return (
     <WriteFormDialog
       isOpen

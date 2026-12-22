@@ -1,7 +1,7 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import { addDays } from "@handijitcom/date";
 import {
   DateField,
@@ -17,7 +17,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF, useSave, useStaff } from "../kit";
+import { METHOD_OF, useStaff } from "../kit";
 import type { PackageDetail } from "../package";
 import { MethodField } from "./deposit";
 
@@ -40,7 +40,7 @@ const FreezeDialog = ({
   const [from, setFrom] = useState(today);
   const [until, setUntil] = useState(addDays(today, FREEZE_DAYS - 1));
   const [reason, setReason] = useState("");
-  const save = useSave(["from", "until", "reason"]);
+  const save = useFormSave(["from", "until", "reason"]);
   return (
     <WriteFormDialog
       isOpen
@@ -122,7 +122,7 @@ const ExtendDialog = ({
   const ends = detail.package.expires_on as string;
   const [until, setUntil] = useState(addDays(ends, FREEZE_DAYS));
   const [reason, setReason] = useState("");
-  const save = useSave(["until", "reason"]);
+  const save = useFormSave(["until", "reason"]);
   return (
     <WriteFormDialog
       isOpen
@@ -190,7 +190,7 @@ const RefundPackageDialog = ({
   const { call } = useEngine();
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [reason, setReason] = useState("");
-  const save = useSave(["reason"]);
+  const save = useFormSave(["reason"]);
   const back = detail.lines.reduce((sum, line) => sum + line.back, 0);
   return (
     <WriteFormDialog
@@ -265,7 +265,7 @@ const UseSessionDialog = ({
   const lines = detail.lines.filter(({ left }) => left > 0);
   const [line, setLine] = useState(lines[0]?.id ?? "");
   const [performer, setPerformer] = useState("");
-  const save = useSave(["packageLine", "performer"]);
+  const save = useFormSave(["packageLine", "performer"]);
   return (
     <WriteFormDialog
       isOpen

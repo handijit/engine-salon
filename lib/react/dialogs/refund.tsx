@@ -1,6 +1,6 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import {
   Field,
   FormGrid,
@@ -11,7 +11,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF, useSave } from "../kit";
+import { METHOD_OF } from "../kit";
 import { quantityText } from "../receipt";
 import type { ReceiptDetail } from "../receipt";
 import { MethodField } from "./deposit";
@@ -39,7 +39,7 @@ const RefundDialog = ({
   );
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const [reason, setReason] = useState("");
-  const save = useSave(["reason"]);
+  const save = useFormSave(["reason"]);
   const owes = detail.receipt.open_debt;
   return (
     <WriteFormDialog

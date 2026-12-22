@@ -173,7 +173,7 @@ const employeeRecord = ({
       )
         throw salonError(
           "CONFLICT",
-          "Fişte ya da müşteride adı geçen çalışan silinmez; “İşten ayrıldı” deyin."
+          "Fişte ya da başka bir kayıtta adı geçen çalışan silinmez; “İşten ayrıldı” deyin."
         );
       const name = previous["name"] as string;
       plan.save({ personId: previous.id, name, status: "broken" });
@@ -206,7 +206,7 @@ const staffModule = (world: SalonWorld): OperationTable => {
   const workOf = (staffId: string, leftOn: string): StaffWork[] => [
     {
       key: "clients",
-      label: "Onu tercih eden müşteri",
+      label: "Onu tercih edenler",
       count: clientsOf(staffId).length,
     },
     ...hooks.staffWork.flatMap((source) => source.preview(staffId, leftOn)),

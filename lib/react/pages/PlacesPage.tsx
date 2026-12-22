@@ -1,8 +1,8 @@
-import { Page, useNavigation } from "@handijitcom/app-kit/react";
+import { ListPage, useNavigation } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
-import { StatusTabs } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 
+import { useSalon } from "../context";
 import { PlaceList, ValueList } from "../lists";
 import type { PlacesTab, Route } from "../routes";
 
@@ -13,32 +13,31 @@ const PlacesPage = ({
   readonly tab?: PlacesTab;
 }): ReactElement => {
   const { term } = useEngine();
+  const { program } = useSalon();
   const navigation = useNavigation<Route>();
   return (
-    <Page
+    <ListPage
       title={term("resource.plural")}
-      layout="scroll"
-      toolbar={
-        <StatusTabs
-          ariaLabel={term("resource.plural")}
-          items={[
-            { id: "places", label: term("resource.plural") },
-            { id: "skin-types", label: term("eligibilityTag.plural") },
-          ]}
-          activeId={tab}
-          onChange={(id) =>
-            navigation.replace({ view: "places", tab: id as PlacesTab })
-          }
-        />
+      tabs={{
+        items: [
+          { id: "places", label: term("resource.plural") },
+          ...(program.shows("skinTypes")
+            ? [{ id: "skin-types", label: term("eligibilityTag.plural") }]
+            : []),
+        ],
+        activeId: tab,
+        onChange: (id) =>
+          navigation.replace({ view: "places", tab: id as PlacesTab }),
+      }}
+      panel={
+        tab === "places" ? (
+          <PlaceList />
+        ) : (
+          <ValueList record="eligibility_tag" term="eligibilityTag" />
+        )
       }
       testId="places"
-    >
-      {tab === "places" ? (
-        <PlaceList />
-      ) : (
-        <ValueList record="eligibility_tag" term="eligibilityTag" />
-      )}
-    </Page>
+    />
   );
 };
 

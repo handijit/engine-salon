@@ -15,7 +15,14 @@ import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { menu, openRow, settings } from "./drive";
+import {
+  choose,
+  leaveTo,
+  menu,
+  more as inMenu,
+  openRow,
+  settings,
+} from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 /** qa hands its structural page; the program's page is Playwright's. */
@@ -65,31 +72,60 @@ const visit =
     await click(page, "Randevuyu aç");
   };
 
+/** An open receipt of Selin's; once an earlier press has taken its money, a new one. */
+const openReceipt = async (qaPage: QaPage): Promise<void> => {
+  const page = asPage(qaPage);
+  await menu(page, "Kasa");
+  const row = page.getByRole("row", { name: /Selin Arslan.*Açık/ }).first();
+  const isThere = await row.waitFor({ timeout: 5_000 }).then(
+    () => true,
+    () => false
+  );
+  if (isThere) return openRow(page, /Selin Arslan.*Açık/);
+  await menu(page, "Müşteriler");
+  await openRow(page, /Selin Arslan/);
+  await inMenu(page, "Yeni fiş");
+  await click(page, "Fişi aç");
+  await choose(
+    page,
+    page.getByRole("combobox", { name: "Hizmet ya da ürün ekle" }),
+    "Manikür"
+  );
+};
+
+/** The next instalment; while the package's own step is another, under its other actions. */
+const openInstalment = async (qaPage: QaPage): Promise<void> => {
+  const page = asPage(qaPage);
+  const press = page.getByRole("button", { name: "Taksit al", exact: true });
+  if ((await press.count()) > 0) await press.first().click();
+  else await inMenu(page, "Taksit al");
+};
+
 /** The small lists and the rules beside a page's records: its menu item, its tab, its dialogs. */
 const PANELS: readonly (readonly [string, string, ...string[]])[] = [
-  ["Takvim", "İptal ve erteleme nedenleri", "İptal nedeni ekle"],
-  ["Takvim", "Kurallar", "Kapalı gün ekle"],
-  ["Müşteriler", "Kartlar", "Kart ekle"],
-  ["Müşteriler", "Formlar", "Form ekle"],
-  ["Müşteriler", "Uyarı türleri", "Uyarı türü ekle"],
-  ["Müşteriler", "Geliş kanalları", "Geliş kanalı ekle"],
-  ["Müşteriler", "Fotoğraf açıları", "Fotoğraf açısı ekle"],
+  ["Takvim", "İptal ve erteleme nedenleri", "Yeni iptal nedeni"],
+  ["Takvim", "Kurallar", "Yeni kapalı gün"],
+  ["Müşteriler", "Kartlar", "Yeni kart"],
+  ["Müşteriler", "Formlar", "Yeni form"],
+  ["Müşteriler", "Uyarı türleri", "Yeni uyarı türü"],
+  ["Müşteriler", "Geliş kanalları", "Yeni geliş kanalı"],
+  ["Müşteriler", "Fotoğraf açıları", "Yeni fotoğraf açısı"],
   ["Müşteriler", "Kurallar"],
-  ["Takip", "Çekinceler", "Çekince ekle"],
-  ["Takip", "Kaybetme nedenleri", "Kaybetme nedeni ekle"],
+  ["Takip", "Çekinceler", "Yeni çekince"],
+  ["Takip", "Kaybetme nedenleri", "Yeni kaybetme nedeni"],
   ["Takip", "Kurallar"],
-  ["Paketler", "Şablonlar", "Paket şablonu ekle"],
-  ["Paketler", "Organizasyon türleri", "Organizasyon türü ekle"],
+  ["Paketler", "Şablonlar", "Yeni paket şablonu"],
+  ["Paketler", "Organizasyon türleri", "Yeni organizasyon türü"],
   ["Paketler", "Kurallar"],
-  ["Personel", "Görevler", "Görev ekle"],
-  ["Personel", "Yetkinlikler", "Yetkinlik ekle"],
-  ["Personel", "Kurallar", "Prim kuralı ekle"],
-  ["Hizmetler", "Hizmet setleri", "Hizmet seti ekle"],
-  ["Hizmetler", "Bölgeler", "Bölge ekle"],
-  ["Hizmetler", "Hizmet grupları", "Hizmet grubu ekle"],
-  ["Hizmetler", "Kurallar", "Aralık kuralı ekle"],
-  ["Yer ve cihazlar", "Yer ve cihazlar", "Yer ya da cihaz ekle"],
-  ["Yer ve cihazlar", "Cilt tipleri", "Cilt tipi ekle"],
+  ["Personel", "Görevler", "Yeni görev"],
+  ["Personel", "Yetkinlikler", "Yeni yetkinlik"],
+  ["Personel", "Kurallar", "Yeni prim kuralı"],
+  ["Hizmetler", "Hizmet setleri", "Yeni hizmet seti"],
+  ["Hizmetler", "Bölgeler", "Yeni bölge"],
+  ["Hizmetler", "Hizmet grupları", "Yeni hizmet grubu"],
+  ["Hizmetler", "Kurallar", "Yeni aralık kuralı"],
+  ["Yer ve cihazlar", "Yer ve cihazlar", "Yeni yer ya da cihaz"],
+  ["Yer ve cihazlar", "Cilt tipleri", "Yeni cilt tipi"],
 ];
 /** Ayarlar's closed list. */
 const SETTINGS = [
@@ -152,7 +188,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Açık fiş",
-      open: opening("Kasa", /Selin Arslan.*Açık/),
+      open: openReceipt,
       dialogs: [
         dialog("Ödemeyi al"),
         more("Fişe indirim"),
@@ -213,7 +249,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         dialog("Randevu ver"),
         more("Tahsil et"),
         more("Yeni fiş"),
-        more("Takip ekle"),
+        more("Yeni takip"),
         more("Ürün öner"),
         more("Fatura bilgileri"),
         more("Düzenle"),
@@ -231,7 +267,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Takip",
       open: { menu: "Takip" },
       tabs: ["Aranacaklar", "Sonra aranacaklar", "Sonuçlananlar", "Başvurular"],
-      dialogs: [dialog("Takip ekle")],
+      dialogs: [dialog("Yeni takip")],
     },
     {
       name: "Takip satırı",
@@ -270,7 +306,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Paket",
       open: opening("Paketler", /Derya Öztürk/),
       dialogs: [
-        dialog("Taksit al"),
+        { name: "Taksit al", open: openInstalment },
         more("Dondur"),
         more("Süreyi uzat"),
         more("Paketi iade et"),
@@ -285,7 +321,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Organizasyon dosyası",
-      open: opening("Paketler", /Selin Arslan/, /^Organizasyon/),
+      open: opening("Paketler", /Selin Arslan/, /^Organizasyonlar/),
       dialogs: [
         dialog("Kapora al"),
         more("Günü düzenle"),
@@ -356,7 +392,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       },
     },
     {
-      name: "Prim dönemleri",
+      name: "Çalışan primi",
       open: async (page: QaPage) => {
         await menu(asPage(page), "Personel");
         await click(asPage(page), "Diğer işlemler");
@@ -391,7 +427,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     ...PANELS.map(([item, name, ...dialogs]) => ({
       name: `${item}: ${name}`,
       open: async (page: QaPage) => {
-        await menu(asPage(page), item);
+        await (name === "Kurallar" ? leaveTo : menu)(asPage(page), item);
         await tab(asPage(page), new RegExp(`^${name}`));
       },
       dialogs: dialogs.map((each) => dialog(each)),
@@ -405,6 +441,11 @@ const TARGETS = {
   "Bugün gelecek 2 Listeyi gör →": "Takvim",
   "Kasada bekleyen 2 Listeyi gör →": "Kasa",
   "Vadesi geçen borçlu 2 Listeyi gör →": "Müşteriler",
+  Tümü: "Takvim",
+  // The amount of a package opens the receipt it was sold on.
+  "5.400,00 TL": "Kasa",
+  // The question before a changed dialog is left: the list stays under it.
+  "Kaydetmeden devam et": "Takip",
 };
 
 /**
@@ -416,7 +457,7 @@ const allow = [
   /· Kart$/u,
   "Kart (TL)",
   "Kartlar",
-  "Kart ekle",
+  "Yeni kart",
   "Renk kartı",
 ];
 

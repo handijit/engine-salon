@@ -42,6 +42,7 @@ export { defineSalonProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,
   PrimaryAction,
+  ProgramPart,
   SalonProgramDefinition,
   SalonProgramSpec,
   SalonSetup,
@@ -64,5 +65,5 @@ export * from "./shared/records/leads";
 export * from "./shared/records/packages";
 export * from "./shared/records/party";
 export * from "./shared/records/staff";
-export { REPORT_GROUPS, salonReports } from "./shared/reports";
+export { reportGroups, salonReports } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";

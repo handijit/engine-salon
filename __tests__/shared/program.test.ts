@@ -68,6 +68,34 @@ describe("a program on the engine", () => {
     expect(program.text("Ad")).toBe("Ad");
     expect(program.terms["client.acc"]).toBe("danışanı");
   });
+
+  it("shows only the parts of the business it was set up as", () => {
+    const whole = defineSalonProgram(SPEC);
+    expect(whole.shows("packages")).toBe(true);
+    expect(whole.shows("regions")).toBe(true);
+    const base = defineSalonProgram({
+      ...SPEC,
+      parts: [],
+      setup: {
+        label: "Hizmet alanları",
+        multiple: true,
+        options: [
+          { value: "laser", label: "Lazer", parts: ["regions", "skinTypes"] },
+          { value: "spa", label: "Spa" },
+          {
+            value: "barber",
+            label: "Berber",
+            menu: ["today", "till", "reports"],
+          },
+        ],
+      },
+    });
+    expect(base.shows("regions")).toBe(false);
+    expect(base.as(["spa"]).shows("skinTypes")).toBe(false);
+    expect(base.as(["spa", "laser"]).shows("skinTypes")).toBe(true);
+    expect(base.as(["spa"]).shows("packages")).toBe(true);
+    expect(base.as(["barber"]).shows("packages")).toBe(false);
+  });
 });
 
 describe("the engine's lists", () => {

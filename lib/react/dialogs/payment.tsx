@@ -1,10 +1,13 @@
 import { formatDay, ProgramRefusalError } from "@handijitcom/app-kit";
-import { PatternState, WriteButton } from "@handijitcom/app-kit/react";
+import {
+  PatternState,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { ReverseMovementDialog } from "@handijitcom/domain-treasury/react";
 import type { ReverseMovementDialogProps } from "@handijitcom/domain-treasury/react";
 import {
-  FormDialog,
   FormGrid,
   FormGridItem,
   formatMoney,
@@ -71,7 +74,8 @@ const PaymentDialog = ({
       />
     );
   return (
-    <FormDialog
+    <WriteFormDialog
+      isWrite={false}
       isOpen
       onClose={onClose}
       title={
@@ -134,7 +138,7 @@ const PaymentDialog = ({
           </FormGrid>
         )}
       </PatternState>
-    </FormDialog>
+    </WriteFormDialog>
   );
 };
 

@@ -1,9 +1,10 @@
-import { fieldError, ProgramRefusalError } from "@handijitcom/app-kit";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
+  type FormSave,
   sayError,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
@@ -107,51 +108,27 @@ const useStaff = (): readonly StaffChoice[] => {
   return page.data?.rows ?? [];
 };
 
-/**
- * A form's save: busy while it runs, a refusal said on its field (`fields`, those the form
- * draws) or else over the buttons; `run` answers whether it was saved.
- */
-const useSave = (
+/** A wizard's finish: a refusal is said on its field and by the wizard itself. */
+const useWizardSave = (
   fields: readonly string[] = []
-): {
-  readonly isSaving: boolean;
-  readonly error: string | null;
-  /** The last refusal's code (`CONFLICT`: a reason goes past it). */
-  readonly code: string | null;
-  readonly fieldError: (field: string) => string | undefined;
-  readonly run: (work: () => Promise<unknown>) => Promise<boolean>;
-  /** The same for a wizard's finish, which says a refusal itself. */
+): Pick<FormSave, "error" | "fieldError" | "isSaving"> & {
   readonly attempt: (work: () => Promise<unknown>) => Promise<void>;
 } => {
-  const [isSaving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<unknown>(null);
-  const attempt = async (work: () => Promise<unknown>): Promise<void> => {
-    setSaving(true);
-    setFailure(null);
-    try {
-      await work();
-    } catch (cause) {
-      setFailure(cause);
-      throw cause;
-    } finally {
-      setSaving(false);
-    }
-  };
-  const isOnField =
-    failure instanceof ProgramRefusalError &&
-    failure.fields.some((issue) => fields.includes(issue.field));
+  const { run, ...save } = useFormSave(fields);
   return {
-    isSaving,
-    error: failure === null || isOnField ? null : sayError(failure),
-    code: failure instanceof ProgramRefusalError ? failure.code : null,
-    fieldError: (field) =>
-      failure === null ? undefined : fieldError(failure, field),
-    attempt,
-    run: (work) =>
-      attempt(work).then(
-        () => true,
-        () => false
-      ),
+    ...save,
+    attempt: async (work) => {
+      let refusal: unknown;
+      const isDone = await run(async () => {
+        try {
+          await work();
+        } catch (cause) {
+          refusal = cause;
+          throw cause;
+        }
+      });
+      if (!isDone) throw refusal;
+    },
   };
 };
 
@@ -209,7 +186,7 @@ const ClientField = ({
           isLoading={page.isLoading}
           labels={{
             placeholder: "Seçin",
-            searchPlaceholder: "Ad, telefon ya da müşteri no",
+            searchPlaceholder: "Ad, telefon ya da numara",
             emptyMessage: "Bulunamadı.",
             clearLabel: "Seçimi kaldır",
           }}
@@ -272,7 +249,7 @@ export {
   METHOD_OF,
   receiptBadge,
   useOpen,
-  useSave,
+  useWizardSave,
   useStaff,
   useValues,
 };

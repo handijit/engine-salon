@@ -32,6 +32,11 @@ its own tasks through `slots.tours`.
 
 ## Pitfalls
 
+- A record list without `fields` leaves the record's `rows` out of its dialog (app-kit): name them, or a
+  required one can never be written.
+- An action that takes money away changes what the QA buttons find next: a screen's opener makes a new
+  receipt when the sample's is paid.
+
 - A service whose moments are business facts takes `facts` (the company's clock) in
   `createServices`, not `data`: else a sample's past day opens the till today.
 - In a sample script a record's `:save` answers `{ ok, row }`, an operation its value.

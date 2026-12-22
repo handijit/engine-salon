@@ -9,7 +9,7 @@ import type { Route } from "./routes";
 type Tour = GuidedTour<Route>;
 type Program = Pick<
   SalonProgramDefinition,
-  "isModuleOn" | "menu" | "name" | "term"
+  "isModuleOn" | "menu" | "name" | "shows" | "term"
 >;
 type MenuId = keyof typeof MENU;
 
@@ -25,14 +25,13 @@ const ABOUT: Readonly<Record<MenuId, string>> = {
   calendar:
     "Randevular çalışanlara göre yan yana durur. Boş saate basarak randevu verirsiniz.",
   till: "Biten işlerin ödemesini burada alır, akşam kasayı burada kapatırsınız.",
-  clients:
-    "Herkesin geçmişi, uyarıları, kartları ve hesabı kendi sayfasındadır.",
+  clients: "Herkesin geçmişi, uyarıları, notları ve borcu kendi sayfasındadır.",
   followups:
     "Aranması gerekenler ve soranlar burada birikir; listeyi program hazırlar.",
   packages: "Satılan paketler, kalan seanslar ve taksitler buradadır.",
   products:
     "Rafta ve kabinde ne kaldığı burada durur; kullanılan malzeme kendiliğinden düşer.",
-  staff: "Çalışanların izinleri, primi ve hesabı buradadır.",
+  staff: "Çalışanların izinleri, primi ve kalan alacağı buradadır.",
   services: "Hizmetlerinizi, sürelerini ve fiyatlarını buraya yazarsınız.",
   places:
     "Koltuk, oda ve cihazlar buradadır; randevu verilirken boş olanı bulunur.",
@@ -41,7 +40,7 @@ const ABOUT: Readonly<Record<MenuId, string>> = {
 
 /** The guided tours (TASARIM section 11): the general one first, then one for each main task. */
 const toursOf = (program: Program): readonly Tour[] => {
-  const { term, isModuleOn } = program;
+  const { term, isModuleOn, shows } = program;
   const lower = (key: string): string => term(key).toLocaleLowerCase("tr-TR");
   const nameOf = (id: MenuId): string => {
     const { term: key, label } = MENU[id];
@@ -115,7 +114,7 @@ const toursOf = (program: Program): readonly Tour[] => {
     {
       id: "visit",
       title: "İşi başlatın ve tamamlayın",
-      summary: "Geldi, Başlat, kart, Tamamla.",
+      summary: "Geldi, Başlat, Tamamla.",
       steps: [
         {
           id: "waiting",
@@ -131,7 +130,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           target: nextStep,
           title: "Düğme sıradaki adımı söyler",
           content:
-            "Sağ üstteki düğme Geldi, Başlat, Tamamla ve Kasaya gönder diye ilerler. Kart gerekiyorsa Aynısını kullan ile son kaydı alırsınız.",
+            "Sağ üstteki düğme Geldi, Başlat, Tamamla ve Kasaya gönder diye ilerler. Yapılanı yazmanız gerekiyorsa Aynısını kullan son kaydı getirir.",
           route: { view: "today" },
           open: button("Aç"),
         },
@@ -142,7 +141,7 @@ const toursOf = (program: Program): readonly Tour[] => {
     {
       id: "pay",
       title: "Ödemeyi alın",
-      summary: "Nakit, kart, bahşiş ve veresiye.",
+      summary: "Birden çok ödeme, bahşiş ve veresiye.",
       steps: [
         {
           id: "pending",
@@ -173,7 +172,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           target: tab("Bugünkü fişler"),
           title: "Kapanan fişi açın",
           content:
-            "Ödemesi alınan fişin sağ üstünde Fatura kes durur; bilgiler kişinin kartından gelir.",
+            "Ödemesi alınan fişin sağ üstünde Fatura kes durur; bilgiler kişinin sayfasından gelir.",
           route: { view: "till", tab: "today" },
           animation: CLICK,
         },
@@ -335,7 +334,7 @@ const toursOf = (program: Program): readonly Tour[] => {
   const events: readonly Tour[] = [
     {
       id: "event",
-      title: "Organizasyon dosyası açın",
+      title: `${term("eventFile")} açın`,
       summary: "Gün, kişiler, kapora ve plan.",
       steps: [
         {
@@ -404,9 +403,9 @@ const toursOf = (program: Program): readonly Tour[] => {
         {
           id: "account",
           target: listRow,
-          title: "Çalışanın hesabı",
+          title: "Kalan alacağı",
           content:
-            "Onaylanan prim, avans ve ödemeler çalışanın sayfasındaki Hesap sekmesinde birlikte durur.",
+            "Onaylanan prim, avans ve ödemeler çalışanın sayfasında birlikte durur.",
           route: { view: "staff" },
         },
       ],
@@ -417,8 +416,9 @@ const toursOf = (program: Program): readonly Tour[] => {
     ...(isModuleOn("calendar") ? calendar : []),
     ...payments,
     ...(isModuleOn("followups") ? followups : []),
-    ...(isModuleOn("leads") ? [...leads, ...events] : []),
-    ...(isModuleOn("packages") ? packages : []),
+    ...(isModuleOn("leads") ? leads : []),
+    ...(isModuleOn("leads") && shows("packages") ? events : []),
+    ...(shows("packages") ? packages : []),
     ...(isModuleOn("attachments") ? photos : []),
     ...(isModuleOn("commission") ? commission : []),
   ];

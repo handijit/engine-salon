@@ -238,13 +238,16 @@ describe("the products", () => {
     expect(salon.call("stock.receive.list", {})).toMatchObject({
       total: 2,
       rows: [
-        { id, note: "Toptancı", lines: 2, value: tl(1000), isBack: false },
-        { value: tl(500) },
+        { id, note: "Toptancı", lines: 2, value: tl(1_200), isBack: false },
+        { value: tl(600) },
       ],
     });
     expect(salon.call("stock.receive.detail", { goods: id })).toMatchObject({
       note: "Toptancı",
-      lines: [{ name: "Krem" }, { name: "Numune" }],
+      lines: [
+        { name: "Krem", unitPrice: price(240) },
+        { name: "Numune", unitPrice: 0 },
+      ],
     });
     salon.call("stock.receive.reverse", { goods: id });
     expect(salon.refusal("stock.receive.reverse", { goods: id })).toBe(

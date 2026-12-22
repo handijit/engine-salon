@@ -254,9 +254,9 @@ const registerCareOutputs = (
           ["firma adresi", firm.address],
           ["firma telefonu", firm.phone],
           ["firma e-postası", firm.email],
-          ["müşterinin kimlik numarası", client.identity],
-          ["müşterinin adresi", client.address],
-          ["müşterinin telefonu", client.phone],
+          ["alıcının kimlik numarası", client.identity],
+          ["alıcının adresi", client.address],
+          ["alıcının telefonu", client.phone],
         ]);
       const lines = packages.linesOf(packageId);
       const services = lines.map(({ service }) => service);
@@ -352,7 +352,10 @@ const registerCareOutputs = (
           (state["frozenUntil"] as string) >= today
             ? state["frozenUntil"]
             : null,
-        nextOn,
+        nextOn:
+          typeof nextOn === "string"
+            ? `${formatDay(nextOn.slice(0, 10))} ${nextOn.slice(11, 16)}`
+            : null,
         balance: account.state(accountOf(row.client_id)).balance,
       };
     },
@@ -471,7 +474,7 @@ const registerCareOutputs = (
           : [...groups]
         ).map(([title, each]) => ({
           title,
-          columns: ["Saat", "Müşteri", "Hizmet", "Not"],
+          columns: ["Saat", world.program.term("client"), "Hizmet", "Not"],
           span: 4,
           rows: each,
         })),

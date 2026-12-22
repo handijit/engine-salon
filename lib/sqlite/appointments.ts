@@ -403,7 +403,11 @@ const createAppointments = (world: SalonWorld): Appointments => {
   }) => {
     const name = walkInName.trim();
     if (client === null && name === "")
-      throw salonError("INVALID", "Müşteri seçin ya da adını yazın.", "client");
+      throw salonError(
+        "INVALID",
+        "Kayıtlı birini seçin ya da adını yazın.",
+        "client"
+      );
     if (items.length === 0)
       throw salonError("INVALID", "En az bir hizmet seçin.", "items");
     const previous = appointment === null ? null : needOpen(appointment);

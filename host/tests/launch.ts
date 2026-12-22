@@ -75,5 +75,7 @@ export const passFirstStart = async (
   await page.getByRole("button", { name: /Bitir|Başla/ }).click();
   // The general tour is offered once (TASARIM section 11); the QA gates run every tour.
   await page.getByRole("button", { name: "Sonra", exact: true }).click();
+  // The keys do nothing while a dialog is open, and it takes a moment to close.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
   await page.getByRole("heading", { name: "Bugün" }).first().waitFor();
 };

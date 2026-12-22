@@ -8,6 +8,7 @@ import {
 import type { RecordAction, RecordNextStep } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  ReasonDialog,
   sayError,
   useEngine,
   useLoad,
@@ -34,7 +35,6 @@ import { VisitCards } from "./cards";
 import { useSalon } from "./context";
 import { DepositDialog } from "./dialogs/deposit";
 import { Message, visitAsks } from "./dialogs/message";
-import { ReasonDialog } from "./dialogs/reason";
 import { TransitionDialog } from "./dialogs/transition";
 import type { Change } from "./dialogs/transition";
 import { act, useOpen } from "./kit";

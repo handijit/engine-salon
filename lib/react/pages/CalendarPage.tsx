@@ -6,6 +6,8 @@ import {
 import type { CalendarRangeView } from "@handijitcom/app-kit";
 import {
   CalendarBoard,
+  ListPage,
+  type ListPageProps,
   Page as Screen,
   RulesPanel,
   useNavigation,
@@ -13,9 +15,11 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  ReasonDialog,
   sayError,
   useEngine,
   useLoad,
+  useOpeningHours,
 } from "@handijitcom/app-kit/program-react";
 import type { AppointmentStatus } from "@handijitcom/engine-salon";
 import {
@@ -36,11 +40,9 @@ import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
-import { ReasonDialog } from "../dialogs/reason";
 import { RemindersDrawer } from "../dialogs/reminders";
 import { PlaceList, ValueList } from "../lists";
 import type { CalendarTab, Route } from "../routes";
-import { useHoursSettings } from "../rules/hours";
 import { DEPOSIT, useNumberSettings } from "../rules/values";
 import {
   minutesBetween,
@@ -216,7 +218,10 @@ const VisitDrawer = ({
 
 /** Takvim › Kurallar: when the salon is open, and whom to ask for a deposit. */
 const CalendarRules = (): ReactElement => {
-  const hours = useHoursSettings();
+  const hours = useOpeningHours({
+    texts: { addClosedDay: "Yeni kapalı gün" },
+    usual: { start: "09:00", end: "19:00" },
+  });
   const deposit = useNumberSettings(DEPOSIT);
   return (
     <RulesPanel
@@ -245,27 +250,25 @@ const PANELS: Readonly<Record<Exclude<CalendarTab, "calendar">, ReactNode>> = {
 };
 
 /** The page's tabs; the places are here in a program whose menu has no item for them. */
-const CalendarTabs = ({ tab }: { readonly tab: CalendarTab }): ReactElement => {
+const useCalendarTabs = (
+  tab: CalendarTab
+): NonNullable<ListPageProps["tabs"]> => {
   const { term } = useEngine();
   const { program } = useSalon();
   const navigation = useNavigation<Route>();
-  return (
-    <StatusTabs
-      ariaLabel="Takvim"
-      items={[
-        { id: "calendar", label: "Randevular" },
-        ...(program.isModuleOn("resources") && !program.menu.includes("places")
-          ? [{ id: "places", label: term("resource.plural") }]
-          : []),
-        { id: "reasons", label: "İptal ve erteleme nedenleri" },
-        { id: "rules", label: "Kurallar" },
-      ]}
-      activeId={tab}
-      onChange={(id) =>
-        navigation.replace({ view: "calendar", tab: id as CalendarTab })
-      }
-    />
-  );
+  return {
+    items: [
+      { id: "calendar", label: "Randevular" },
+      ...(program.isModuleOn("resources") && !program.menu.includes("places")
+        ? [{ id: "places", label: term("resource.plural") }]
+        : []),
+      { id: "reasons", label: "İptal ve erteleme nedenleri" },
+      { id: "rules", label: "Kurallar" },
+    ],
+    activeId: tab,
+    onChange: (id) =>
+      navigation.replace({ view: "calendar", tab: id as CalendarTab }),
+  };
 };
 
 /** Takvim: the appointments, and the lists and rules they are given by. */
@@ -279,19 +282,39 @@ const CalendarPage = ({
   tab === "calendar" ? (
     <Appointments {...(date === undefined ? {} : { date })} />
   ) : (
+    <CalendarPanel tab={tab} />
+  );
+
+const CalendarPanel = ({
+  tab,
+}: {
+  readonly tab: Exclude<CalendarTab, "calendar">;
+}): ReactElement => {
+  const tabs = useCalendarTabs(tab);
+  return tab === "reasons" ? (
+    // Two lists, each with its own "Yeni …": neither is the page's.
     <Screen
       title="Takvim"
       layout="scroll"
-      toolbar={<CalendarTabs tab={tab} />}
+      toolbar={<StatusTabs ariaLabel="Takvim" {...tabs} />}
       testId="calendar"
     >
       {PANELS[tab]}
     </Screen>
+  ) : (
+    <ListPage
+      title="Takvim"
+      tabs={tabs}
+      panel={PANELS[tab]}
+      testId="calendar"
+    />
   );
+};
 
 /** The day by who works or by place and device, the week and the month of one or all. */
 const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
+  const tabs = useCalendarTabs("calendar");
   const { book, walkIn, revision } = useSalon();
   const isReadOnly = useReadOnly() !== null;
   const today = todayIso();
@@ -417,7 +440,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
         }
         toolbar={
           <>
-            <CalendarTabs tab="calendar" />
+            <StatusTabs ariaLabel="Takvim" {...tabs} />
             <SegmentedControl<Axis>
               label="Sütunlar"
               options={[

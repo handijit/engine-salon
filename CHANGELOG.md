@@ -18,4 +18,12 @@ All notable changes to this package are documented here. The format follows
   accounts; follow-ups, leads and event files.
 - The guided tours: the general one and one for each main task of the shared screens; a program adds
   its own through `slots.tours`.
-- Requires @handijitcom/app-kit ^8.2.0, @handijitcom/engine-kit ^2.11.1 and @handijitcom/ui ^4.18.10.
+- What a program is made of: `parts` (regions, skin types), which hide a tab and the fields only such a
+  business is asked; `slots` as a function of the program set up; `slots.help`; `createSectorWriter`,
+  which writes a program's ready records and its sample through the engine's own operations.
+- The Uyarılar report: allergies, health and side effects, open or closed.
+- Every kind of import is taken back whole: a package an import added goes with its sessions, unless one
+  was used since; a name of the file that no client has is said on its row.
+- The search of a receipt and of a booking finds a service of regions by a region's name too.
+- Requires @handijitcom/app-kit ^8.4.1, @handijitcom/engine-kit ^2.13.0, @handijitcom/domain-party
+  ^1.12.0 and @handijitcom/ui ^4.19.2.

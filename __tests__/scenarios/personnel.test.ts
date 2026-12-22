@@ -112,7 +112,7 @@ describe("a person's account (S06)", () => {
     expect(tills[0]?.summary.expected).toBe(tl(30_000 + 400 - 1000 + 2600));
 
     const statement = salon.print("staff-statement", usta.id);
-    expect(statement.title).toBe("Personel hesap dökümü Hakan");
+    expect(statement.title).toBe("Hesap dökümü Hakan");
     expect(text(statement.html)).toContain("Koltuk kirası");
     expect(
       text(

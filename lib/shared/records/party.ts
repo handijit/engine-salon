@@ -37,7 +37,7 @@ const CLIENT_FIELDS: FieldMap = {
   phone: { ...card.phone, required: true } as FieldMap[string],
   client_no: {
     kind: "text",
-    label: "Müşteri no",
+    label: { term: "client.no" },
     readOnly: true,
     search: true,
   },

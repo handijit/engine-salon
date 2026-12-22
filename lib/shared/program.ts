@@ -30,12 +30,18 @@ type MenuItemId = (typeof MENU_ITEMS)[number];
 /** What Bugün's main button does. */
 type PrimaryAction = "book" | "walkIn";
 
+/** A part of the screens only some kinds of business have (engine document section 1.1). */
+const PROGRAM_PARTS = Object.freeze(["regions", "skinTypes"] as const);
+type ProgramPart = (typeof PROGRAM_PARTS)[number];
+
 /** What a kind of business changes in the program it was set up as. */
 type SetupChange = {
   /** The sector's words over the program's. */
   readonly terms?: TermWords;
   readonly menu?: readonly MenuItemId[];
   readonly primary?: PrimaryAction;
+  /** The parts it has beside the program's own. */
+  readonly parts?: readonly ProgramPart[];
 };
 
 /** The kind of the business, asked once at the first start (ORTAK section 8). */
@@ -74,6 +80,8 @@ type SalonProgramSpec = {
   readonly settings?: Readonly<Record<string, JsonValue>>;
   /** Bugün's main button; default `book`. */
   readonly primary?: PrimaryAction;
+  /** Default every part; a kind of business adds its own (`setup`). */
+  readonly parts?: readonly ProgramPart[];
   readonly setup?: SalonSetup;
 };
 
@@ -93,6 +101,8 @@ type SalonProgramDefinition = {
   /** The program as the business it was set up for; the options that change nothing are passed. */
   readonly as: (chosen: readonly string[]) => SalonProgramDefinition;
   readonly isModuleOn: (module: string) => boolean;
+  /** Whether the screens show the packages (the menu has them) or a part of `PROGRAM_PARTS`. */
+  readonly shows: (part: ProgramPart | "packages") => boolean;
   /** A word of the program; the key itself when it has none. */
   readonly term: (key: string) => string;
   /** The same for the screens: undefined when the program has none. */
@@ -116,6 +126,7 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
     ),
     settings = {},
     primary = "book",
+    parts = PROGRAM_PARTS,
     setup,
   } = spec;
   checkProfile(
@@ -154,6 +165,7 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
       return defineSalonProgram({
         ...spec,
         terms: Object.assign({}, terms, ...changes.map((each) => each.terms)),
+        parts: [...parts, ...changes.flatMap((each) => each.parts ?? [])],
         ...Object.assign(
           {},
           ...changes.map((each) => ({
@@ -164,6 +176,10 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
       });
     },
     isModuleOn: (module: string) => modules.includes(module),
+    shows: (part) =>
+      part === "packages"
+        ? modules.includes(part) && menu.includes(part)
+        : parts.includes(part),
     term,
     lookup: ENGINE_TERMS.lookup(terms),
     text: (ref: TextRef) => (typeof ref === "string" ? ref : term(ref.term)),
@@ -174,6 +190,7 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
 export type {
   MenuItemId,
   PrimaryAction,
+  ProgramPart,
   SalonProgramDefinition,
   SalonProgramSpec,
   SalonSetup,

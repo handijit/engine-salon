@@ -1,5 +1,6 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  LeaveQuestion,
   ContentCard,
   Page as Screen,
   RecordPage,
@@ -8,7 +9,11 @@ import {
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   Alert,
   Button,
@@ -28,9 +33,9 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
-import { act, useOpen, useSave } from "../kit";
+import { act, useOpen } from "../kit";
 import type { Page } from "../kit";
 import type { ProductRow } from "../product";
 import { QTY, quantityText } from "../receipt";
@@ -40,8 +45,8 @@ type GoodsLine = {
   readonly product: string;
   readonly name: string;
   readonly quantity: number;
-  /** price4, without VAT. */
-  readonly unitCost: number | null;
+  /** price4, with its VAT. */
+  readonly unitPrice: number;
 };
 type Goods = {
   readonly id: string;
@@ -141,12 +146,12 @@ const GoodsDetail = ({ id }: { readonly id: string }): ReactElement => {
                     },
                     {
                       key: "price",
-                      label: "Alış fiyatı (KDV hariç)",
+                      label: "Alış fiyatı (KDV dahil)",
                       isMoney: true,
                       render: (line) =>
-                        line.unitCost === null
-                          ? ""
-                          : formatMoney(Math.round(line.unitCost / PRICE)),
+                        line.unitPrice === 0
+                          ? "–"
+                          : formatMoney(Math.round(line.unitPrice / PRICE)),
                     },
                   ]}
                 />
@@ -184,7 +189,7 @@ const ReceiveGoods = (): ReactElement => {
   const [date, setDate] = useState(todayIso());
   const [note, setNote] = useState("");
   const [lines, setLines] = useState<readonly NewLine[]>([]);
-  const save = useSave(["date"]);
+  const save = useFormSave(["date"]);
   const found = useLoad(
     () =>
       call<Page<ProductRow & { readonly purchase_price: number | null }>>(
@@ -197,6 +202,11 @@ const ReceiveGoods = (): ReactElement => {
       ),
     [search]
   );
+  /** Written: its page opens once the draft here is let go, so that nothing is asked. */
+  const [written, setWritten] = useState<string | null>(null);
+  useEffect(() => {
+    if (written !== null) navigation.navigate({ view: "goods", id: written });
+  }, [written, navigation]);
   const back = (): void =>
     navigation.navigate({ view: "products", tab: "goods" });
   const change = (product: string, patch: Partial<NewLine>): void =>
@@ -260,7 +270,7 @@ const ReceiveGoods = (): ReactElement => {
                     })),
                   });
                   toast.success("Ürünler stoğa girdi.");
-                  navigation.navigate({ view: "goods", id });
+                  setWritten(id);
                 })
                 .catch(() => undefined);
             }}
@@ -272,6 +282,9 @@ const ReceiveGoods = (): ReactElement => {
       layout="scroll"
       testId="receive-goods"
     >
+      <LeaveQuestion
+        isDirty={written === null && (lines.length > 0 || note !== "")}
+      />
       {save.error !== null && <Alert tone="danger">{save.error}</Alert>}
       <ContentCard title="Bilgiler">
         <FormGrid>

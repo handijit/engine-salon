@@ -19,7 +19,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useSave } from "../kit";
+import { useWizardSave } from "../kit";
 import type { ClientRow } from "../kit";
 import type { Route } from "../routes";
 
@@ -57,7 +57,7 @@ const Signing = ({
   const [signerName, setSignerName] = useState(client.name);
   const [guardianName, setGuardianName] = useState("");
   const [signature, setSignature] = useState<string | null>(null);
-  const save = useSave([
+  const save = useWizardSave([
     "outcome",
     "signerName",
     "guardianName",

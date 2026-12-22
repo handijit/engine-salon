@@ -61,7 +61,7 @@ const leadsModule = (world: SalonWorld, leads: Leads): OperationTable => {
     ...operationTable(operations, "leads", {
       "leads.lead.client": operation({
         input: z.object({ lead: id }),
-        undo: "Başvuru müşteri yapıldı",
+        undo: "Başvuru kayda alındı",
         run: ({ lead }) => ({ client: leads.clientFor(lead) }),
       }),
       "leads.markLost": operation({

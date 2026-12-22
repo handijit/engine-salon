@@ -230,11 +230,7 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
         )
         .get(input.appointment) as { client: string | null } | undefined;
       if (visit?.client !== input.client)
-        throw salonError(
-          "INVALID",
-          "Bu randevu başka bir müşterinin.",
-          "appointment"
-        );
+        throw salonError("INVALID", "Bu randevu başka birinin.", "appointment");
     }
     if (input.materials.some(({ qty }) => qty <= 0))
       throw salonError("INVALID", "Malzemenin miktarını yazın.", "materials");

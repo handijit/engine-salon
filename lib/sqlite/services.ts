@@ -267,7 +267,7 @@ const createServices = (
           .all(plan.sourceId) as { id: MovementId }[]
       ).map(({ id }) => id),
   });
-  const documents = createCommercialDocumentService(data, {
+  const documents = createCommercialDocumentService(facts, {
     ledger: () => party.ledger,
     types: SLIP_TYPES,
     partyOf: (accountId) => {

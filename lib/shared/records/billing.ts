@@ -51,7 +51,7 @@ const RECEIPT = defineRecord({
       kind: "text",
       label: "Adı",
       maxLength: 120,
-      help: "Müşteri kaydı açılmayacaksa yazılır; o zaman fişin tamamı ödenir.",
+      help: "Kişi kaydı açılmayacaksa yazılır; o zaman fişin tamamı ödenir.",
     },
     client_name: { kind: "text", label: "Kime", readOnly: true },
     kind: {
@@ -78,7 +78,12 @@ const RECEIPT = defineRecord({
   title: "client_name",
   rules: (row) =>
     row.client === null && String(row.walk_in_name ?? "").trim() === ""
-      ? [{ field: "client", message: "Müşteri seçin ya da adını yazın." }]
+      ? [
+          {
+            field: "client",
+            message: "Kayıtlı birini seçin ya da adını yazın.",
+          },
+        ]
       : [],
   list: {
     columns: [

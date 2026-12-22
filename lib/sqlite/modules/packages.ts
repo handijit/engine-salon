@@ -103,6 +103,9 @@ const packagesModule = (
             note: (save.values["note"] as string | null) ?? "",
             plan: null,
           }),
+    undoInsert: ({ id: packageId }) => {
+      packages.takeBack(packageId);
+    },
   };
 
   const statusOf = (packageId: string): string =>

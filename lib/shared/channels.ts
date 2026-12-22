@@ -162,6 +162,8 @@ const SALON_CHANNELS = engineChannels({
     ...ENGINE_KIT_INTERNAL_CHANNELS,
     ...SALON_OUTPUT_CHANNELS,
     ...SALON_JOB_CHANNELS,
+    // Main's half of the attachments asks it over the data process alone.
+    "attachment-records",
   ],
 });
 

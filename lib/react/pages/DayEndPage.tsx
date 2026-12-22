@@ -6,7 +6,11 @@ import {
   useReadOnly,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import type { CashSession } from "@handijitcom/domain-treasury";
 import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
@@ -24,7 +28,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT, useSave } from "../kit";
+import { countText, LIST_LIMIT } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
 
@@ -61,7 +65,7 @@ const PoolDialog = ({
   const [people, setPeople] = useState<ReadonlySet<string>>(
     new Set(pool.staff.flatMap(({ id, minutes }) => (minutes > 0 ? [id] : [])))
   );
-  const save = useSave(["rule"]);
+  const save = useFormSave(["rule"]);
   return (
     <WriteFormDialog
       isOpen

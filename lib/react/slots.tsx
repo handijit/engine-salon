@@ -1,4 +1,8 @@
-import type { GuidedTour, HomeTile } from "@handijitcom/app-kit/react";
+import type {
+  GuidedTour,
+  HelpArticle,
+  HomeTile,
+} from "@handijitcom/app-kit/react";
 import type { ReactNode } from "react";
 
 import type { Route } from "./routes";
@@ -15,6 +19,8 @@ type SalonSlots = {
   readonly clientTabs?: readonly ClientTab[];
   /** Counted tiles of Bugün (`salon.dashboard.tiles`), after the engine's. */
   readonly homeTiles?: readonly HomeTile[];
+  /** The help articles of the program's own tasks, after the engine's. */
+  readonly help?: readonly HelpArticle<Route>[];
   /** The guided tours of the program's own tasks (TASARIM section 11), after the engine's. */
   readonly tours?: readonly GuidedTour<Route>[];
 };

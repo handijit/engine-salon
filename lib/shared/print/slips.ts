@@ -9,7 +9,7 @@ const LEFT = `<p><strong>{{client}}</strong><br>{{name}}</p>
 </table>
 {{#if frozenUntil}}<p>Paket {{frozenUntil | day}} gününe kadar donduruldu.</p>{{/if}}
 {{#if expiresOn}}<p>Son kullanma: {{expiresOn | day}}</p>{{/if}}
-{{#if nextOn}}<p>Sıradaki randevunuz: {{nextOn | datetime}}</p>{{/if}}
+{{#if nextOn}}<p>Sıradaki randevunuz: {{nextOn}}</p>{{/if}}
 {{#if balance}}<p>Toplam borcunuz: {{balance | money}}</p>{{/if}}`;
 
 /** What is left of a package (Kalan seans fişi). */

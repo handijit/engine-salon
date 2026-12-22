@@ -55,7 +55,7 @@ describe("the package's papers", () => {
     const derya = salon.client("Derya Kaya");
     const sold = sell(salon, derya, laser, { cashPrice: tl(11_400), plan });
     expect(() => paper(salon, "package-contract", sold.id)).toThrow(
-      /firma adresi.*müşterinin kimlik numarası/u
+      /firma adresi.*alıcının kimlik numarası/u
     );
     firm(salon);
     salon.change("party.client", salon.get("party.client", derya.id), {
@@ -94,6 +94,10 @@ describe("the package's papers", () => {
     ).toMatchObject({ package: { id: sold.id, downPayment: null } });
 
     expect(paper(salon, "sessions-left", sold.id)).toContain("Derya Kaya");
+    book(salon, { client: derya.id, items: [{ service: laser.id }] });
+    expect(paper(salon, "sessions-left", sold.id)).toMatch(
+      /Sıradaki randevunuz: \d{2}\.\d{2}\.\d{4} \d{2}:\d{2}/u
+    );
     salon.pay(sold.receipt, 12_000);
     salon.call("packages.freeze", {
       package: sold.id,

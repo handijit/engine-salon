@@ -1,6 +1,6 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 import {
   ChipGroup,
@@ -14,7 +14,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF, useSave } from "../kit";
+import { METHOD_OF } from "../kit";
 import type { Named } from "../kit";
 
 const METHODS: readonly { value: PaymentMethod; label: string }[] = [
@@ -70,7 +70,7 @@ const DepositDialog = ({
   const { call, print } = useEngine();
   const [amount, setAmount] = useState<number | null>(suggested);
   const [method, setMethod] = useState<PaymentMethod>("cash");
-  const save = useSave(["amount"]);
+  const save = useFormSave(["amount"]);
   return (
     <WriteFormDialog
       isOpen

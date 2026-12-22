@@ -3,7 +3,7 @@ import { readdirSync } from "node:fs";
 
 import { expect, test } from "@playwright/test";
 
-import { menu, openRow, settings } from "./drive";
+import { choose, menu, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
 
 test("the shared parts work in the built host", async () => {
@@ -129,6 +129,58 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Hizmetler");
   await greyed("Yeni hizmet");
   await page.getByRole("tab", { name: "Bölgeler" }).click();
-  await greyed("Bölge ekle");
+  await greyed("Yeni bölge");
+  await app.close();
+});
+
+test("the salon makes a card of its own, with what is asked on it", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  await menu(page, "Müşteriler");
+  await page.getByRole("tab", { name: "Kartlar" }).click();
+  await page.getByRole("button", { name: "Yeni kart" }).click();
+  const box = page.getByRole("dialog").last();
+  await box.getByRole("textbox", { name: /^Ad/ }).first().fill("Saç analizi");
+  await box.getByRole("button", { name: "Satır ekle" }).first().click();
+  await box.getByRole("textbox", { name: "1. satır, Alan" }).fill("Saç tipi");
+  await box.getByRole("combobox", { name: /Tür/ }).last().click();
+  await page.getByRole("option", { name: "Yazı", exact: true }).click();
+  await box.getByRole("button", { name: "Kaydet" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("cell", { name: "Saç analizi" })).toBeVisible();
+  await app.close();
+});
+
+test("what is typed on a page is not dropped without a question", async () => {
+  const { app, page } = await launchHost();
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const stay = page
+    .getByRole("alertdialog")
+    .or(page.getByRole("dialog"))
+    .getByRole("button", { name: "Vazgeç" });
+  await menu(page, "Ürün ve stok");
+  await page.getByRole("tab", { name: /^Sayım/ }).click();
+  await page.getByRole("row").nth(1).getByRole("textbox").fill("7");
+  await menu(page, "Kasa");
+  await stay.click();
+  await expect(page.getByRole("row").nth(1).getByRole("textbox")).toHaveValue(
+    "7"
+  );
+  await page.getByRole("button", { name: "Sayımı kaydet" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: /kaydet/i })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await page.getByRole("tab", { name: /^Mal kabul/ }).click();
+  await page.getByRole("button", { name: "Mal kabul yap" }).click();
+  await choose(page, page.getByRole("combobox", { name: /ekle/ }), "şampuan");
+  await menu(page, "Kasa");
+  await stay.click();
+  // Once written, its page opens and nothing is asked.
+  await page.getByRole("button", { name: "Stoğa al" }).click();
+  await expect(page.getByText("Stoğa girdi")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await app.close();
 });

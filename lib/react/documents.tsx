@@ -8,7 +8,11 @@ import {
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { createAttachmentClient } from "@handijitcom/domain-attachment";
 import type {
   AttachmentApi,
@@ -39,7 +43,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useSalon } from "./context";
-import { act, LIST_LIMIT, useSave } from "./kit";
+import { act, LIST_LIMIT } from "./kit";
 import type { Page } from "./kit";
 import type { Route } from "./routes";
 
@@ -141,7 +145,7 @@ const AddPhotos = ({
   const { documents } = useSalon();
   const [tag, setTag] = useState<string>("before");
   const [angle, setAngle] = useState<string | null>(null);
-  const save = useSave();
+  const save = useFormSave();
   return (
     <WriteFormDialog
       isOpen

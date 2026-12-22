@@ -10,6 +10,7 @@ import {
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  ReasonDialog,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -30,7 +31,6 @@ import { useState } from "react";
 
 import { useSalon } from "../context";
 import { DepositDialog } from "../dialogs/deposit";
-import { ReasonDialog } from "../dialogs/reason";
 import { act, useOpen, useValues } from "../kit";
 import type { Route } from "../routes";
 import { timeOf, visitBadge } from "../visit";

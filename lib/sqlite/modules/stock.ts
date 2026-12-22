@@ -43,25 +43,33 @@ const stockModule = (
 
   /** What the goods of one delivery were; its id is its movements' source. */
   const goodsOf = (goods: string) =>
-    db
-      .prepare(
-        `SELECT p.id AS product, p.name AS name, m.quantity AS quantity, m.unit_cost AS unitCost,
+    (
+      db
+        .prepare(
+          `SELECT p.id AS product, p.name AS name, m.quantity AS quantity, m.unit_cost AS unitCost,
+           p.vat_rate AS vatRate,
            m.date AS date, m.note AS note,
            EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id) AS isBack
          FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id
          JOIN product_product p ON p.id = v.product_id
          WHERE m.source_type = '${GOODS}' AND m.source_id = ? AND m.reverses_id IS NULL
          ORDER BY m.created_at, m.id`
-      )
-      .all(goods) as {
-      product: string;
-      name: string;
-      quantity: number;
-      unitCost: number;
-      date: string;
-      note: string;
-      isBack: number;
-    }[];
+        )
+        .all(goods) as {
+        product: string;
+        name: string;
+        quantity: number;
+        unitCost: number;
+        vatRate: number;
+        date: string;
+        note: string;
+        isBack: number;
+      }[]
+    ).map(({ unitCost, vatRate, ...line }) => ({
+      ...line,
+      /** With its VAT, as it was entered; the shelf's cost is kept without. */
+      unitPrice: Math.round((unitCost * (WHOLE + vatRate)) / WHOLE),
+    }));
   const needGoods = (goods: string) => {
     const rows = goodsOf(goods);
     if (rows.length === 0)
@@ -230,7 +238,7 @@ const stockModule = (
           ...row,
           isBack: row.isBack === 1,
           value: goodsOf(row.id).reduce(
-            (sum, line) => sum + costOf(line.quantity, line.unitCost),
+            (sum, line) => sum + costOf(line.quantity, line.unitPrice),
             0
           ),
         })),

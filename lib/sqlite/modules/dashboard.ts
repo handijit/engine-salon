@@ -1,5 +1,5 @@
 import { EMPLOYEE_RECORD_TYPES } from "@handijitcom/domain-employee";
-import { REPORT_GROUPS, salonReports } from "@handijitcom/engine-salon";
+import { reportGroups, salonReports } from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
@@ -25,7 +25,7 @@ const dashboardModule = ({
   const reports = createReportOperations({
     db: db.raw,
     definitions: () => salonReports(program.term),
-    groups: REPORT_GROUPS,
+    groups: reportGroups(program.term),
     isModuleOn: program.isModuleOn,
     today: clock.today,
     now: clock.now,

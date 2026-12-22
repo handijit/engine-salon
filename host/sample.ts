@@ -1,108 +1,20 @@
 import type { SampleScript } from "@handijitcom/engine-kit/sqlite";
+import {
+  createSectorWriter,
+  daysFrom,
+  kurus,
+  QTY as ONE,
+  unitPrice as price,
+} from "@handijitcom/engine-salon/sqlite";
+import type { SectorRow } from "@handijitcom/engine-salon/sqlite";
 
-type Row = { readonly id: string; readonly version: number };
-
-/** `day` moved by whole days. */
-const daysFrom = (day: string, count: number): string =>
-  new Date(Date.parse(`${day}T00:00:00Z`) + count * 86_400_000)
-    .toISOString()
-    .slice(0, 10);
-
-/** Kuruş of a lira amount, and ten-thousandths of a lira for a unit price. */
-const kurus = (lira: number): number => lira * 100;
-const price = (lira: number): number => lira * 10_000;
-
-/** The scale amounts of a card, a form's number and a stock movement are kept in. */
-const ONE = 10_000;
+type Row = SectorRow;
 
 /** The host's sample: two weeks of a small salon, so that no screen opens empty. */
 export const SAMPLE: SampleScript = (call, { today, on }) => {
-  const add = (channel: string, values: Record<string, unknown>): Row =>
-    call<{ row: Row }>(`${channel}:save`, values).row;
-  const listed = (list: string, label: string): string => {
-    const { rows } = call<{ rows: { id: string; label: string }[] }>(
-      `core.${list}:list`,
-      { limit: 200 }
-    );
-    const row = rows.find((each) => each.label === label);
-    if (row === undefined) throw new Error(`${list}: no "${label}"`);
-    return row.id;
-  };
-
-  const employee = (name: string, role: string, more = {}): Row =>
-    add("staff.employee", {
-      name,
-      primary_role: listed("staff-role", role),
-      hours: [1, 2, 3, 4, 5, 6].map((day) => ({
-        day: String(day),
-        start: "09:00",
-        end: "19:00",
-      })),
-      ...more,
-    });
-  const service = (
-    name: string,
-    group: string,
-    lira: number,
-    minutes: number,
-    more = {}
-  ): Row =>
-    add("catalog.service", {
-      name,
-      service_group: listed("service-group", group),
-      sale_price: price(lira),
-      vat_rate: 2_000,
-      steps: [{ name: "Uygulama", kind: "apply", minutes }],
-      ...more,
-    });
-  const product = (name: string, lira: number, more = {}): Row =>
-    add("catalog.product", {
-      name,
-      sale_price: price(lira),
-      vat_rate: 2_000,
-      stock_kind: "retail",
-      ...more,
-    });
-  const client = (name: string, phone: string, more = {}): Row =>
-    add("party.client", { name, phone, ...more });
-
-  type Line = readonly [Row, Record<string, unknown>?];
-  const receipt = (
-    who: Row | string,
-    services: readonly Line[],
-    products: readonly Line[] = []
-  ): string => {
-    const { id } = add(
-      "billing.receipt",
-      typeof who === "string" ? { walk_in_name: who } : { client: who.id }
-    );
-    const lines = [
-      ...services.map(([item, more]) => ({ kind: "service", item, more })),
-      ...products.map(([item, more]) => ({ kind: "product", item, more })),
-    ];
-    for (const { kind, item, more } of lines)
-      call("billing.receipt.addLine", {
-        receipt: id,
-        kind,
-        item: item.id,
-        ...more,
-      });
-    return id;
-  };
-  const pay = (
-    id: string,
-    payments: readonly (readonly ["cash" | "card" | "wire_transfer", number])[],
-    more: Record<string, unknown> = {}
-  ): void => {
-    call("billing.receipt.pay", {
-      receipt: id,
-      payments: payments.map(([method, lira]) => ({
-        method,
-        amount: kurus(lira),
-      })),
-      ...more,
-    });
-  };
+  const write = createSectorWriter(call);
+  const { add, book, card, client, closeDay, employee, move, pay } = write;
+  const { product, receipt, receiptOf, service, value: listed } = write;
 
   const elif = employee("Elif Demir", "Usta", {
     phone: "0532 410 22 31",
@@ -129,15 +41,20 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
 
   const cut = service("Saç kesimi", "Saç", 450, 45);
   const blow = service("Fön", "Saç", 250, 30);
-  const colour = service("Kök boya", "Saç", 1_400, 90, {
-    steps: [
-      { name: "Uygulama", kind: "apply", minutes: 30 },
-      { name: "Bekleme", kind: "wait", minutes: 35 },
-      { name: "Yıkama ve fön", kind: "finish", minutes: 25 },
+  const colour = service(
+    "Kök boya",
+    "Saç",
+    1_400,
+    [
+      ["Uygulama", "apply", 30, "Usta", 60],
+      ["Bekleme", "wait", 35],
+      ["Yıkama ve fön", "finish", 25, "Asistan", 40],
     ],
-    interval_days: 35,
-    care: "İki gün yıkamayın; sonra renk koruyucu şampuan kullanın.",
-  });
+    {
+      interval_days: 35,
+      care: "İki gün yıkamayın; sonra renk koruyucu şampuan kullanın.",
+    }
+  );
   const facial = service("Cilt bakımı", "Bakım", 1_100, 60, {
     about: "Cilt temizlenir, buharla yumuşatılır ve maske uygulanır.",
     effects: "Birkaç saat süren hafif kızarıklık olabilir.",
@@ -197,7 +114,7 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
     services: [{ service: colour.id, required: false }],
     has_materials: true,
   });
-  add("cards.template", {
+  const setting = add("cards.template", {
     name: "Lazer ayarı",
     kind: "laser_setting",
     fields: [
@@ -230,13 +147,21 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
   const ayse = client("Ayşe Yılmaz", "0533 214 56 78", {
     preferred_staff: elif.id,
     warning_note: "Amonyağa duyarlı",
-    source_channel: listed("source-channel", "Tavsiye"),
+    source_channel: listed("source_channel", "Tavsiye"),
   });
-  const fatma = client("Fatma Şahin", "0542 318 90 12", {
-    opening_balance: kurus(600),
-  });
+  let fatma!: Row;
+  // What she owed before the program is written on the day it began.
+  on(
+    daysFrom(today, -13),
+    () => {
+      fatma = client("Fatma Şahin", "0542 318 90 12", {
+        opening_balance: kurus(600),
+      });
+    },
+    "10:00"
+  );
   const derya = client("Derya Öztürk", "0555 671 23 45", {
-    source_channel: listed("source-channel", "Instagram"),
+    source_channel: listed("source_channel", "Instagram"),
   });
   const selin = client("Selin Arslan", "0536 902 11 74");
   const ceren = client("Ceren Aktaş", "0537 640 18 52");
@@ -245,53 +170,25 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
 
   add("party.alert", {
     client: ayse.id,
-    alert_kind: listed("alert-kind", "Alerji"),
+    alert_kind: listed("alert_kind", "Alerji"),
     body: "Amonyaklı boya kullanılmaz",
     requires_ack: true,
   });
 
-  const [waited] = call<{ fields: { code: string }[] }>("cards.card.start", {
-    client: ayse.id,
-    template: formula.id,
-  }).fields;
-  type Visit = { readonly id: string };
-  const book = (
-    who: Row,
-    day: string,
-    hour: string,
-    items: readonly { service: Row; staff?: Row }[],
-    more: Record<string, unknown> = {}
-  ): string =>
-    call<Visit>("calendar.appointment.book", {
-      client: who.id,
-      startsAt: `${day}T${hour}`,
-      items: items.map((item) => ({
-        service: item.service.id,
-        ...(item.staff === undefined ? {} : { staff: item.staff.id }),
-      })),
-      override: "Örnek",
-      ...more,
-    }).id;
-  const move = (appointment: string, ...transitions: string[]): void => {
-    for (const transition of transitions)
-      call("calendar.appointment.transition", {
-        appointment,
-        transition,
-        override: "Örnek",
-      });
-  };
   const colourCard = (who: Row, appointment: string | null, grams: number) =>
-    call("cards.card.write", {
-      client: who.id,
-      template: formula.id,
-      appointment,
-      staff: elif.id,
-      answers: { [(waited as { code: string }).code]: 35 * ONE },
-      materials: [
-        { product: tone.id, qty: grams * ONE },
-        { product: oxide.id, qty: 60 * ONE },
-      ],
-    });
+    card(
+      who,
+      formula,
+      { Bekleme: 35 },
+      {
+        appointment,
+        staff: elif.id,
+        materials: [
+          { product: tone.id, qty: grams * ONE },
+          { product: oxide.id, qty: 60 * ONE },
+        ],
+      }
+    );
 
   /** Ceren's session of the open day; its setting is written when it is finished. */
   const laserSession = (
@@ -302,41 +199,15 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
     const session = book(ceren, day, hour, [{ service: laser, staff: murat }]);
     move(session, "arrive", "start");
     if (transitions.length === 0) return;
-    const [card] = call<{ template: string }[]>("cards.ofAppointment", {
-      appointment: session,
-    });
-    const { fields } = call<{ fields: { code: string }[] }>(
-      "cards.card.start",
-      { client: ceren.id, template: card?.template }
+    card(
+      ceren,
+      setting,
+      { Enerji: 14, "Atım süresi": 20, "Atış sayısı": 850 },
+      { appointment: session, staff: murat.id }
     );
-    call("cards.card.write", {
-      client: ceren.id,
-      template: card?.template,
-      appointment: session,
-      staff: murat.id,
-      answers: Object.fromEntries(
-        fields.map(({ code }, index) => [
-          code,
-          ([14, 20, 850][index] ?? 0) * ONE,
-        ])
-      ),
-      materials: [],
-    });
     move(session, ...transitions);
     // Its receipt takes the session from the package; there is nothing to pay.
-    pay(call<Row>("billing.receipt.open", { appointment: session }).id, []);
-  };
-
-  const closeDay = (): void => {
-    const { tills } = call<{
-      tills: { summary: { session: { id: string }; expected: number } }[];
-    }>("treasury.session.read");
-    call("treasury.session.close", {
-      counts: tills.map(({ summary }) => ({
-        sessionId: summary.session.id,
-        counted: summary.expected,
-      })),
-    });
+    pay(receiptOf(session), []);
   };
 
   on(
@@ -345,10 +216,14 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
       call("stock.receive", {
         note: "İlk alım",
         lines: [
-          { product: shampoo.id, quantity: 12 * ONE },
-          { product: oil.id, quantity: 8 * ONE },
-          { product: tone.id, quantity: 6 * ONE },
-          { product: oxide.id, quantity: 3 * ONE },
+          {
+            product: shampoo.id,
+            quantity: 12 * ONE,
+            unitPrice: price(210),
+          },
+          { product: oil.id, quantity: 8 * ONE, unitPrice: price(290) },
+          { product: tone.id, quantity: 6 * ONE, unitPrice: price(95) },
+          { product: oxide.id, quantity: 3 * ONE, unitPrice: price(130) },
         ],
       });
       colourCard(ayse, null, 30);
@@ -414,12 +289,12 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
       add("leads.lead", {
         name: "Gizem Aydın",
         phone: "0535 118 20 47",
-        source_channel: listed("source-channel", "Instagram"),
+        source_channel: listed("source_channel", "Instagram"),
       });
       const asked = add("leads.lead", {
         name: "Merve Kılıç",
         phone: "0541 660 31 85",
-        source_channel: listed("source-channel", "Google"),
+        source_channel: listed("source_channel", "Google"),
       });
       add("leads.consultation", {
         lead: asked.id,
@@ -439,7 +314,7 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
     () => {
       add("leads.event", {
         client: selin.id,
-        event_kind: listed("event-kind", "Gelin"),
+        event_kind: listed("event_kind", "Gelin"),
         event_on: daysFrom(today, 40),
         event_time: "18:00",
         venue: "Kordon Davet",
@@ -473,7 +348,7 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
       move(sitting, "arrive");
       laserSession(today, "09:30");
       const done = book(fatma, today, "09:00", [
-        { service: manicure, staff: murat },
+        { service: manicure, staff: zeynep },
       ]);
       move(done, "arrive", "start", "complete");
       book(derya, today, "15:00", [{ service: cut, staff: elif }]);

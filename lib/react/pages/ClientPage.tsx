@@ -14,7 +14,9 @@ import {
 import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  ReasonDialog,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { CLIENT_STATUSES, DEPOSIT_STATUSES } from "@handijitcom/engine-salon";
@@ -46,9 +48,8 @@ import { CollectFor } from "../dialogs/collect";
 import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
 import { ProductField } from "../dialogs/product-field";
-import { ReasonDialog } from "../dialogs/reason";
 import { ClientForms, ClientPhotos } from "../documents";
-import { act, LIST_LIMIT, useOpen, useSave, useStaff } from "../kit";
+import { act, LIST_LIMIT, useOpen, useStaff } from "../kit";
 import type {
   AccountNow,
   ClientRow,
@@ -264,7 +265,7 @@ const ClientPage = ({
             isWrite: true,
             onSelect: onClick,
           })),
-          ...(has("packages")
+          ...(program.shows("packages")
             ? [
                 {
                   id: "sell",
@@ -297,7 +298,7 @@ const ClientPage = ({
             ? [
                 {
                   id: "followup",
-                  label: "Takip ekle",
+                  label: "Yeni takip",
                   isWrite: true,
                   onSelect: () => setDialog({ kind: "followup" }),
                 },
@@ -394,7 +395,7 @@ const ClientPage = ({
                 },
               ]
             : []),
-          ...(has("packages")
+          ...(program.shows("packages")
             ? [
                 {
                   id: "packages",
@@ -773,7 +774,7 @@ const AdviseDialog = ({
   const people = useStaff();
   const [product, setProduct] = useState<Named | null>(null);
   const [staff, setStaff] = useState("");
-  const save = useSave(["product"]);
+  const save = useFormSave(["product"]);
   return (
     <WriteFormDialog
       isOpen
@@ -1105,7 +1106,7 @@ const DueDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [dueOn, setDueOn] = useState(debt.dueOn ?? "");
-  const save = useSave(["dueOn"]);
+  const save = useFormSave(["dueOn"]);
   return (
     <WriteFormDialog
       isOpen

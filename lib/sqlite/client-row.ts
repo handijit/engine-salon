@@ -12,7 +12,7 @@ const needClient = (
   if (row === null)
     throw salonError(
       "NOT_FOUND",
-      "Müşteri bulunamadı; silinmiş olabilir.",
+      "Kayıt bulunamadı; silinmiş olabilir.",
       "client"
     );
   return row;

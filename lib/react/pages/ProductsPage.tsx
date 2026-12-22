@@ -1,5 +1,6 @@
 import { formatDay } from "@handijitcom/app-kit";
 import {
+  LeaveQuestion,
   ListPage,
   Reference,
   useNavigation,
@@ -8,6 +9,7 @@ import {
 import {
   ProgramRecordDialog,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { omit, STOCK_KINDS } from "@handijitcom/engine-salon";
@@ -24,7 +26,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
-import { countText, LIST_LIMIT, useOpen, useSave } from "../kit";
+import { countText, LIST_LIMIT, useOpen } from "../kit";
 import type { Page } from "../kit";
 import { CARD_FIELDS } from "../product";
 import type { ProductRow } from "../product";
@@ -210,6 +212,7 @@ const ProductsPage = ({
   };
   return (
     <>
+      <LeaveQuestion isDirty={Object.keys(counted).length > 0} />
       <ListPage
         title="Ürün ve stok"
         primaryAction={
@@ -275,7 +278,7 @@ const ProductsPage = ({
               navigation.replace({ view: "products", tab: "products" });
           },
           placeholder:
-            tab === "used" ? "Ürün ya da müşteri" : "Ad ya da barkod",
+            tab === "used" ? "Ürün ya da kişi adı" : "Ad ya da barkod",
         }}
         footer={{
           count: countText(
@@ -333,7 +336,7 @@ const ProductsPage = ({
                 key: "quantity",
                 label: "Miktar",
                 isNumeric: true,
-                render: (row) => quantityText(row.quantity),
+                render: (row) => `${quantityText(row.quantity)} adet`,
               },
               {
                 key: "amount",
@@ -412,7 +415,7 @@ const ProductsPage = ({
               },
               {
                 key: "value",
-                label: "Alış tutarı (KDV hariç)",
+                label: "Alış tutarı (KDV dahil)",
                 isMoney: true,
                 render: (row) => formatMoney(row.value),
               },
@@ -571,7 +574,7 @@ const SaveCount = ({
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const save = useSave();
+  const save = useFormSave();
   const lines = Object.entries(counted);
   return (
     <WriteFormDialog

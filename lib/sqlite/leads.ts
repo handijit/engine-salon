@@ -457,7 +457,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       if (row !== null && row.client_id !== client)
         throw salonError(
           "INVALID",
-          "Dosyanın müşterisi değişmez; yeni dosya açın.",
+          "Dosyanın sahibi değişmez; yeni dosya açın.",
           "client"
         );
       const name = (

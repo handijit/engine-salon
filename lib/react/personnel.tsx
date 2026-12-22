@@ -6,6 +6,12 @@ import type { ReactElement, ReactNode } from "react";
 
 import type { Route } from "./routes";
 
+/** The dialogs are named as the buttons that open them. */
+const DIALOG_TITLES = {
+  adjust: { title: "Düzeltme yaz" },
+  rent: { title: "Kirayı tahsil et" },
+};
+
 /** The staff accounts' and the prim's screens, in the program's words and on its pages. */
 const Personnel = ({
   children,
@@ -21,6 +27,7 @@ const Personnel = ({
       people={term("staff.plural")}
       hasPlanning={false}
       hasRent
+      texts={DIALOG_TITLES}
     >
       <CommissionProvider
         call={call}

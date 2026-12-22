@@ -24,7 +24,7 @@ import type { Salon } from "./context";
 import { BookingDialog, WalkInDialog } from "./dialogs/booking";
 import type { BookingAsk, WalkInAsk } from "./dialogs/booking";
 import { createDocuments } from "./documents";
-import { HELP } from "./help";
+import { helpOf } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import { AppointmentPage } from "./pages/AppointmentPage";
 import { CalendarPage } from "./pages/CalendarPage";
@@ -61,8 +61,12 @@ type SalonProgramProps = {
   readonly program: SalonProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
   readonly bridge: ProgramBridge;
-  /** What the sector adds to the engine's screens. */
-  readonly slots?: SalonSlots;
+  /**
+   * What the sector adds to the engine's screens; a function of the program as the business it was
+   * set up for, when a tour or an article belongs to one kind of business alone.
+   */
+  readonly slots?:
+    SalonSlots | ((program: SalonProgramDefinition) => SalonSlots);
 };
 
 const NO_SLOTS: SalonSlots = {};
@@ -231,7 +235,7 @@ const SalonShell = ({
 const SalonProgram: FC<SalonProgramProps> = ({
   program: base,
   bridge,
-  slots = NO_SLOTS,
+  slots: given = NO_SLOTS,
 }) => {
   const glyph = base.glyph as ProgramFrameProps<Route>["glyph"];
   const { setup } = base;
@@ -239,6 +243,10 @@ const SalonProgram: FC<SalonProgramProps> = ({
     setup === null ? [] : null
   );
   const program = useMemo(() => base.as(chosen ?? []), [base, chosen]);
+  const slots = useMemo(
+    () => (typeof given === "function" ? given(program) : given),
+    [given, program]
+  );
   const documents = useMemo(() => createDocuments(bridge), [bridge]);
   const [command, setCommand] = useState<Command | null>(null);
   // An import may be taken back from its message while another screen is open: that screen is
@@ -258,6 +266,10 @@ const SalonProgram: FC<SalonProgramProps> = ({
   );
   const tours = useMemo(
     () => [...toursOf(program), ...(slots.tours ?? [])],
+    [program, slots]
+  );
+  const help = useMemo(
+    () => [...helpOf(program), ...(slots.help ?? [])],
     [program, slots]
   );
   const helpScreenOf = useMemo(
@@ -368,7 +380,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
           }}
         />
       }
-      help={HELP}
+      help={help}
       tours={tours}
       helpScreenOf={helpScreenOf}
       firstRun={(done) => (

@@ -474,7 +474,7 @@ const PRODUCT = defineRecord({
     },
     recommendable: {
       kind: "boolean",
-      label: "Müşteriye önerilir",
+      label: "Satarken önerilir",
       default: false,
     },
     critical: {

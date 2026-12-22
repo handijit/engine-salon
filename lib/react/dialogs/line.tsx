@@ -1,5 +1,5 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import {
   Field,
   FormGrid,
@@ -12,7 +12,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useSave, useStaff } from "../kit";
+import { useStaff } from "../kit";
 import type { ReceiptLine } from "../receipt";
 
 const NOBODY = "";
@@ -40,7 +40,7 @@ const LineDialog = ({
   const [discount, setDiscount] = useState<number | null>(line.discountRate);
   const [performer, setPerformer] = useState(line.performer ?? NOBODY);
   const [seller, setSeller] = useState(line.seller ?? NOBODY);
-  const save = useSave(["quantity", "unitPrice", "discountRate"]);
+  const save = useFormSave(["quantity", "unitPrice", "discountRate"]);
   const people = [
     { value: NOBODY, label: "Seçilmedi" },
     ...staff.map((person) => ({ value: person.id, label: person.name })),
@@ -163,7 +163,7 @@ const DiscountDialog = ({
   const [amount, setAmount] = useState<number | null>(
     current === 0 ? null : current
   );
-  const save = useSave(["amount"]);
+  const save = useFormSave(["amount"]);
   return (
     <WriteFormDialog
       isOpen

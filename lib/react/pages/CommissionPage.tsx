@@ -30,7 +30,7 @@ const CommissionPeriodsPage = (): ReactElement => {
   const navigation = useNavigation<Route>();
   return (
     <Page
-      title="Prim dönemleri"
+      title="Çalışan primi"
       actions={
         <WriteButton
           type="button"

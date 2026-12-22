@@ -16,6 +16,16 @@ export const answerDialogs = (
 
 export const menu = (page: Page, name: string) =>
   page.getByRole("link", { name, exact: true }).first().click();
+/** The same, leaving behind what an earlier press changed on the page: the program asks first. */
+export const leaveTo = async (page: Page, name: string): Promise<void> => {
+  await menu(page, name);
+  const leave = page.getByRole("button", { name: "Kaydetmeden devam et" });
+  // Nothing on the screen says that no question will come.
+  await leave.waitFor({ timeout: 1_500 }).then(
+    () => leave.click(),
+    () => undefined
+  );
+};
 
 export const settings = async (page: Page, section: string): Promise<void> => {
   await menu(page, "Ayarlar");

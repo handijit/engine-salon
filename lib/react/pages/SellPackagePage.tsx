@@ -21,7 +21,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { ServicePicker } from "../dialogs/service-picker";
-import { ClientField, LIST_LIMIT, useSave, useStaff } from "../kit";
+import { ClientField, LIST_LIMIT, useWizardSave, useStaff } from "../kit";
 import type { ClientRow, Named, Page } from "../kit";
 import { NumberField } from "../number-field";
 import type { Route } from "../routes";
@@ -89,7 +89,7 @@ const SellPackagePage = ({
   const [identity, setIdentity] = useState("");
   const [isPrinted, setPrinted] = useState(true);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
-  const save = useSave();
+  const save = useWizardSave();
   const start = useLoad(async () => {
     const [templates, card] = await Promise.all([
       call<Page<Template>>("catalog.package-template:list", {

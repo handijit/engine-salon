@@ -200,4 +200,26 @@ describe("the reports", () => {
       },
     ]);
   });
+
+  it("lists the alerts, the open and the closed", () => {
+    const salon = openSalon();
+    const veli = salon.client("Veli Can");
+    const alert = (body: string): Row =>
+      salon.add("party.alert", {
+        client: veli.id,
+        alert_kind: salon.item("alert-kind", "Alerji"),
+        body,
+      });
+    alert("Amonyak");
+    const seen = alert("Kızarıklık");
+    salon.call("party.alert.close", { alert: seen.id, reason: "Geçti" });
+    expect(
+      report(salon, "alerts", { filters: { status: "Kapandı" } })
+    ).toMatchObject([
+      { client_name: "Veli Can", kind: "Alerji", close_reason: "Geçti" },
+    ]);
+    expect(report(salon, "alerts", { grouping: "kind" })).toMatchObject([
+      { kind: "Alerji", count: 2 },
+    ]);
+  });
 });

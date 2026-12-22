@@ -196,9 +196,13 @@ describe("a receipt", () => {
       label: "Koltuk altı",
       minutes: 15,
     });
+    const back = salon.add("core.attribute", { label: "Sırt", minutes: 40 });
     const laser = salon.service("Lazer epilasyon", 900, {
       is_regional: true,
-      prices: [{ attribute: region.id, price: 3_000_000 }],
+      prices: [
+        { attribute: region.id, price: 3_000_000 },
+        { attribute: back.id, price: 9_000_000 },
+      ],
     });
     salon.product("Lazer sonrası krem", 250);
     salon.product("Lazer jeli", 100, { stock_kind: "cabin" });
@@ -210,8 +214,22 @@ describe("a receipt", () => {
       "Lazer sonrası krem",
     ]);
     expect(found[0]).toMatchObject({
-      regions: [{ id: region.id, label: "Koltuk altı", price: 3_000_000 }],
+      regions: [
+        { id: region.id, label: "Koltuk altı", price: 3_000_000 },
+        { id: back.id, label: "Sırt", price: 9_000_000 },
+      ],
     });
+    // The desk types the region alone, or both words.
+    const labels = (search: string) =>
+      salon
+        .call<{ regions: { label: string }[] }[]>("billing.items.find", {
+          search,
+        })
+        .flatMap(({ regions }) => regions.map(({ label }) => label));
+    expect(labels("KOLTUK")).toEqual(["Koltuk altı"]);
+    expect(labels("lazer sırt")).toEqual(["Sırt"]);
+    expect(labels("lazer")).toEqual(["Koltuk altı", "Sırt"]);
+    expect(labels("kaş")).toEqual([]);
     const id = salon.receipt("Kapıdan gelen", [
       laser,
       { attribute: region.id },

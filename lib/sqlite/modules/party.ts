@@ -73,7 +73,9 @@ const clientRecord = ({
     extension: {
       id: "s.id",
       contactOf: (clientId) =>
-        clients.require(clientId, { deleted: true })["contact_id"] as ContactId,
+        // Null for a text that is no id: an import's cell is looked up by id first.
+        (clients.get(clientId, { deleted: true })?.["contact_id"] ??
+          null) as ContactId | null,
       version: "s.version",
       search: "s.search",
       from: `JOIN salon_client s ON s.contact_id = c.id AND s.deleted_at IS NULL
@@ -321,13 +323,13 @@ const partyModule = (
         write: true,
         run: ({ keep, merge, version }) => {
           if (keep === merge)
-            throw salonError("INVALID", "İki ayrı müşteri seçin.", "merge");
+            throw salonError("INVALID", "İki ayrı kayıt seçin.", "merge");
           const kept = need(keep);
           const going = need(merge);
           if (going.version !== version)
             throw salonError(
               "CONFLICT",
-              "Birleştirilecek müşteri bu arada değişti; sayfayı yenileyip yeniden deneyin."
+              "Birleştirilecek kayıt bu arada değişti; sayfayı yenileyip yeniden deneyin."
             );
           party.contacts.merge({
             keepId: kept["contact_id"] as ContactId,

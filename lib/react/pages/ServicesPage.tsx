@@ -22,7 +22,9 @@ import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { countText, LIST_LIMIT } from "../kit";
+import type { ProgramPart } from "@handijitcom/engine-salon";
 import type { Page } from "../kit";
+import { useSalon } from "../context";
 import { IntervalRuleList, ServiceSetList, ValueList } from "../lists";
 import type { Route, ServicesTab } from "../routes";
 import { DISCOUNT, useNumberSettings } from "../rules/values";
@@ -72,6 +74,20 @@ const FIELDS: Readonly<Record<Part, readonly string[]>> = {
   texts: TEXT_FIELDS,
 };
 
+/** The fields only a business with regions or with skin types is asked. */
+const PART_OF: Readonly<Record<string, ProgramPart>> = {
+  is_regional: "regions",
+  prices: "regions",
+  is_laser: "skinTypes",
+};
+
+/** What the dialog of a service adds to its name. */
+const TITLES: Readonly<Record<Part, string>> = {
+  card: "",
+  detail: " · Adımlar ve malzeme",
+  texts: " · Bilgilendirme",
+};
+
 /** Hizmetler › Kurallar: how long a service waits after the one before, and the discount's limit. */
 const ServiceRules = (): ReactElement => {
   const discount = useNumberSettings(DISCOUNT);
@@ -109,6 +125,7 @@ const ServicesPage = ({
   readonly tab?: ServicesTab;
 }): ReactElement => {
   const { call, term, lower } = useEngine();
+  const { program } = useSalon();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const [dialog, setDialog] = useState<{
@@ -156,7 +173,9 @@ const ServicesPage = ({
               count: count.data?.total ?? null,
             },
             { id: "sets", label: term("serviceSet.plural") },
-            { id: "regions", label: term("attribute.plural") },
+            ...(program.shows("regions")
+              ? [{ id: "regions", label: term("attribute.plural") }]
+              : []),
             { id: "groups", label: term("serviceGroup.plural") },
             { id: "rules", label: "Kurallar" },
           ],
@@ -257,8 +276,16 @@ const ServicesPage = ({
         <ProgramRecordDialog
           record="service"
           row={dialog.row}
-          fields={FIELDS[dialog.part]}
-          title={dialog.row?.name ?? newOne.label}
+          fields={FIELDS[dialog.part].filter((field) => {
+            const part = PART_OF[field];
+            return part === undefined || program.shows(part);
+          })}
+          title={
+            dialog.row === null
+              ? newOne.label
+              : `${dialog.row.name}${TITLES[dialog.part]}`
+          }
+          {...(dialog.part === "detail" ? { size: "standard" as const } : {})}
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);

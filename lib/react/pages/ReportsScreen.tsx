@@ -6,17 +6,34 @@ import type {
   ReportPage as ReportRows,
 } from "@handijitcom/report";
 import { ReportScreen, ReportsPage } from "@handijitcom/report/react";
+import type { ProgramPart } from "@handijitcom/engine-salon";
 import type { FC } from "react";
 
+import { useSalon } from "../context";
 import type { Route } from "../routes";
+
+/** The headings a kind of business without the part does not see. */
+const PART_OF: Readonly<Record<string, ProgramPart | "packages">> = {
+  packages: "packages",
+  leads: "packages",
+  resources: "skinTypes",
+};
 
 /** Raporlar (TASARIM section 3): reports by subject, each a name and one sentence. */
 const ReportsScreen: FC = () => {
   const navigation = useNavigation<Route>();
   const { call } = useEngine();
+  const { program } = useSalon();
   return (
     <ReportsPage
-      load={() => call<readonly CatalogueModule[]>("dashboard.report.list")}
+      load={async () =>
+        (
+          await call<readonly CatalogueModule[]>("dashboard.report.list")
+        ).filter(({ module }) => {
+          const part = PART_OF[module];
+          return part === undefined || program.shows(part);
+        })
+      }
       onOpen={(id) => navigation.navigate({ view: "report", id })}
     />
   );

@@ -10,7 +10,9 @@ import {
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  ReasonDialog,
   useEngine,
+  useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { CONSULTATION_RESULTS } from "@handijitcom/engine-salon";
@@ -33,8 +35,7 @@ import { useState } from "react";
 
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
-import { ReasonDialog } from "../dialogs/reason";
-import { act, LIST_LIMIT, useOpen, useSave, useValues } from "../kit";
+import { act, LIST_LIMIT, useOpen, useValues } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
 import { leadBadge } from "./FollowupsPage";
@@ -163,7 +164,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
   };
   const nextStep = !isOpen
     ? null
-    : talks.length > 0 && program.isModuleOn("packages")
+    : talks.length > 0 && program.shows("packages")
       ? sell
       : consult;
   const actions: RecordAction[] =
@@ -180,7 +181,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                 },
               ]
             : []),
-          ...(isOpen && nextStep !== sell && program.isModuleOn("packages")
+          ...(isOpen && nextStep !== sell && program.shows("packages")
             ? [
                 {
                   id: "sell",
@@ -440,7 +441,7 @@ const LoseDialog = ({
   const reasons = useValues("core.lost-reason");
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState("");
-  const save = useSave(["reason"]);
+  const save = useFormSave(["reason"]);
   return (
     <WriteFormDialog
       isOpen

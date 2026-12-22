@@ -1,6 +1,7 @@
 import {
   RecordListSettings,
   useEngine,
+  useFormSave,
 } from "@handijitcom/app-kit/program-react";
 import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
 import {
@@ -14,7 +15,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useSave } from "./kit";
+import { useSalon } from "./context";
 import { NumberField } from "./number-field";
 
 // The small lists of the pages' tabs (TASARIM section 2): each row changed in a dialog.
@@ -66,7 +67,7 @@ const ValueList = ({
     <RecordListSettings<ValueRow>
       record={record}
       label={term(`${key}.plural`)}
-      addLabel={`${term(key)} ekle`}
+      addLabel={`Yeni ${lower(key)}`}
       emptyMessage={`Henüz ${lower(key)} yok.`}
       columns={[
         {
@@ -93,7 +94,7 @@ const CounterDialog = ({
 }): ReactElement => {
   const { call } = useEngine();
   const [counter, setCounter] = useState<number | null>(device.counter);
-  const save = useSave(["counter"]);
+  const save = useFormSave(["counter"]);
   return (
     <WriteFormDialog
       isOpen
@@ -129,6 +130,7 @@ const CounterDialog = ({
 /** Yerler ve cihazlar: the places, and each device's counter against its maintenance. */
 const PlaceList = (): ReactElement => {
   const { term } = useEngine();
+  const { program } = useSalon();
   const [device, setDevice] = useState<PlaceRow | null>(null);
   const [round, setRound] = useState(0);
   return (
@@ -136,9 +138,19 @@ const PlaceList = (): ReactElement => {
       <RecordListSettings<PlaceRow>
         key={round}
         record="resource"
+        fields={[
+          "name",
+          "kind",
+          "capacity",
+          "prep_min",
+          // A salon of chairs alone keeps no room to put a device in.
+          ...(program.menu.includes("places") ? ["room"] : []),
+          ...(program.shows("skinTypes") ? ["tags", "counter_limit"] : []),
+          "active",
+        ]}
         label={term("resource.plural")}
-        addLabel="Yer ya da cihaz ekle"
-        emptyMessage="Henüz koltuk, oda ya da cihaz yok."
+        addLabel={`Yeni ${term("resource").toLocaleLowerCase("tr-TR")}`}
+        emptyMessage={`Henüz ${term("resource").toLocaleLowerCase("tr-TR")} yok.`}
         columns={[
           nameColumn,
           {
@@ -217,7 +229,7 @@ const ServiceSetList = (): ReactElement => {
       record="service_set"
       fields={["name", "steps", "transition_min", "price", "active"]}
       label={term("serviceSet.plural")}
-      addLabel={`${term("serviceSet")} ekle`}
+      addLabel={`Yeni ${lower("serviceSet")}`}
       emptyMessage={`Henüz ${lower("serviceSet")} yok.`}
       columns={[
         nameColumn,
@@ -239,31 +251,34 @@ const ServiceSetList = (): ReactElement => {
 };
 
 /** Aralık kuralları: how long a service waits after the one before. */
-const IntervalRuleList = (): ReactElement => (
-  <RecordListSettings<NamedRow & { readonly wait_days: number }>
-    record="interval_rule"
-    fields={[
-      "name",
-      "service",
-      "attribute",
-      "wait_days",
-      "grace_days",
-      "steps",
-    ]}
-    label="Aralık kuralları"
-    addLabel="Aralık kuralı ekle"
-    emptyMessage="Henüz aralık kuralı yok."
-    columns={[
-      nameColumn,
-      {
-        key: "days",
-        label: "Aralık",
-        isNumeric: true,
-        render: (row) => `${String(row.wait_days)} gün`,
-      },
-    ]}
-  />
-);
+const IntervalRuleList = (): ReactElement => {
+  const { program } = useSalon();
+  return (
+    <RecordListSettings<NamedRow & { readonly wait_days: number }>
+      record="interval_rule"
+      fields={[
+        "name",
+        "service",
+        ...(program.shows("regions") ? ["attribute"] : []),
+        "wait_days",
+        "grace_days",
+        "steps",
+      ]}
+      label="Aralık kuralları"
+      addLabel="Yeni aralık kuralı"
+      emptyMessage="Henüz aralık kuralı yok."
+      columns={[
+        nameColumn,
+        {
+          key: "days",
+          label: "Aralık",
+          isNumeric: true,
+          render: (row) => `${String(row.wait_days)} gün`,
+        },
+      ]}
+    />
+  );
+};
 
 /** Yetkinlikler: what a service asks for and a person can do. */
 const SkillList = (): ReactElement => {
@@ -272,7 +287,7 @@ const SkillList = (): ReactElement => {
     <RecordListSettings<NamedRow>
       record="skill"
       label={term("skill.plural")}
-      addLabel={`${term("skill")} ekle`}
+      addLabel={`Yeni ${lower("skill")}`}
       emptyMessage={`Henüz ${lower("skill")} yok.`}
       columns={[nameColumn, used()]}
     />
@@ -291,7 +306,7 @@ const CommissionRuleList = (): ReactElement => (
   >
     record="commission_rule"
     label="Prim kuralları"
-    addLabel="Prim kuralı ekle"
+    addLabel="Yeni prim kuralı"
     emptyMessage="Henüz prim kuralı yok."
     columns={[
       nameColumn,
@@ -331,7 +346,7 @@ const PackageTemplateList = (): ReactElement => (
       "active",
     ]}
     label="Şablonlar"
-    addLabel="Paket şablonu ekle"
+    addLabel="Yeni paket şablonu"
     emptyMessage="Henüz paket şablonu yok."
     columns={[
       nameColumn,
@@ -352,23 +367,36 @@ const PackageTemplateList = (): ReactElement => (
 );
 
 /** What is written after a service. */
-const CardTemplateList = (): ReactElement => (
-  <RecordListSettings<NamedRow & { readonly kind: string }>
-    record="card_template"
-    label="Kartlar"
-    addLabel="Kart ekle"
-    emptyMessage="Henüz kart yok."
-    columns={[
-      nameColumn,
-      {
-        key: "kind",
-        label: "Tür",
-        render: (row) =>
-          CARD_KINDS.find(({ value }) => value === row.kind)?.label ?? "",
-      },
-    ]}
-  />
-);
+const CardTemplateList = (): ReactElement => {
+  const { program } = useSalon();
+  return (
+    <RecordListSettings<NamedRow & { readonly kind: string }>
+      record="card_template"
+      fields={[
+        "name",
+        "kind",
+        "fields",
+        "services",
+        "has_materials",
+        "prefill",
+        "reason_on_change",
+        ...(program.shows("regions") ? ["per_attribute"] : []),
+      ]}
+      label="Kartlar"
+      addLabel="Yeni kart"
+      emptyMessage="Henüz kart yok."
+      columns={[
+        nameColumn,
+        {
+          key: "kind",
+          label: "Tür",
+          render: (row) =>
+            CARD_KINDS.find(({ value }) => value === row.kind)?.label ?? "",
+        },
+      ]}
+    />
+  );
+};
 
 /** What is signed before a service. */
 const FormTemplateList = (): ReactElement => (
@@ -376,7 +404,7 @@ const FormTemplateList = (): ReactElement => (
     record="form"
     fields={["name", "kind", "body", "fields", "services"]}
     label="Formlar"
-    addLabel="Form ekle"
+    addLabel="Yeni form"
     emptyMessage="Henüz form yok."
     columns={[
       nameColumn,

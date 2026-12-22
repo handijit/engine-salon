@@ -296,7 +296,7 @@ const documentsModule = (
           )
             throw salonError(
               "INVALID",
-              "Bu randevu başka bir müşterinin.",
+              "Bu randevu başka birinin.",
               "appointment"
             );
           const born = client["birth_date"] as string | null;
@@ -308,7 +308,7 @@ const documentsModule = (
           )
             throw salonError(
               "INVALID",
-              "Müşteri 18 yaşından küçük; veli ya da vasinin adını yazın.",
+              "Bu kişi 18 yaşından küçük; veli ya da vasinin adını yazın.",
               "guardianName"
             );
           if (form.kind === "info_consent") {

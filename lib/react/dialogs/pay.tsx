@@ -1,7 +1,7 @@
 import { formatDay, paymentBalance, todayIso } from "@handijitcom/app-kit";
 import { PaymentLines, WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod, PaymentRow } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import {
   Checkbox,
   DateField,
@@ -17,7 +17,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF, useSave, useStaff } from "../kit";
+import { METHOD_OF, useStaff } from "../kit";
 import type { ReceiptDetail } from "../receipt";
 import { MethodField } from "./deposit";
 
@@ -82,7 +82,7 @@ const PayDialog = ({
   const tipMethod = chosenTipMethod ?? lines[0]?.method ?? "cash";
   const [dueOn, setDueOn] = useState("");
   const [reason, setReason] = useState("");
-  const save = useSave(["dueOn", "discountReason"]);
+  const save = useFormSave(["dueOn", "discountReason"]);
   const balance = paymentBalance(due, lines, ["cash"]);
   const isNamed = receipt.client !== null;
   const isShort = balance.remaining > 0;
@@ -105,7 +105,7 @@ const PayDialog = ({
           ? {
               isSubmitDisabled: true,
               submitDisabledReason:
-                "Borç bırakmak için fişte müşteri seçili olmalı.",
+                "Borç bırakmak için fişte kayıtlı biri seçili olmalı.",
             }
           : {})}
       onSubmit={async () => {

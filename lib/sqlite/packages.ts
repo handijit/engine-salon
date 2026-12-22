@@ -114,6 +114,8 @@ type Packages = {
   /** The receipt a package was sold with; none for one sold before the program. */
   readonly receiptOf: (packageId: string) => string | null;
   readonly close: (packageId: string, status: "refunded" | "cancelled") => void;
+  /** Takes back a package an import added; one with a session used stays. */
+  readonly takeBack: (packageId: string) => void;
 };
 
 /** An owner of domain-entitlement: a package freezes and ends by itself, not with its client. */
@@ -436,6 +438,16 @@ const createPackages = (world: SalonWorld): Packages => {
     refresh(packageId);
   };
 
+  const takeBack: Packages["takeBack"] = (packageId) => {
+    const lines = linesOf(packageId);
+    if (lines.some(({ sessions, left }) => left < sessions))
+      throw salonError("WRONG_STATUS", "Paketten seans kullanılmış.");
+    close(packageId, "cancelled");
+    for (const { id } of lines)
+      lineTable.remove(id, lineTable.require(id)["version"] as number);
+    table.remove(packageId, need(packageId).version);
+  };
+
   // --- An appointment done uses its sessions; one that is not done after all gives them back ----
   const stepsOf = (appointmentId: string) =>
     db
@@ -510,6 +522,7 @@ const createPackages = (world: SalonWorld): Packages => {
     receiptOf,
     refresh,
     table,
+    takeBack,
     usable,
     use,
     useOf,

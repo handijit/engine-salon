@@ -1,5 +1,5 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import { CONFIRM_METHODS } from "@handijitcom/engine-salon";
 import {
   ChipGroup,
@@ -13,7 +13,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useSave, useValues } from "../kit";
+import { useValues } from "../kit";
 
 type Change = "confirm" | "cancel" | "postpone";
 
@@ -58,7 +58,7 @@ const TransitionDialog = ({
   const [reason, setReason] = useState<string | null>(null);
   const [returnOn, setReturnOn] = useState("");
   const [note, setNote] = useState("");
-  const save = useSave(["reason", "returnOn"]);
+  const save = useFormSave(["reason", "returnOn"]);
   return (
     <WriteFormDialog
       isOpen

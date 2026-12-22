@@ -911,7 +911,7 @@ const createReceipts = (
       )
         throw salonError(
           "WRONG_STATUS",
-          "Bu kapora kullanılmış ya da başka bir müşterinin.",
+          "Bu kapora kullanılmış ya da başka birinin.",
           "deposits"
         );
       return deposit;
@@ -925,7 +925,7 @@ const createReceipts = (
     if (credit > 0 && accountId === null)
       throw salonError(
         "INVALID",
-        "Müşterisi seçilmemiş fişin tamamı ödenir; borç bırakmak için müşteri seçin.",
+        "Kayıtlı biri seçilmeden borç bırakılamaz; kişiyi seçin ya da tamamını alın.",
         "payments"
       );
 
@@ -1103,7 +1103,7 @@ const createReceipts = (
     if (receipt.client_id === null)
       throw salonError(
         "WRONG_STATUS",
-        "Müşterisi seçilmemiş fişin ödemesi tek başına geri alınmaz; fişi iade edin."
+        "Kayıtlı biri seçilmemiş fişin ödemesi tek başına geri alınmaz; fişi iade edin."
       );
     const back = treasury.takeBack(movement.id, { reason });
     receipts.update(receipt.id, receipt.version, {

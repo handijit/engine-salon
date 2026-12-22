@@ -1,17 +1,17 @@
-import { debtorsReport } from "@handijitcom/domain-party";
+import { debtorsReport, PARTY_TEXTS } from "@handijitcom/domain-party";
 import { cashDayReport } from "@handijitcom/domain-treasury";
 import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
 import { hours, missed, occupancy } from "./reports/calendar";
-import { followups, leads, packages } from "./reports/care";
+import { alerts, followups, leads, packages } from "./reports/care";
 import { groupFilter, staffFilter } from "./reports/common";
 import type { Term } from "./reports/common";
 import { materials, performance, profit, stock } from "./reports/work";
 
 /** Raporlar's headings: the modules that have reports, in order. */
-const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
+const reportGroups = (term: Term): readonly ReportGroup[] => [
   { id: "billing", label: "Kasa ve satış" },
-  { id: "party", label: "Müşteriler" },
+  { id: "party", label: term("client.plural") },
   { id: "calendar", label: "Randevular" },
   { id: "packages", label: "Paketler" },
   { id: "followups", label: "Takip" },
@@ -19,7 +19,7 @@ const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "staff", label: "Personel" },
   { id: "stock", label: "Stok ve kârlılık" },
   { id: "resources", label: "Cihazlar" },
-]);
+];
 
 /** What was sold, line by line: a refund's lines are below zero (R03). */
 const sales = (term: Term): ReportDefinition => ({
@@ -167,7 +167,12 @@ const salonReports = (term: Term): readonly ReportDefinition[] => [
     id: "debtors",
     group: "party",
     partyLabel: term("client"),
+    texts: {
+      ...PARTY_TEXTS,
+      columns: { ...PARTY_TEXTS.columns, accountCode: term("client.no") },
+    },
   }),
+  alerts(term),
   occupancy(term),
   hours,
   missed(term),
@@ -181,4 +186,4 @@ const salonReports = (term: Term): readonly ReportDefinition[] => [
   deviceCounters(term),
 ];
 
-export { REPORT_GROUPS, salonReports };
+export { reportGroups, salonReports };

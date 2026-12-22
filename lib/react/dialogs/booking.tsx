@@ -1,6 +1,10 @@
 import { todayIso } from "@handijitcom/app-kit";
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { addDays } from "@handijitcom/date";
 import {
   ChipGroup,
@@ -15,7 +19,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { ClientField, useSave, useStaff } from "../kit";
+import { ClientField, useStaff } from "../kit";
 import type { Named } from "../kit";
 import { minutesText, timeOf, whenText } from "../visit";
 import type { VisitDetail, VisitItem } from "../visit";
@@ -156,7 +160,7 @@ const BookingDialog = ({
   const [reason, setReason] = useState("");
   // Tried without an hour: what is missing is said on its field.
   const [isAsked, setAsked] = useState(false);
-  const save = useSave(["client", "items", "startsAt", "override"]);
+  const save = useFormSave(["client", "items", "startsAt", "override"]);
   const chosenStaff = staff === ANYONE ? null : staff;
   // One person for all: a service's own person is kept only while nobody is chosen here.
   const what = {
@@ -396,7 +400,7 @@ const WalkInDialog = ({
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Picked>(NOTHING_PICKED);
   const [staff, setStaff] = useState(ask.staff ?? ANYONE);
-  const save = useSave(["client", "items"]);
+  const save = useFormSave(["client", "items"]);
   return (
     <WriteFormDialog
       isOpen

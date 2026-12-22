@@ -100,13 +100,65 @@ const packages = (term: Term): ReportDefinition => ({
   sort: { key: "date", direction: "desc" },
 });
 
+/** What was written on the clients to be careful of, a side effect among them (R15). */
+const alerts = (term: Term): ReportDefinition => ({
+  id: "alerts",
+  group: "party",
+  title: "Uyarılar",
+  description:
+    "Alerji, yan etki ve öteki uyarılar; açık olanlar ve kapananlar.",
+  keywords: "uyarı alerji yan etki reaksiyon",
+  source: `SELECT a.id AS id, a.opened_on AS date, c.name AS client_name,
+      ${valueLabel("alert_kind", "a.kind_code")} AS kind, a.body AS body,
+      CASE WHEN a.closed_at IS NULL THEN 'Açık' ELSE 'Kapandı' END AS status,
+      COALESCE(a.close_reason, '') AS close_reason, 1 AS count
+    FROM salon_client_alert a JOIN salon_client s ON s.id = a.client_id
+    JOIN party_contact c ON c.id = s.contact_id
+    WHERE a.deleted_at IS NULL`,
+  rowKey: "id",
+  columns: [
+    { key: "date", label: "Tarih", kind: "date", sort: true },
+    { key: "client_name", label: term("client"), kind: "text" },
+    { key: "kind", label: "Tür", kind: "text" },
+    { key: "body", label: "Açıklama", kind: "text" },
+    { key: "status", label: "Durum", kind: "text" },
+    { key: "close_reason", label: "Kapanış nedeni", kind: "text" },
+    {
+      key: "count",
+      label: "Adet",
+      kind: "integer",
+      total: "sum",
+      hidden: true,
+      sort: true,
+    },
+  ],
+  filters: [
+    {
+      key: "period",
+      label: "Tarih",
+      type: "dateRange",
+      column: "date",
+      default: "year",
+    },
+    {
+      key: "status",
+      label: "Durum",
+      type: "choice",
+      column: "status",
+      options: ["Açık", "Kapandı"].map((value) => ({ value, label: value })),
+    },
+  ],
+  groupings: [{ key: "kind", label: "Türe göre", columns: ["kind"] }],
+  sort: { key: "date", direction: "desc" },
+});
+
 /** What came of the calls (R08). */
 const followups = (term: Term): ReportDefinition => ({
   id: "followups",
   group: "followups",
   title: "Takip dönüşümü",
   description:
-    "Listelere giren müşteriler: kaçı arandı, kaçına listeden randevu verildi, kaçı geldi.",
+    "Listelere girenler: kaçı arandı, kaçına listeden randevu verildi, kaçı geldi.",
   keywords: "takip arama dönüşüm geri gelen",
   source: `SELECT f.id AS id, f.due_on AS date, c.name AS client_name, f.detail AS detail,
       CASE f.trigger_code ${[...FOLLOWUP_KINDS, MANUAL_FOLLOWUP]
@@ -226,4 +278,4 @@ const leads = (term: Term): ReportDefinition => ({
   sort: { key: "date", direction: "desc" },
 });
 
-export { followups, leads, packages };
+export { alerts, followups, leads, packages };
