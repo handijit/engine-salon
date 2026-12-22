@@ -818,9 +818,12 @@ const calendarModule = (
         },
       }),
       "calendar.walkIn": operation({
-        input: visit.extend({ name: z.string().max(120).default("") }),
+        input: visit.extend({
+          name: z.string().max(120).default(""),
+          override,
+        }),
         write: true,
-        run: ({ client, name, ...what }) => {
+        run: ({ client, name, override: why, ...what }) => {
           const { items: wanted, transition } = planItems(what);
           if (wanted.length === 0)
             throw salonError("INVALID", "En az bir hizmet seçin.", "items");
@@ -834,24 +837,26 @@ const calendarModule = (
             gridMin: 5,
             limit: 1,
           });
-          if (first === undefined)
+          if (first === undefined && why === null)
             throw salonError(
               "CONFLICT",
-              "Bugün boş çalışan kalmadı; Takvim'den başka bir güne randevu verin."
+              "Bugün çalışma saati içinde boş çalışan kalmadı."
             );
+          // Whoever is at the door is served after hours too: from now, by the best there is.
+          const startsAt = first?.startsAt ?? from;
           const appointment = appointments.book({
             client,
             walkInName: name,
-            startsAt: first.startsAt,
+            startsAt,
             items: wanted,
             set: what.set,
             sourceChannel: "walk_in",
             status: "arrived",
-            override: null,
+            override: why,
           });
           return {
             id: appointment,
-            startsAt: first.startsAt,
+            startsAt,
             staff: detail(appointment).appointment?.["staff_names"],
           };
         },

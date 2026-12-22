@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { qaFolder } from "@handijitcom/qa";
 import { expect } from "@playwright/test";
-import type { ElectronApplication, Page } from "@playwright/test";
+import type { ElectronApplication, Locator, Page } from "@playwright/test";
 
 import {
   answerDialogs,
@@ -82,19 +82,75 @@ task("U1: an appointment for two services at a free time", 6, async (page) => {
   await closed(page);
 });
 
-task("U2: a walk-in goes to the first who is free", 3, async (page) => {
-  const now = new Date();
-  test.skip(
-    now.getDay() === 0 || now.getHours() < 9 || now.getHours() >= 18,
-    "Nobody of the sample works at this hour."
-  );
+const DAYS = [
+  "Pazartesi",
+  "Salı",
+  "Çarşamba",
+  "Perşembe",
+  "Cuma",
+  "Cumartesi",
+  "Pazar",
+];
+/** Writes the days the salon is open, from midnight to midnight: the task asks no hour of its own. */
+const openOn =
+  (isOpen: (day: number) => boolean) =>
+  async (page: Page): Promise<void> => {
+    await menu(page, "Takvim");
+    await tab(page, /^Kurallar/);
+    const hours = page.getByRole("table", { name: "Çalışma saatleri" });
+    for (const [day, name] of DAYS.entries()) {
+      await hours
+        .getByRole("checkbox", { name, exact: true })
+        .setChecked(isOpen(day));
+      if (!isOpen(day)) continue;
+      await field(hours, `${name}, Açılış`).fill("00:00");
+      await field(hours, `${name}, Kapanış`).fill("23:59");
+    }
+    await button(page, "Kaydet").click();
+    await said(page, "Kaydedildi.");
+    await menu(page, "Bugün");
+  };
+/** The last half hour of a day has no room for a visit, however long the salon is open. */
+const isMidnightNear = (): boolean => new Date().getHours() === 23;
+const walkIn = async (page: Page): Promise<Locator> => {
   await page.keyboard.press("F3");
   const box = dialog(page);
   await choose(page, box.getByRole("combobox", { name: /Hizmet/ }), "Kalıcı");
   await page.getByLabel("Adı", { exact: true }).fill("Misafir Can");
   await button(box, "Sıraya al").click();
-  await said(page, /Misafir Can/);
-});
+  return box;
+};
+
+task(
+  "U2: a walk-in goes to the first who is free",
+  isMidnightNear() ? 4 : 3,
+  async (page) => {
+    const box = await walkIn(page);
+    if (isMidnightNear())
+      await button(box, "Yine de sıraya al")
+        .click()
+        .catch(() => undefined);
+    await said(page, /^Sıraya alındı/);
+    await closed(page);
+    await said(page, /Misafir Can/);
+  },
+  openOn(() => true)
+);
+
+task(
+  "U2, while the salon is closed: it is said, and a second press takes them in",
+  4,
+  async (page) => {
+    const box = await walkIn(page);
+    await said(page, /Bugün çalışma saati içinde boş çalışan kalmadı/);
+    await button(box, "Yine de sıraya al").click();
+    await said(page, /^Sıraya alındı/);
+    await closed(page);
+    await said(page, /Misafir Can/);
+  },
+  // Open on one day, neither today nor tomorrow.
+  openOn((day) => day === (new Date().getDay() + 2) % 7)
+);
 
 task("U3: the colour is finished with the last one's card", 6, async (page) => {
   await page.keyboard.press("F2");

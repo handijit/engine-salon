@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-23
+
+### Fixed
+
+- A walk-in is no longer refused when the salon's hours are over, everybody is busy or a session comes
+  early: "Kapıdan gelen" says what stands against it and "Yine de sıraya al" takes them in, from now
+  (`calendar.walkIn` takes `override`).
+
 ## [1.0.1] - 2026-12-23
 
 ### Fixed

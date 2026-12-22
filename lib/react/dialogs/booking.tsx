@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { addDays } from "@handijitcom/date";
 import {
+  Alert,
   ChipGroup,
   DateField,
   Field,
@@ -382,7 +383,13 @@ const BookingDialog = ({
   );
 };
 
-/** Kapıdan gelen: written down with the first person free for the service, waiting already. */
+/** Why a walk-in was written past the hours or a rule: they were at the door. */
+const AT_THE_DOOR = "Kapıdan geldi.";
+
+/**
+ * Kapıdan gelen: written down with the first person free for the service, waiting already. What
+ * stands against it (the hours are over, everybody is busy) is said; a second press goes past it.
+ */
 const WalkInDialog = ({
   ask,
   onClose,
@@ -401,27 +408,35 @@ const WalkInDialog = ({
   const [picked, setPicked] = useState<Picked>(NOTHING_PICKED);
   const [staff, setStaff] = useState(ask.staff ?? ANYONE);
   const save = useFormSave(["client", "items"]);
+  const what = {
+    client: client?.id ?? null,
+    ...pickedInput(picked),
+    staff: staff === ANYONE ? null : staff,
+  };
+  // The warning is for what was asked: another service or person is asked anew.
+  const [asked, setAsked] = useState("");
+  const isConflict = save.code === "CONFLICT" && asked === JSON.stringify(what);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
       title="Kapıdan gelen"
-      submitLabel="Sıraya al"
+      submitLabel={isConflict ? "Yine de sıraya al" : "Sıraya al"}
       isSubmitting={save.isSaving}
       isDirty={!isNothing(picked) || name !== ""}
-      error={save.error}
+      error={save.code === "CONFLICT" ? null : save.error}
       onSubmit={async () => {
         let booked: {
           id: string;
           startsAt: string;
           staff: string | null;
         } | null = null;
+        setAsked(JSON.stringify(what));
         const isDone = await save.run(async () => {
           booked = await call("calendar.walkIn", {
-            client: client?.id ?? null,
+            ...what,
             name: client === null ? name : "",
-            ...pickedInput(picked),
-            staff: staff === ANYONE ? null : staff,
+            override: isConflict ? AT_THE_DOOR : null,
           });
         });
         if (isDone && booked !== null) {
@@ -468,6 +483,13 @@ const WalkInDialog = ({
         <FormGridItem span={12}>
           <StaffField value={staff} onChange={setStaff} />
         </FormGridItem>
+        {isConflict && (
+          <FormGridItem span={12}>
+            <Alert tone="warning">
+              {save.error} Yine de sıraya alabilirsiniz.
+            </Alert>
+          </FormGridItem>
+        )}
       </FormGrid>
     </WriteFormDialog>
   );

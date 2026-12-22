@@ -536,6 +536,21 @@ describe("calendar", () => {
         items: [{ service: cut.id }],
       })
     ).toBe("CONFLICT");
+    // The salon is closed, the client is at the door: written down from now all the same.
+    const late = call<{ id: string; startsAt: string; staff: string }>(
+      "calendar.walkIn",
+      {
+        name: "Geç",
+        items: [{ service: cut.id }],
+        override: "Kapıdan geldi.",
+      }
+    );
+    expect(late.startsAt).toBe(`${TODAY}T21:00`);
+    expect(late.staff).not.toBeNull();
+    expect(cal.detail(late.id).appointment).toMatchObject({
+      status: "arrived",
+      client_name: "Geç",
+    });
     salon.clock.now += 60_000;
     expect(
       cal.suggest({ items: [{ service: cut.id }], from: TODAY }).slots
