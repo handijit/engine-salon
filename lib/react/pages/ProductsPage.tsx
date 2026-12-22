@@ -158,7 +158,7 @@ const ProductsPage = (): ReactElement => {
               isMoney: true,
               render: (row) =>
                 row.sale_price === null
-                  ? "–"
+                  ? ""
                   : formatMoney(Math.round(row.sale_price / 100)),
             },
           ]}

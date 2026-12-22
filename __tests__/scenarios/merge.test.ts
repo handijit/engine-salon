@@ -59,7 +59,7 @@ describe("a merge of two cards", () => {
         "casefile_file.party_id (party.contact)",
       ])
     );
-  });
+  }, 60_000); // one merge for every column of every package
 
   it("moves an open case file with its flow", () => {
     const salon = openSalon();

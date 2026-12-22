@@ -75,6 +75,10 @@ const RECEIPT = defineRecord({
     },
   },
   title: "number",
+  rules: (row) =>
+    row.client === null && String(row.walk_in_name ?? "").trim() === ""
+      ? [{ field: "client", message: "Müşteri seçin ya da adını yazın." }]
+      : [],
   list: {
     columns: [
       { field: "number", sortable: false },

@@ -247,15 +247,9 @@ const createReceipts = (
     client: string | null,
     walkInName: string
   ): Pick<DraftInput, "accountId" | "party"> => {
-    if (client === null) {
-      if (walkInName === "")
-        throw salonError(
-          "INVALID",
-          "Müşteri seçin ya da adını yazın.",
-          "client"
-        );
+    // A receipt names its client or a walk-in: the record's own rule.
+    if (client === null)
       return { accountId: null, party: { name: walkInName } };
-    }
     // The record's save checked that the client is there. The party printed on it is the client's card as it is now (`partyOf`).
     const row = world.record(CLIENT.id).get(client) as RecordServiceRow;
     return { accountId: row["account_id"] as string };

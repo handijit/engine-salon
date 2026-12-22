@@ -257,10 +257,10 @@ const DayEndsPage = (): ReactElement => {
             isMoney: true,
             render: (row) =>
               row.difference === 0 || row.difference === null
-                ? "–"
+                ? formatMoney(0)
                 : row.difference > 0
-                  ? `${formatMoney(row.difference)} fazla`
-                  : `${formatMoney(-row.difference)} eksik`,
+                  ? `Fazla ${formatMoney(row.difference)}`
+                  : `Eksik ${formatMoney(-row.difference)}`,
           },
           { key: "note", label: "Not", render: (row) => row.note ?? "–" },
         ]}

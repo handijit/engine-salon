@@ -7,7 +7,7 @@ type Term = (key: string) => string;
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "billing", label: "Kasa ve satış" },
-  { id: "party", label: "Müşteri hesabı" },
+  { id: "party", label: "Müşteriler" },
   { id: "resources", label: "Cihazlar" },
 ]);
 

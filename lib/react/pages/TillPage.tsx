@@ -69,7 +69,7 @@ const useReceiptColumns = (
       key: "open",
       label: "Kalan borç",
       isMoney: true,
-      render: (row) => (row.open_debt === 0 ? "–" : formatMoney(row.open_debt)),
+      render: (row) => formatMoney(row.open_debt),
     },
   ];
 };
