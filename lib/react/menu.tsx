@@ -6,10 +6,12 @@ import {
   BoxSeam,
   Calendar3,
   CashStack,
+  DoorOpen,
   Gear,
   House,
   People,
   PersonBadge,
+  Scissors,
   TelephoneOutbound,
 } from "react-bootstrap-icons";
 
@@ -72,6 +74,18 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     route: { view: "staff" },
     matches: ["employee", "commission", "commission-periods"],
     icon: <PersonBadge />,
+  },
+  services: {
+    label: "Hizmetler",
+    term: "service.plural",
+    route: { view: "services" },
+    icon: <Scissors />,
+  },
+  places: {
+    label: "Yer ve cihazlar",
+    term: "resource.plural",
+    route: { view: "places" },
+    icon: <DoorOpen />,
   },
   reports: {
     label: "Raporlar",

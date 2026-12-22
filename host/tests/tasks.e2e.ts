@@ -4,7 +4,7 @@
 import { expect, test } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { menu, openRow, settings } from "./drive";
+import { menu, openRow } from "./drive";
 import { launchHost, passFirstStart } from "./launch";
 
 const button = (page: Page | Locator, name: string | RegExp) =>
@@ -48,19 +48,19 @@ const more = async (page: Page, name: string): Promise<void> => {
   await page.getByRole("menuitem", { name, exact: true }).click();
 };
 const newReceipt = async (page: Page): Promise<void> => {
-  await button(page, "Yeni fiş").click();
+  await more(page, "Yeni fiş");
   await button(dialog(page), "Fişi aç").click();
 };
 
 test("a salon's day from the first start to the day end", async () => {
   test.setTimeout(120_000);
-  const { app, page } = await launchHost();
+  const { app, page } = await launchHost({ isOffline: true });
   page.setDefaultTimeout(8_000);
   await passFirstStart(page, { company: "Işıl Kuaför", isSample: false });
 
   await test.step("a service is written with its price", async () => {
-    await settings(page, "Hizmetler");
-    await button(page, "Hizmet ekle").click();
+    await menu(page, "Hizmetler");
+    await button(page, "Yeni hizmet").first().click();
     const box = dialog(page);
     await box.getByLabel("Grup").first().click();
     await page.getByRole("option", { name: "Saç" }).click();
@@ -82,8 +82,7 @@ test("a salon's day from the first start to the day end", async () => {
   });
 
   await test.step("a receipt is paid part in cash, part by card", async () => {
-    await button(page, "Yeni fiş").click();
-    await button(dialog(page), "Fişi aç").click();
+    await newReceipt(page);
     await addLine(page, "Saç kesimi");
     await button(page, "Ödemeyi al").click();
     const box = dialog(page);
@@ -103,8 +102,7 @@ test("a salon's day from the first start to the day end", async () => {
 
   await test.step("a receipt is left as the client's debt", async () => {
     await button(page, "Müşteriye git").click();
-    await button(page, "Yeni fiş").click();
-    await button(dialog(page), "Fişi aç").click();
+    await newReceipt(page);
     await addLine(page, "Saç kesimi");
     await button(page, "Ödemeyi al").click();
     const box = dialog(page);
@@ -115,7 +113,7 @@ test("a salon's day from the first start to the day end", async () => {
 
   await test.step("the debt is collected, and the collection taken back", async () => {
     await button(page, "Müşteriye git").click();
-    await button(page, "Tahsil et").click();
+    await more(page, "Tahsil et");
     await button(dialog(page), "Tahsil et").click();
     await expect(page.getByText("Hesabı kapalı").first()).toBeVisible();
     await tab(page, /^Hesap/);

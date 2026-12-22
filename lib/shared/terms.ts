@@ -94,7 +94,7 @@ const ENGINE_TERMS = createTerms({
   "consultation.plural": "Ön görüşmeler",
   "consultation.acc": "ön görüşmeyi",
   eventFile: "Organizasyon dosyası",
-  "eventFile.plural": "Organizasyon dosyaları",
+  "eventFile.plural": "Organizasyonlar",
   "eventFile.acc": "organizasyon dosyasını",
   commissionRule: "Prim kuralı",
   "commissionRule.plural": "Prim kuralları",

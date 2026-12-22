@@ -326,7 +326,7 @@ const documentsModule = (
             if (empty.length > 0)
               throw salonError(
                 "INVALID",
-                `“${service["name"] as string}” hizmetinin bilgilendirme metni eksik: ${empty.map(([, text]) => text).join(", ")}. Ayarlar › Hizmetler'den yazın.`,
+                `“${service["name"] as string}” hizmetinin bilgilendirme metni eksik: ${empty.map(([, text]) => text).join(", ")}. Hizmetler › Bilgilendirme'den yazın.`,
                 "service"
               );
           }
@@ -338,7 +338,7 @@ const documentsModule = (
             if (place === "")
               throw salonError(
                 "INVALID",
-                "Fotoğrafların nerede yayımlanacağını Ayarlar › Formlar'da yazın.",
+                `Fotoğrafların nerede yayımlanacağını ${world.program.term("client.plural")} › Kurallar'da yazın.`,
                 "photoPublish"
               );
           }

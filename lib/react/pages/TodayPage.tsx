@@ -237,10 +237,9 @@ const TodayPage = (): ReactElement => {
     {
       id: "services",
       label: "Hizmetlerinizi ve fiyatlarını yazın",
-      hint: "Ayarlar › Hizmetler; Excel listeniz varsa içe aktarın.",
+      hint: "Hizmetler sayfasında; randevuda ve fişte buradan seçilir.",
       isDone: (data?.services?.total ?? 0) > 0,
-      onSelect: () =>
-        navigation.navigate({ view: "settings", section: "services" }),
+      onSelect: () => navigation.navigate({ view: "services" }),
     },
     {
       id: "staff",

@@ -491,7 +491,7 @@ const ChooseForm = ({
             isSubmitDisabled: true,
             submitDisabledReason:
               forms.length === 0
-                ? "Önce Ayarlar › Kartlar ve formlar'dan form ekleyin."
+                ? `Önce ${term("client.plural")} › Formlar'dan form ekleyin.`
                 : "Formu seçin.",
           })}
       onSubmit={() => {

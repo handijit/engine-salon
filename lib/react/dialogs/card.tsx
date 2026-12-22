@@ -96,7 +96,6 @@ const Materials = ({
   readonly onChange: (materials: readonly Material[]) => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const [search, setSearch] = useState("");
   const products = useLoad(
     () =>
       call<Page<ProductChoice>>("catalog.product:list", {
@@ -108,7 +107,6 @@ const Materials = ({
   const rows = products.data?.rows ?? [];
   const nameOf = (id: string): string =>
     rows.find((row) => row.id === id)?.name ?? "";
-  const words = search.trim().toLocaleLowerCase("tr-TR");
   return (
     <Field label="Malzeme" hint="Yazılan miktar stoktan düşer.">
       {({ id, ...aria }) => (
@@ -118,19 +116,13 @@ const Materials = ({
             id={id}
             label="Malzeme"
             options={rows
-              .filter(
-                (row) =>
-                  !value.some(({ product }) => product === row.id) &&
-                  row.name.toLocaleLowerCase("tr-TR").includes(words)
-              )
+              .filter((row) => !value.some(({ product }) => product === row.id))
               .map((row) => ({ value: row.id, label: row.name }))}
             value={null}
             onChange={(product) => {
               if (product === null) return;
-              setSearch("");
               onChange([...value, { product, qty: null }]);
             }}
-            onSearch={setSearch}
             isClearable={false}
             labels={{
               placeholder: "Malzeme ekle",

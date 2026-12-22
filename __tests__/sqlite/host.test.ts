@@ -2,7 +2,11 @@ import {
   defineSectorModule,
   migrateModules,
 } from "@handijitcom/engine-kit/sqlite";
-import { MODULE_LIST, defineSalonProgram } from "@handijitcom/engine-salon";
+import {
+  MODULE_LIST,
+  defineSalonProgram,
+  salonError,
+} from "@handijitcom/engine-salon";
 import {
   SALON_MIGRATION_CHAIN,
   SALON_TABLES,
@@ -11,6 +15,8 @@ import { createTestWorld } from "@handijitcom/engine-salon/testing";
 import type { TestWorldOptions } from "@handijitcom/engine-salon/testing";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it, onTestFinished } from "vitest";
+
+import { openSalon } from "../support/salon";
 
 const open = (options: TestWorldOptions = {}) => {
   const world = createTestWorld(options);
@@ -207,6 +213,36 @@ describe("the data process", () => {
     });
     expect(world.call("sector.today")).toMatch(/^\d{4}-\d\d-\d\d$/);
     expect(world.read("SELECT id FROM paket_deneme_not")).toEqual([]);
+  });
+
+  it("S18: takes the whole write back when a sector's hook refuses it", () => {
+    const salon = openSalon({
+      sector: {
+        operations: ({ hooks }) => {
+          hooks.events.on("salon.receipt.closed", () => {
+            throw salonError("CONFLICT", "Seri numarası yazılmadan kapanmaz.");
+          });
+          return {};
+        },
+      },
+    });
+    const receipt = salon.receipt(salon.client("Derya Kaya"), [
+      salon.service("Kesim", 500),
+    ]);
+    const written = () => [
+      salon.read("SELECT * FROM salon_receipt"),
+      salon.read("SELECT * FROM treasury_movement"),
+      salon.read("SELECT * FROM commercialdocument_document"),
+      salon.read("SELECT * FROM party_movement"),
+    ];
+    const before = written();
+    expect(
+      salon.refusal("billing.receipt.pay", {
+        receipt,
+        payments: [{ method: "cash", amount: 50_000 }],
+      })
+    ).toBe("CONFLICT");
+    expect(written()).toEqual(before);
   });
 
   it("never keeps an empty message text", () => {

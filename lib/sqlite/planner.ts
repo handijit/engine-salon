@@ -131,6 +131,7 @@ type ProfileRow = {
 const createPlanner = ({
   data,
   hooks,
+  program,
   services: { scheduling },
   steps: serviceSteps,
 }: SalonWorld): Planner => {
@@ -288,7 +289,7 @@ const createPlanner = ({
         if (candidates.length === 0)
           throw salonError(
             "INVALID",
-            `“${service}” için gereken ${kind === "device" ? "cihaz" : "yer"} tanımlı değil; Ayarlar'dan ekleyin.`,
+            `“${service}” için gereken ${kind === "device" ? "cihaz" : "yer"} tanımlı değil; ${program.term("resource.plural")} listesine ekleyin.`,
             "items"
           );
         return { as, candidates };

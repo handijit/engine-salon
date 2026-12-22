@@ -1,39 +1,41 @@
-import type { LICENSE_SECTION } from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
-/** Ayarlar's sections. */
-type SettingsSection =
-  | "company"
-  | "hours"
-  | "places"
-  | "skills"
-  | "services"
-  | "sets"
-  | "regions"
-  | "intervals"
-  | "packages"
-  | "commission"
-  | "cards"
-  | "followups"
-  | "events"
-  | "lists"
-  | "till"
-  | "messages"
-  | "import"
-  | "sample"
-  | "backup"
-  | typeof LICENSE_SECTION;
-
+// A page's tabs: its states first, then its small lists, "rules" last.
+type CalendarTab = "calendar" | "places" | "reasons" | "rules";
 type TillTab = "pending" | "today" | "invoices";
-type ClientsTab = "clients" | "debtors";
+type ClientsTab =
+  | "clients"
+  | "debtors"
+  | "cards"
+  | "forms"
+  | "alert-kinds"
+  | "source-channels"
+  | "photo-angles"
+  | "rules";
+type FollowupsTab =
+  "due" | "later" | "done" | "leads" | "objections" | "lost-reasons" | "rules";
 type PackagesTab =
-  "packages" | "events" | "installments" | "frozen" | "finished";
+  | "packages"
+  | "events"
+  | "installments"
+  | "frozen"
+  | "finished"
+  | "templates"
+  | "event-kinds"
+  | "rules";
 type ProductsTab = "products" | "used" | "to-order" | "goods" | "count";
-type StaffTab = "people" | "left";
+type StaffTab = "people" | "left" | "roles" | "skills" | "rules";
+type ServicesTab = "services" | "sets" | "regions" | "groups" | "rules";
+type PlacesTab = "places" | "skin-types";
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
   | { readonly view: "today" }
-  | { readonly view: "calendar"; readonly date?: string }
+  | {
+      readonly view: "calendar";
+      readonly date?: string;
+      readonly tab?: CalendarTab;
+    }
   | { readonly view: "appointment"; readonly id: string }
   | {
       /** A form read, filled and signed by a client. */
@@ -55,11 +57,7 @@ type Route =
       /** The page's tab (`summary`, `visits`, `account`, or a later module's). */
       readonly tab?: string;
     }
-  | {
-      readonly view: "followups";
-      /** A kind of the calls, `all`, or `leads`. */
-      readonly tab?: string;
-    }
+  | { readonly view: "followups"; readonly tab?: FollowupsTab }
   | { readonly view: "lead"; readonly id: string }
   | { readonly view: "packages"; readonly tab?: PackagesTab }
   | { readonly view: "package"; readonly id: string }
@@ -68,6 +66,8 @@ type Route =
   | { readonly view: "products"; readonly tab?: ProductsTab }
   | { readonly view: "product"; readonly id: string }
   | { readonly view: "goods"; readonly id?: string }
+  | { readonly view: "services"; readonly tab?: ServicesTab }
+  | { readonly view: "places"; readonly tab?: PlacesTab }
   | { readonly view: "staff"; readonly tab?: StaffTab }
   | { readonly view: "commission"; readonly month?: string }
   | { readonly view: "commission-periods" }
@@ -79,14 +79,17 @@ type Route =
   | { readonly view: "reports" }
   | { readonly view: "report"; readonly id: string }
   | { readonly view: "import" }
-  | { readonly view: "settings"; readonly section?: SettingsSection };
+  | { readonly view: "settings"; readonly section?: SettingsSectionId };
 
 export type {
+  CalendarTab,
   ClientsTab,
+  FollowupsTab,
   PackagesTab,
+  PlacesTab,
   ProductsTab,
   Route,
-  SettingsSection,
+  ServicesTab,
   StaffTab,
   TillTab,
 };

@@ -32,6 +32,28 @@ test("the shared parts work in the built host", async () => {
       page.getByRole("heading", { name: "Bugün" }).first()
     ).toBeVisible();
   });
+
+  await test.step("the keys open what they are for, from any page", async () => {
+    const at = (name: string) =>
+      expect(page.getByRole("heading", { name }).first()).toBeVisible();
+    await page.keyboard.press("F2");
+    await at("Takvim");
+    await page.keyboard.press("F4");
+    await at("Kasa");
+    await page.keyboard.press("F9");
+    await expect(
+      page.getByRole("textbox", { name: /Sayılan tutar/ })
+    ).toBeVisible();
+    await page.keyboard.press("F3");
+    await expect(
+      page.getByRole("dialog", { name: "Kapıdan gelen" })
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.keyboard.press("ControlOrMeta+n");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+  });
   await app.close();
 });
 
@@ -83,9 +105,14 @@ test("the program is read-only while its license is not valid", async () => {
   await menu(page, "Müşteriler");
   await greyed("Yeni müşteri");
   await openRow(page, /Fatma Şahin/);
-  await greyed("Tahsil et");
+  await greyed("Randevu ver");
   await page.getByRole("button", { name: "Diğer işlemler" }).click();
-  for (const name of ["Düzenle", "Kapora al", "Aynı kişiyi birleştir"])
+  for (const name of [
+    "Tahsil et",
+    "Düzenle",
+    "Kapora al",
+    "Aynı kişiyi birleştir",
+  ])
     await expect(
       page.getByRole("menuitem").filter({ hasText: name })
     ).toBeDisabled();
@@ -99,7 +126,9 @@ test("the program is read-only while its license is not valid", async () => {
   await greyed("Yeni ürün");
   await menu(page, "Personel");
   await greyed("Yeni çalışan");
-  await settings(page, "Hizmetler");
-  await greyed("Hizmet ekle");
+  await menu(page, "Hizmetler");
+  await greyed("Yeni hizmet");
+  await page.getByRole("tab", { name: "Bölgeler" }).click();
+  await greyed("Bölge ekle");
   await app.close();
 });

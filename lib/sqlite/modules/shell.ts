@@ -9,6 +9,7 @@ import {
   firstRunOps,
   operation,
   operationTable,
+  searchClause,
   searchOps,
 } from "@handijitcom/engine-kit/sqlite";
 import type {
@@ -16,7 +17,6 @@ import type {
   SampleCall,
   SearchSource,
 } from "@handijitcom/engine-kit/sqlite";
-import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import { formatPhoneInput } from "@handijitcom/tr";
 import { z } from "zod";
 
@@ -37,24 +37,55 @@ const shellModule = (
   setup: SetupScript = () => undefined
 ): OperationTable => {
   const { clock, data, operations, ops, program, settings } = world;
-  const source = (
-    record: { readonly id: string; readonly module: string },
-    order: string,
-    hit: (row: RecordServiceRow) => { title: string; subtitle: string }
-  ): SearchSource => ({
-    module: record.module,
+  /** The clients seen last that match, by their list. */
+  const clientHits: SearchSource = {
+    module: CLIENT.module,
     find: (text, limit) =>
       world
-        .record(record.id)
+        .record(CLIENT.id)
         .list({
           search: text,
           filters: {},
-          sort: { field: order, direction: "desc" },
+          sort: { field: "last_visit", direction: "desc" },
           offset: 0,
           limit,
         })
-        .rows.map((row) => ({ kind: record.id, id: row.id, ...hit(row) })),
-  });
+        .rows.map((row) => ({
+          kind: CLIENT.id,
+          id: row.id,
+          title: row["name"] as string,
+          subtitle: `${row["client_no"] as string} · ${formatPhoneInput(row["phone"])}`,
+        })),
+  };
+  /**
+   * The newest receipts that match. Read from the documents, newest first, and not from Kasa's
+   * list: that one counts every match, which ten years of receipts make too slow for each key.
+   */
+  const receiptHits: SearchSource = {
+    module: RECEIPT.module,
+    find: (text, limit) => {
+      const match = searchClause("d.search", text);
+      return (
+        data.db
+          .prepare(
+            `SELECT t.id AS id, d.number AS number, d.party_name AS client
+             FROM commercialdocument_document d CROSS JOIN salon_receipt t ON t.document_id = d.id
+             WHERE t.deleted_at IS NULL AND ${match.sql === "" ? "0" : match.sql}
+             ORDER BY d.date DESC, d.id DESC LIMIT ?`
+          )
+          .all(...match.params, limit) as {
+          id: string;
+          number: string | null;
+          client: string;
+        }[]
+      ).map(({ id, number, client }) => ({
+        kind: RECEIPT.id,
+        id,
+        title: `${program.term("receipt")} ${number ?? "(açık)"}`,
+        subtitle: client,
+      }));
+    },
+  };
   return {
     ...firstRunOps(operations, {
       data,
@@ -109,16 +140,7 @@ const shellModule = (
       }),
     }),
     ...searchOps(operations, {
-      sources: [
-        source(CLIENT, "last_visit", (row) => ({
-          title: row["name"] as string,
-          subtitle: `${row["client_no"] as string} · ${formatPhoneInput(row["phone"])}`,
-        })),
-        source(RECEIPT, "date", (row) => ({
-          title: `${program.term("receipt")} ${(row["number"] as string) || "(açık)"}`,
-          subtitle: row["client_name"] as string,
-        })),
-      ],
+      sources: [clientHits, receiptHits],
     }),
   };
 };

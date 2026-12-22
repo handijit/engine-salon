@@ -7,6 +7,7 @@ import type { CalendarRangeView } from "@handijitcom/app-kit";
 import {
   CalendarBoard,
   Page as Screen,
+  RulesPanel,
   useNavigation,
   useReadOnly,
   WriteButton,
@@ -23,6 +24,7 @@ import {
   SegmentedControl,
   Select,
   StatusBadge,
+  StatusTabs,
   toast,
   UIVariant,
 } from "@handijitcom/ui";
@@ -30,13 +32,16 @@ import type {
   CalendarEvent,
   CalendarEventChange,
 } from "@handijitcom/ui/calendar";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
 import { ReasonDialog } from "../dialogs/reason";
 import { RemindersDrawer } from "../dialogs/reminders";
-import type { Route } from "../routes";
+import { PlaceList, ValueList } from "../lists";
+import type { CalendarTab, Route } from "../routes";
+import { useHoursSettings } from "../rules/hours";
+import { DEPOSIT, useNumberSettings } from "../rules/values";
 import {
   minutesBetween,
   shiftMinutes,
@@ -209,8 +214,83 @@ const VisitDrawer = ({
   );
 };
 
-/** Takvim: the day by who works or by place and device, the week and the month of one or all. */
-const CalendarPage = ({ date }: { readonly date?: string }): ReactElement => {
+/** Takvim › Kurallar: when the salon is open, and whom to ask for a deposit. */
+const CalendarRules = (): ReactElement => {
+  const hours = useHoursSettings();
+  const deposit = useNumberSettings(DEPOSIT);
+  return (
+    <RulesPanel
+      sections={[
+        {
+          id: "hours",
+          label: "Çalışma saatleri",
+          description: "Takvim ve uygun saatler bu saatlere göre çıkar.",
+          ...hours,
+        },
+        { id: "deposit", label: "Kapora", ...deposit },
+      ]}
+    />
+  );
+};
+
+const PANELS: Readonly<Record<Exclude<CalendarTab, "calendar">, ReactNode>> = {
+  places: <PlaceList />,
+  reasons: (
+    <div className="salon-stack">
+      <ValueList record="cancel_reason" term="cancelReason" />
+      <ValueList record="postpone_reason" term="postponeReason" />
+    </div>
+  ),
+  rules: <CalendarRules />,
+};
+
+/** The page's tabs; the places are here in a program whose menu has no item for them. */
+const CalendarTabs = ({ tab }: { readonly tab: CalendarTab }): ReactElement => {
+  const { term } = useEngine();
+  const { program } = useSalon();
+  const navigation = useNavigation<Route>();
+  return (
+    <StatusTabs
+      ariaLabel="Takvim"
+      items={[
+        { id: "calendar", label: "Randevular" },
+        ...(program.isModuleOn("resources") && !program.menu.includes("places")
+          ? [{ id: "places", label: term("resource.plural") }]
+          : []),
+        { id: "reasons", label: "İptal ve erteleme nedenleri" },
+        { id: "rules", label: "Kurallar" },
+      ]}
+      activeId={tab}
+      onChange={(id) =>
+        navigation.replace({ view: "calendar", tab: id as CalendarTab })
+      }
+    />
+  );
+};
+
+/** Takvim: the appointments, and the lists and rules they are given by. */
+const CalendarPage = ({
+  date,
+  tab = "calendar",
+}: {
+  readonly date?: string;
+  readonly tab?: CalendarTab;
+}): ReactElement =>
+  tab === "calendar" ? (
+    <Appointments {...(date === undefined ? {} : { date })} />
+  ) : (
+    <Screen
+      title="Takvim"
+      layout="scroll"
+      toolbar={<CalendarTabs tab={tab} />}
+      testId="calendar"
+    >
+      {PANELS[tab]}
+    </Screen>
+  );
+
+/** The day by who works or by place and device, the week and the month of one or all. */
+const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
   const { book, walkIn, revision } = useSalon();
   const isReadOnly = useReadOnly() !== null;
@@ -337,6 +417,7 @@ const CalendarPage = ({ date }: { readonly date?: string }): ReactElement => {
         }
         toolbar={
           <>
+            <CalendarTabs tab="calendar" />
             <SegmentedControl<Axis>
               label="Sütunlar"
               options={[

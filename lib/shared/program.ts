@@ -20,6 +20,8 @@ const MENU_ITEMS = Object.freeze([
   "packages",
   "products",
   "staff",
+  "services",
+  "places",
   "reports",
 ] as const);
 

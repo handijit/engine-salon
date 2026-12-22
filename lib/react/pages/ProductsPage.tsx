@@ -189,7 +189,7 @@ const ProductsPage = ({
     products: {
       title: `Henüz ${lower("product")} yok.`,
       description:
-        "Sattığınız ve salonda kullandığınız ürünleri ekleyin; Excel listeniz varsa Ayarlar'dan alın.",
+        "Sattığınız ve salonda kullandığınız ürünleri ekleyin; Excel listeniz varsa Ayarlar › İçe ve dışa aktarma'dan alın.",
       action: newOne,
     },
     used: {

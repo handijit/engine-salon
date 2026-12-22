@@ -32,10 +32,13 @@ const writeHistory = (
     count,
     daysOf,
     dayOf,
+    status = "completed",
   }: {
     readonly client: string;
     readonly appointment: string;
     readonly count: number;
+    /** `invoiced`: their receipts are written too, so nothing waits at the till. */
+    readonly status?: "completed" | "invoiced";
     readonly daysOf: (client: number) => readonly number[];
     readonly dayOf: (daysAgo: number) => string;
   }
@@ -71,6 +74,21 @@ const writeHistory = (
       appointment
     )
   );
+  // The finished visit's hold on its person, which the calendar and the free times read.
+  const [step] = db
+    .prepare(
+      `SELECT n.id AS plan FROM salon_appointment_step p
+       JOIN scheduling_plan n ON n.owner_id = p.id AND n.deleted_at IS NULL
+       WHERE p.appointment_id = ? AND p.deleted_at IS NULL LIMIT 1`
+    )
+    .all(appointment) as [{ plan: string }];
+  const holds = copier(db, "scheduling_plan", step.plan);
+  const allocate = db.prepare(
+    `INSERT INTO scheduling_allocation (owner_type, owner_id, resource_id, units, starts_at, ends_at,
+       branch, title, group_name, status, prep_min)
+     SELECT owner_type, ?, resource_id, units, ?, ?, branch, title, group_name, status, prep_min
+     FROM scheduling_allocation WHERE owner_type = 'scheduling.plan' AND owner_id = ?`
+  );
   const ids: string[] = [];
   data.transaction(() => {
     for (let index = 0; index < count; index += 1) {
@@ -103,13 +121,25 @@ const writeHistory = (
         const day = dayOf(daysAgo);
         const visit = visits({
           client_id: id,
+          status,
           scheduling_appointment_id: plans({}),
         });
-        steps({
-          appointment_id: visit,
-          starts_local: `${day}T10:00`,
-          ends_local: `${day}T10:30`,
+        // Half an hour each, from nine to seven.
+        const start = 18 + ((index + daysAgo) % 20);
+        const at = (half: number): string =>
+          `${day}T${String(Math.floor(half / 2)).padStart(2, "0")}:${half % 2 === 0 ? "00" : "30"}`;
+        const [from, to] = [at(start), at(start + 1)];
+        const plan = holds({
+          starts_at: from,
+          ends_at: to,
+          group_id: visit,
+          owner_id: steps({
+            appointment_id: visit,
+            starts_local: from,
+            ends_local: to,
+          }),
         });
+        allocate.run(plan, from, to, step.plan);
       }
       if (days.length > 0)
         db.prepare(

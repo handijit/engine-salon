@@ -174,7 +174,7 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
           error={cards.error}
           emptyMessage={
             all.length === 0
-              ? `Önce Ayarlar › Kartlar ve formlar'dan bir ${lower("card")} hazırlayın.`
+              ? `Önce ${term("client.plural")} › Kartlar'dan bir ${lower("card")} hazırlayın.`
               : "Henüz yazılmadı."
           }
           onRowActivate={(row) => {

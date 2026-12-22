@@ -25,7 +25,7 @@ type Rule = {
 };
 
 /** Takip kuralları: when each kind of client comes to the list of calls. */
-const FollowupSettings = (): ReactElement => {
+const FollowupRules = (): ReactElement => {
   const { call } = useEngine();
   const [rule, setRule] = useState<Rule | null>(null);
   const load = useLoad(() => call<readonly Rule[]>("followups.rules"), []);
@@ -158,4 +158,4 @@ const RuleDialog = ({
   );
 };
 
-export { FollowupSettings };
+export { FollowupRules };

@@ -2,6 +2,7 @@ import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
   ListPage,
   Reference,
+  RulesPanel,
   useNavigation,
   WriteButton,
   WriteFormDialog,
@@ -37,7 +38,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
@@ -52,7 +53,9 @@ import {
   useSave,
 } from "../kit";
 import type { Named, Page } from "../kit";
-import type { Route } from "../routes";
+import { ValueList } from "../lists";
+import type { FollowupsTab, Route } from "../routes";
+import { FollowupRules } from "../rules/followups";
 
 /** Somebody to call (`followups.list`). */
 type FollowupRow = {
@@ -119,11 +122,29 @@ const leadBadge = (stage: string): { label: string; tone: StatusTone } => ({
   tone: LEAD_TONES[stage] ?? "neutral",
 });
 
+/** Takip's small lists and its rules. */
+const PANELS: Readonly<Partial<Record<FollowupsTab, ReactNode>>> = {
+  objections: <ValueList record="objection" term="objection" />,
+  "lost-reasons": <ValueList record="lost_reason" term="lostReason" />,
+  rules: (
+    <RulesPanel
+      sections={[
+        {
+          id: "followups",
+          label: "Takip kuralları",
+          description: "Kimin ne zaman aranacaklara düşeceği.",
+          content: <FollowupRules />,
+        },
+      ]}
+    />
+  ),
+};
+
 /** Takip: whom to call today and why, those put off, what came of the calls, and who asked. */
 const FollowupsPage = ({
   tab = "due",
 }: {
-  readonly tab?: string;
+  readonly tab?: FollowupsTab;
 }): ReactElement => {
   const { call, print, term } = useEngine();
   const { program, book, revision } = useSalon();
@@ -137,6 +158,7 @@ const FollowupsPage = ({
   const hasCalendar = program.isModuleOn("calendar");
   const isLeads = tab === LEADS;
   const view = VIEWS[tab] ?? "due";
+  const panel = PANELS[tab];
 
   const read = (which: View, limit: number, text = ""): Promise<Followups> =>
     call("followups.list", {
@@ -162,7 +184,10 @@ const FollowupsPage = ({
     [kind, revision]
   );
   const calls = useLoad(
-    () => (isLeads ? Promise.resolve(null) : read(view, LIST_LIMIT, search)),
+    () =>
+      isLeads || panel !== undefined
+        ? Promise.resolve(null)
+        : read(view, LIST_LIMIT, search),
     [tab, kind, search, revision]
   );
   const asked = useLoad(
@@ -216,8 +241,10 @@ const FollowupsPage = ({
     <>
       <ListPage
         title="Takip"
-        primaryAction={isLeads ? newLead : add}
-        {...(isLeads
+        {...(panel === undefined
+          ? { primaryAction: isLeads ? newLead : add }
+          : { panel })}
+        {...(isLeads || panel !== undefined
           ? {}
           : {
               actions: (
@@ -255,13 +282,16 @@ const FollowupsPage = ({
                     label: term("lead.plural"),
                     count: openLeads?.total ?? null,
                   },
+                  { id: "objections", label: term("objection.plural") },
+                  { id: "lost-reasons", label: term("lostReason.plural") },
                 ]
               : []),
+            { id: "rules", label: "Kurallar" },
           ],
-          activeId: isLeads ? LEADS : view,
+          activeId: tab,
           onChange: (id) => {
             setSearch("");
-            navigation.replace({ view: "followups", tab: id });
+            navigation.replace({ view: "followups", tab: id as FollowupsTab });
           },
         }}
         search={{
@@ -270,7 +300,7 @@ const FollowupsPage = ({
           placeholder: "Ad ya da telefon",
         }}
         moreActions={
-          isLeads
+          isLeads || panel !== undefined
             ? []
             : [
                 {
@@ -298,7 +328,7 @@ const FollowupsPage = ({
             ? {
                 title: "Bekleyen başvuru yok.",
                 description:
-                  "Soran ama henüz gelmeyenleri yazın; Excel listeniz varsa Ayarlar'dan alın.",
+                  "Soran ama henüz gelmeyenleri yazın; Excel listeniz varsa Ayarlar › İçe ve dışa aktarma'dan alın.",
                 action: newLead,
               }
             : view === "due"

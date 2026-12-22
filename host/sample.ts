@@ -145,6 +145,14 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
   });
   const bridal = service("Gelin saçı ve makyajı", "Saç", 9_000, 180);
   const manicure = service("Manikür", "El ve ayak", 350, 40);
+  const laser = service("Lazer epilasyon, tüm bacak", "Bakım", 1_200, 45, {
+    is_laser: true,
+    interval_days: 30,
+    needs: [
+      { step: 1, kind: "room", qty: 1, same_as: null },
+      { step: 1, kind: "device", qty: 1, same_as: null },
+    ],
+  });
   service("Kalıcı oje", "El ve ayak", 500, 50);
   add("catalog.service-set", {
     name: "Bakım günü",
@@ -171,6 +179,14 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
     max_installments: 6,
     active: true,
   });
+  const laserPackage = add("catalog.package-template", {
+    name: "8 seans lazer epilasyon",
+    lines: [{ service: laser.id, sessions: 8 }],
+    price: kurus(7_200),
+    validity_days: 540,
+    max_installments: 6,
+    active: true,
+  });
   const formula = add("cards.template", {
     name: "Renk kartı",
     kind: "color_formula",
@@ -180,6 +196,16 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
     ],
     services: [{ service: colour.id, required: false }],
     has_materials: true,
+  });
+  add("cards.template", {
+    name: "Lazer ayarı",
+    kind: "laser_setting",
+    fields: [
+      { label: "Enerji", kind: "number", detail: "J/cm²", required: true },
+      { label: "Atım süresi", kind: "number", detail: "ms", required: true },
+      { label: "Atış sayısı", kind: "number", required: false },
+    ],
+    services: [{ service: laser.id, required: true }],
   });
   add("documents.form", {
     name: "Cilt bakımı bilgilendirmesi",
@@ -193,6 +219,13 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
 
   add("resources.resource", { name: "Koltuk 1", kind: "chair" });
   add("resources.resource", { name: "Koltuk 2", kind: "chair" });
+  const room = add("resources.resource", { name: "Oda 1", kind: "room" });
+  add("resources.resource", {
+    name: "Lazer 1",
+    kind: "device",
+    room: room.id,
+    counter_limit: 200_000,
+  });
 
   const ayse = client("Ayşe Yılmaz", "0533 214 56 78", {
     preferred_staff: elif.id,
@@ -206,6 +239,7 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
     source_channel: listed("source-channel", "Instagram"),
   });
   const selin = client("Selin Arslan", "0536 902 11 74");
+  const ceren = client("Ceren Aktaş", "0537 640 18 52");
   // The same person written twice: the merge has a pair to show.
   client("Selin Arslan", "0312 902 11 74");
 
@@ -259,6 +293,40 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
       ],
     });
 
+  /** Ceren's session of the open day; its setting is written when it is finished. */
+  const laserSession = (
+    day: string,
+    hour: string,
+    ...transitions: string[]
+  ): void => {
+    const session = book(ceren, day, hour, [{ service: laser, staff: murat }]);
+    move(session, "arrive", "start");
+    if (transitions.length === 0) return;
+    const [card] = call<{ template: string }[]>("cards.ofAppointment", {
+      appointment: session,
+    });
+    const { fields } = call<{ fields: { code: string }[] }>(
+      "cards.card.start",
+      { client: ceren.id, template: card?.template }
+    );
+    call("cards.card.write", {
+      client: ceren.id,
+      template: card?.template,
+      appointment: session,
+      staff: murat.id,
+      answers: Object.fromEntries(
+        fields.map(({ code }, index) => [
+          code,
+          ([14, 20, 850][index] ?? 0) * ONE,
+        ])
+      ),
+      materials: [],
+    });
+    move(session, ...transitions);
+    // Its receipt takes the session from the package; there is nothing to pay.
+    pay(call<Row>("billing.receipt.open", { appointment: session }).id, []);
+  };
+
   const closeDay = (): void => {
     const { tills } = call<{
       tills: { summary: { session: { id: string }; expected: number } }[];
@@ -284,6 +352,16 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
         ],
       });
       colourCard(ayse, null, 30);
+      const sold = call<{ id: string }>("packages.sell", {
+        client: ceren.id,
+        template: laserPackage.id,
+        seller: murat.id,
+      }).id;
+      pay(
+        call<{ receipt: string }>("packages.detail", { package: sold }).receipt,
+        [["card", 7_200]]
+      );
+      laserSession(daysFrom(today, -12), "17:00", "complete");
       pay(receipt(ayse, [[cut, { performer: elif.id }], [blow]]), [
         ["cash", 700],
       ]);
@@ -392,8 +470,8 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
       const sitting = book(ayse, today, "10:00", [
         { service: colour, staff: elif },
       ]);
-      move(sitting, "arrive", "start");
-      colourCard(ayse, sitting, 40);
+      move(sitting, "arrive");
+      laserSession(today, "09:30");
       const done = book(fatma, today, "09:00", [
         { service: manicure, staff: murat },
       ]);

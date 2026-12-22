@@ -23,6 +23,7 @@ type World = {
   readonly staff: readonly string[];
   readonly items: readonly { kind: string; item: string }[];
   readonly receipts: string[];
+  readonly cancelReason: string;
   /** The accounts' days that were closed, as they were then (invariant 6). */
   readonly closed: Map<string, string>;
 };
@@ -52,6 +53,12 @@ const setup = (): World => {
         id: string;
       }
     ).id;
+  save("commission.rule", {
+    name: "Hizmet primi",
+    applies_to: "service",
+    method: "percent",
+    rate: 1_333,
+  });
   const role = first("staff-role");
   const group = first("service-group");
   return {
@@ -89,6 +96,7 @@ const setup = (): World => {
       },
     ],
     receipts: [],
+    cancelReason: first("cancel-reason"),
     closed: new Map(),
   };
 };
@@ -289,6 +297,135 @@ const STEPS: Readonly<
   },
 };
 
+/** A step of the packages, the calendar or the prim: what a till's day does not reach alone. */
+const today = ({ clock }: World): string =>
+  new Date(clock.now).toISOString().slice(0, 10);
+const packageOf = (world: World, draw: number): string =>
+  pick(
+    all<{ id: string }>(world, "SELECT id FROM salon_package ORDER BY id"),
+    draw
+  )?.id ?? "x";
+Object.assign(STEPS, {
+  sell: (world, [who = 0, many = 0, plan = 0]) => {
+    const answer = world.host.answer<{
+      ok: boolean;
+      code?: string;
+      value?: { receipt: string };
+    }>("packages.sell", {
+      client: pick(world.clients, who),
+      name: "Paket",
+      lines: world.items
+        .filter(({ kind }) => kind === "service")
+        .map(({ item }) => ({
+          service: item,
+          sessions: 1 + Math.floor(many * 5),
+        })),
+      amount: 100_001 + Math.floor(plan * 100_000),
+      ...(plan < 0.5
+        ? {}
+        : {
+            cashPrice: 100_000,
+            plan: {
+              downPayment: 10_000,
+              count: 3,
+              firstDue: new Date(world.clock.now + 30 * DAY_MS)
+                .toISOString()
+                .slice(0, 10),
+            },
+          }),
+    });
+    if (answer.value === undefined) return answer.code;
+    done.add("packages.sell");
+    world.receipts.push(answer.value.receipt);
+    return "ok";
+  },
+  session: (world, [which = 0, staff = 0]) => {
+    const line = pick(
+      all<{ id: string }>(
+        world,
+        "SELECT id FROM salon_package_line ORDER BY id"
+      ),
+      which
+    );
+    const answer = world.host.answer<{
+      ok: boolean;
+      code?: string;
+      value?: { id: string };
+    }>("billing.receipt.useSession", {
+      packageLine: line?.id ?? "x",
+      performer: pick(world.staff, staff),
+    });
+    if (answer.value === undefined) return answer.code;
+    done.add("billing.receipt.useSession");
+    if (!world.receipts.includes(answer.value.id))
+      world.receipts.push(answer.value.id);
+    return "ok";
+  },
+  freeze: (world, [which = 0, days = 0]) =>
+    ask(world, "packages.freeze", {
+      package: packageOf(world, which),
+      from: today(world),
+      until: new Date(world.clock.now + Math.floor(days * 30) * DAY_MS)
+        .toISOString()
+        .slice(0, 10),
+      reason: "Deneme",
+    }),
+  unfreeze: (world, [which = 0]) =>
+    ask(world, "packages.unfreeze", { package: packageOf(world, which) }),
+  giveBack: (world, [which = 0]) =>
+    ask(world, "packages.refund", {
+      package: packageOf(world, which),
+      method: "cash",
+      reason: "Deneme",
+    }),
+  book: (world, [who = 0, what = 0, staff = 0, hour = 0]) =>
+    ask(world, "calendar.appointment.book", {
+      client: pick(world.clients, who),
+      items: [
+        {
+          service: pick(
+            world.items.filter(({ kind }) => kind === "service"),
+            what
+          )?.item,
+          staff: pick(world.staff, staff),
+        },
+      ],
+      startsAt: `${today(world)}T${String(9 + Math.floor(hour * 8)).padStart(2, "0")}:${hour * 8 - Math.floor(hour * 8) < 0.5 ? "00" : "15"}`,
+    }),
+  visit: (world, [which = 0, what = 0]) => {
+    const transition = pick(
+      ["arrive", "start", "complete", "complete", "cancel", "no_show"],
+      what
+    );
+    return ask(world, "calendar.appointment.transition", {
+      appointment:
+        pick(
+          all<{ id: string }>(
+            world,
+            "SELECT id FROM salon_appointment ORDER BY id"
+          ),
+          which
+        )?.id ?? "x",
+      transition,
+      ...(transition === "cancel" ? { reason: world.cancelReason } : {}),
+    });
+  },
+  count: (world, [many = 0]) =>
+    ask(world, "stock.count", {
+      lines: world.items
+        .filter(({ kind }) => kind === "product")
+        .map(({ item }) => ({
+          product: item,
+          counted: Math.floor(many * 20) * 10_000,
+        })),
+    }),
+  prim: (world) =>
+    ask(world, "commission.period.compute", {
+      startsOn: `${today(world).slice(0, 7)}-01`,
+      endsOn: `${today(world).slice(0, 7)}-28`,
+    }),
+} satisfies typeof STEPS);
+
 const sessionTotal = (world: World, id: string): string =>
   JSON.stringify(
     all(
@@ -363,6 +500,57 @@ const INVARIANTS: readonly Invariant<World>[] = [
     ],
   },
   {
+    // 1: what is left of a package is what was sold less what was used, and never below nothing.
+    name: "a package's sessions add up",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT p.id AS id FROM salon_package p JOIN salon_package_state s ON s.package_id = p.id
+         WHERE p.status = 'active' AND (s.sessions_left < 0 OR s.sessions_left <> s.sessions_total - s.sessions_used
+           OR s.sessions_total <> (SELECT SUM(l.sessions) FROM salon_package_line l WHERE l.package_id = p.id)
+           OR s.sessions_used <> (SELECT COUNT(*) FROM salon_session_use u JOIN salon_package_line l ON l.id = u.package_line_id
+             WHERE l.package_id = p.id AND u.reversed_by IS NULL
+               AND NOT EXISTS (SELECT 1 FROM salon_session_use r WHERE r.reversed_by = u.id)))`
+      ).map((row) => row.id),
+  },
+  {
+    // 2: nobody is in two places in the same minute.
+    name: "a person is held once",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT a.id AS id FROM salon_appointment_step a
+         JOIN salon_appointment_step b ON b.staff_id = a.staff_id AND b.id > a.id
+           AND b.starts_local < a.ends_local AND a.starts_local < b.ends_local
+         JOIN salon_appointment x ON x.id = a.appointment_id AND x.status NOT IN ('cancelled', 'postponed', 'no_show')
+         JOIN salon_appointment y ON y.id = b.appointment_id AND y.status NOT IN ('cancelled', 'postponed', 'no_show')
+         WHERE a.deleted_at IS NULL AND b.deleted_at IS NULL AND x.id <> y.id
+           AND x.deleted_at IS NULL AND y.deleted_at IS NULL
+           AND x.override_reason IS NULL AND y.override_reason IS NULL`
+      ).map((row) => row.id),
+  },
+  {
+    // 4: the shares of a line are its whole.
+    name: "a line's prim is shared out whole",
+    check: (world) =>
+      all<{ id: string; share: number }>(
+        world,
+        `SELECT receipt_line_id AS id, SUM(share_pct) AS share FROM salon_commission_split
+         GROUP BY receipt_line_id HAVING SUM(share_pct) NOT IN (0, 10000)`
+      ).map((row) => `${row.id}: ${String(row.share)}`),
+  },
+  {
+    // The shelf is what came in less what went out.
+    name: "the stock is its movements",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT m.variant_id AS id FROM stock_movement m GROUP BY m.variant_id
+         HAVING SUM(m.direction * m.quantity) <>
+           COALESCE((SELECT SUM(b.quantity) FROM stock_balance b WHERE b.variant_id = m.variant_id), 0)`
+      ).map((row) => row.id),
+  },
+  {
     // 6: a day that was closed keeps its cash.
     name: "a closed day does not change",
     check: (world) =>
@@ -385,7 +573,7 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
-// S17 over what this version has: the receipts, the tills, the accounts and the merges.
+// S17: the receipts, the tills, the accounts, the packages, the calendar, the prim and the stock.
 describe("S17: random worlds keep section 3.4's promises", () => {
   it("keeps every invariant over 200 seeds", () => {
     expect(
@@ -405,10 +593,19 @@ describe("S17: random worlds keep section 3.4's promises", () => {
       "billing.receipt.addLine",
       "billing.receipt.discount",
       "billing.receipt.pay",
+      "billing.receipt.useSession",
       "billing.refund",
       "billing.tips.distribute",
+      "calendar.appointment.book",
+      "calendar.appointment.transition",
+      "commission.period.compute",
+      "packages.freeze",
+      "packages.refund",
+      "packages.sell",
+      "packages.unfreeze",
       "party.duplicates.merge",
+      "stock.count",
       "treasury.session.close",
     ]);
-  }, 600_000);
+  }, 1_800_000);
 });

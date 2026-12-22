@@ -2,6 +2,7 @@ import { formatDay } from "@handijitcom/app-kit";
 import {
   ListPage,
   Reference,
+  RulesPanel,
   useNavigation,
   WriteButton,
 } from "@handijitcom/app-kit/react";
@@ -20,7 +21,7 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
@@ -31,6 +32,8 @@ import type { Page } from "../kit";
 import { INSTALLMENT_BADGES, isUsable, packageBadge } from "../package";
 import type { DueInstallment, PackageRow } from "../package";
 import type { PackagesTab, Route } from "../routes";
+import { PackageTemplateList, ValueList } from "../lists";
+import { PACKAGES, useEventSteps, useNumberSettings } from "../rules/values";
 import { useSalon } from "../context";
 
 type EventRow = {
@@ -134,6 +137,38 @@ const usePackageColumns = (
   ];
 };
 
+/** Paketler › Kurallar: what the contract says, and what is done before an event. */
+const PackageRules = (): ReactElement => {
+  const { term } = useEngine();
+  const { program } = useSalon();
+  const contract = useNumberSettings(PACKAGES);
+  const steps = useEventSteps();
+  return (
+    <RulesPanel
+      sections={[
+        { id: "contract", label: "Sözleşme", ...contract },
+        ...(program.isModuleOn("leads")
+          ? [
+              {
+                id: "event-steps",
+                label: `${term("eventFile")} adımları`,
+                description: "Yeni dosya bu adımlarla açılır.",
+                ...steps,
+              },
+            ]
+          : []),
+      ]}
+    />
+  );
+};
+
+/** What the salon sells ready, the kinds of events and the rules. */
+const PANELS: Readonly<Partial<Record<PackagesTab, ReactNode>>> = {
+  templates: <PackageTemplateList />,
+  "event-kinds": <ValueList record="event_kind" term="eventKind" />,
+  rules: <PackageRules />,
+};
+
 /** Paketler: those being used, the instalments to come, the frozen ones and the event files. */
 const PackagesPage = ({
   tab = "packages",
@@ -144,6 +179,7 @@ const PackagesPage = ({
   const { program, revision } = useSalon();
   const navigation = useNavigation<Route>();
   const open = useOpen();
+  const panel = PANELS[tab];
   const [search, setSearch] = useState("");
   const [isAddingEvent, setAddingEvent] = useState(false);
   const [isAddingOld, setAddingOld] = useState(false);
@@ -220,12 +256,12 @@ const PackagesPage = ({
   };
   const [active, frozen, finished, dues, openEvents] = counts.data ?? [];
   const EMPTY: Readonly<
-    Record<PackagesTab, { title: string; description?: string }>
+    Partial<Record<PackagesTab, { title: string; description?: string }>>
   > = {
     packages: {
       title: "Süren paket yok.",
       description:
-        "Seans paketini Paket sat ile satın; hazır paketlerinizi Ayarlar'da tanımlarsınız.",
+        "Seans paketini Paket sat ile satın; hazır paketlerinizi Şablonlar sekmesinde tanımlarsınız.",
     },
     events: {
       title: `Süren ${lower("eventFile")} yok.`,
@@ -243,7 +279,9 @@ const PackagesPage = ({
     <>
       <ListPage
         title={term("package.plural")}
-        primaryAction={tab === "events" ? newEvent : sell}
+        {...(panel === undefined
+          ? { primaryAction: tab === "events" ? newEvent : sell }
+          : { panel })}
         tabs={{
           items: [
             {
@@ -275,6 +313,11 @@ const PackagesPage = ({
               label: "Bitenler",
               count: finished?.total ?? null,
             },
+            { id: "templates", label: "Şablonlar" },
+            ...(hasEvents
+              ? [{ id: "event-kinds", label: term("eventKind.plural") }]
+              : []),
+            { id: "rules", label: "Kurallar" },
           ],
           activeId: tab,
           onChange: (id) => {
@@ -290,14 +333,18 @@ const PackagesPage = ({
               ? "Ad"
               : "Ad ya da paket",
         }}
-        moreActions={[
-          {
-            id: "old",
-            label: "Önceden satılmış paket ekle",
-            isWrite: true,
-            onSelect: () => setAddingOld(true),
-          },
-        ]}
+        moreActions={
+          panel !== undefined
+            ? []
+            : [
+                {
+                  id: "old",
+                  label: "Önceden satılmış paket ekle",
+                  isWrite: true,
+                  onSelect: () => setAddingOld(true),
+                },
+              ]
+        }
         footer={{
           count: countText(
             current.data,
@@ -315,6 +362,7 @@ const PackagesPage = ({
         isFiltered={search !== ""}
         onClearFilter={() => setSearch("")}
         empty={{
+          title: "",
           ...EMPTY[tab],
           ...(tab === "packages"
             ? { action: sell }

@@ -45,12 +45,13 @@ const HELP: readonly HelpArticle<Route>[] = [
         Yapılan işin ayrıntısını Kart ekle ile yazın; önceki üç kart yanında
         durur ve yeni karta kopyalanabilir. Form imzala ile onam ve sağlık
         formunu ekranda imzalatın ya da yazdırıp kâğıtta imzalatın. Kart ve form
-        alanlarını Ayarlar &gt; Kartlar ve formlar&apos;da değiştirirsiniz.
+        alanlarını Müşteriler &gt; Kartlar ve Formlar sekmelerinde
+        değiştirirsiniz.
       </p>
     ),
     keywords: ["kart", "formül", "onam", "form", "imza"],
     screens: ["appointment", "client", "sign"],
-    route: { view: "settings", section: "cards" },
+    route: { view: "clients", tab: "cards" },
   },
   {
     id: "package",
@@ -92,7 +93,7 @@ const HELP: readonly HelpArticle<Route>[] = [
         Program dolgusu gelen, boyası geçen, paketi biten ya da uzun süredir
         gelmeyen müşterileri listeler. Arayın, sonucu yazın ya da doğrudan
         randevu verin. Yeni soranları Başvurular&apos;a ekleyin. Kuralların
-        süresini Ayarlar &gt; Takip kuralları&apos;nda değiştirirsiniz.
+        süresini Takip &gt; Kurallar&apos;da değiştirirsiniz.
       </p>
     ),
     keywords: ["takip", "arama", "başvuru", "gelmeyen"],
@@ -120,8 +121,8 @@ const HELP: readonly HelpArticle<Route>[] = [
     summary: "Personel > çalışan: hesabı ve ödemeleri tek yerde.",
     body: (
       <p>
-        Prim kuralı Ayarlar &gt; Prim kuralları&apos;ndadır. Ay bitince Personel
-        &gt; Diğer işlemler &gt; Ayın primini hesapla ile tutarları kontrol edip
+        Prim kuralı Personel &gt; Kurallar&apos;dadır. Ay bitince Personel &gt;
+        Diğer işlemler &gt; Ayın primini hesapla ile tutarları kontrol edip
         onaylayın; prim çalışanın alacağına yazılır. Avans ve maaşı çalışanın
         sayfasında Ödeme yap ile yazın.
       </p>

@@ -400,7 +400,7 @@ const registerCareOutputs = (
       if (services.length === 0)
         throw salonError(
           "INVALID",
-          "Bu randevunun hizmetlerinde bakım metni yok; Ayarlar › Hizmetler'den yazın."
+          "Bu randevunun hizmetlerinde bakım metni yok; Hizmetler › Bilgilendirme'den yazın."
         );
       return {
         company,

@@ -134,6 +134,7 @@ const CARD_FIELDS = [
 ] as const;
 /** What an invoice's e-document needs of the client, in its own dialog. */
 const INVOICE_FIELDS = [
+  "e_invoice",
   "tax_number",
   "tax_office",
   "address",

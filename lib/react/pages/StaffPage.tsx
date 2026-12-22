@@ -3,6 +3,7 @@ import {
   ContentCard,
   ListPage,
   RecordPage,
+  RulesPanel,
   TableCard,
   useNavigation,
   WriteButton,
@@ -41,12 +42,13 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
 import { act, countText, LIST_LIMIT, useSave, useStaff } from "../kit";
 import type { Page } from "../kit";
+import { CommissionRuleList, SkillList, ValueList } from "../lists";
 import { Personnel } from "../personnel";
 import type { Route, StaffTab } from "../routes";
 
@@ -108,6 +110,25 @@ const useNames = (channel: string): ((id: string) => string) => {
 const remainingText = (remaining: number): string =>
   remaining < 0 ? `${formatMoney(-remaining)} borçlu` : formatMoney(remaining);
 
+/** What a person may be and can do, and what they earn by. */
+const PANELS: Readonly<Partial<Record<StaffTab, ReactNode>>> = {
+  roles: <ValueList record="staff_role" term="staffRole" />,
+  skills: <SkillList />,
+  rules: (
+    <RulesPanel
+      sections={[
+        {
+          id: "commission",
+          label: "Prim kuralları",
+          description:
+            "Bir işe birden çok kural uyarsa en dar kapsamlı olan sayılır.",
+          content: <CommissionRuleList />,
+        },
+      ]}
+    />
+  ),
+};
+
 /** Personel: who works here with what they are owed, who left, and the prim periods. */
 const StaffPage = ({
   tab = "people",
@@ -119,6 +140,7 @@ const StaffPage = ({
   const [search, setSearch] = useState("");
   const { program } = useSalon();
   const isActive = tab !== "left";
+  const panel = PANELS[tab];
   const [isAdding, setAdding] = useState(false);
   const roleOf = useNames("core.staff-role");
   const read = (
@@ -158,7 +180,7 @@ const StaffPage = ({
     <>
       <ListPage
         title={term("staff.plural")}
-        primaryAction={newOne}
+        {...(panel === undefined ? { primaryAction: newOne } : { panel })}
         moreActions={
           program.isModuleOn("commission")
             ? [
@@ -189,6 +211,11 @@ const StaffPage = ({
               label: "Ayrılanlar",
               count: counts.data?.[1].total ?? null,
             },
+            { id: "roles", label: term("staffRole.plural") },
+            { id: "skills", label: term("skill.plural") },
+            ...(program.isModuleOn("commission")
+              ? [{ id: "rules", label: "Kurallar" }]
+              : []),
           ],
           activeId: tab,
           onChange: (id) =>

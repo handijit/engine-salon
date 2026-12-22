@@ -8,7 +8,7 @@ const APPOINTMENT_STATUSES = Object.freeze([
   { value: "confirmed", label: "Teyit edildi" },
   { value: "arrived", label: "Geldi" },
   { value: "in_service", label: "Hizmette" },
-  { value: "completed", label: "Kasaya gönderildi" },
+  { value: "completed", label: "Ödeme bekliyor" },
   { value: "invoiced", label: "Ödendi" },
   { value: "no_show", label: "Gelmedi" },
   { value: "cancelled", label: "İptal" },

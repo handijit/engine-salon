@@ -65,6 +65,42 @@ const visit =
     await click(page, "Randevuyu aç");
   };
 
+/** The small lists and the rules beside a page's records: its menu item, its tab, its dialogs. */
+const PANELS: readonly (readonly [string, string, ...string[]])[] = [
+  ["Takvim", "İptal ve erteleme nedenleri", "İptal nedeni ekle"],
+  ["Takvim", "Kurallar", "Kapalı gün ekle"],
+  ["Müşteriler", "Kartlar", "Kart ekle"],
+  ["Müşteriler", "Formlar", "Form ekle"],
+  ["Müşteriler", "Uyarı türleri", "Uyarı türü ekle"],
+  ["Müşteriler", "Geliş kanalları", "Geliş kanalı ekle"],
+  ["Müşteriler", "Fotoğraf açıları", "Fotoğraf açısı ekle"],
+  ["Müşteriler", "Kurallar"],
+  ["Takip", "Çekinceler", "Çekince ekle"],
+  ["Takip", "Kaybetme nedenleri", "Kaybetme nedeni ekle"],
+  ["Takip", "Kurallar"],
+  ["Paketler", "Şablonlar", "Paket şablonu ekle"],
+  ["Paketler", "Organizasyon türleri", "Organizasyon türü ekle"],
+  ["Paketler", "Kurallar"],
+  ["Personel", "Görevler", "Görev ekle"],
+  ["Personel", "Yetkinlikler", "Yetkinlik ekle"],
+  ["Personel", "Kurallar", "Prim kuralı ekle"],
+  ["Hizmetler", "Hizmet setleri", "Hizmet seti ekle"],
+  ["Hizmetler", "Bölgeler", "Bölge ekle"],
+  ["Hizmetler", "Hizmet grupları", "Hizmet grubu ekle"],
+  ["Hizmetler", "Kurallar", "Aralık kuralı ekle"],
+  ["Yer ve cihazlar", "Yer ve cihazlar", "Yer ya da cihaz ekle"],
+  ["Yer ve cihazlar", "Cilt tipleri", "Cilt tipi ekle"],
+];
+/** Ayarlar's closed list. */
+const SETTINGS = [
+  "Firma",
+  "Mesaj metinleri",
+  "İçe ve dışa aktarma",
+  "Yedekleme",
+  "Örnek veri",
+  "Lisans",
+] as const;
+
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
@@ -102,9 +138,11 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         more("İptal et"),
       ],
     },
+    { name: "Gelen randevu", open: visit(/Ayşe Yılmaz/) },
     {
       name: "Süren randevu",
-      open: visit(/Ayşe Yılmaz/),
+      open: visit(/Ceren Aktaş/),
+      dialogs: [dialog("Yaz")],
     },
     {
       name: "Kasa",
@@ -208,14 +246,14 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Başvuru",
       open: opening("Takip", /Merve Kılıç/, /^Başvurular/),
-      dialogs: [dialog("Ön görüşme yaz"), more("Düzenle"), more("Kaybedildi")],
+      dialogs: [more("Ön görüşme yaz"), more("Düzenle"), more("Kaybedildi")],
     },
     {
       name: "Paketler",
       open: { menu: "Paketler" },
       tabs: [
         "Paketler",
-        "Organizasyon dosyaları",
+        "Organizasyonlar",
         "Taksitler",
         "Dondurulanlar",
         "Bitenler",
@@ -327,6 +365,15 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
           .click();
       },
     },
+    {
+      name: "Hizmetler",
+      open: { menu: "Hizmetler" },
+      dialogs: [
+        dialog("Yeni hizmet"),
+        dialog("Adımlar ve malzeme"),
+        dialog("Bilgilendirme"),
+      ],
+    },
     { name: "Raporlar", open: { menu: "Raporlar" } },
     ...[
       "Gün sonu kasa özeti",
@@ -341,31 +388,15 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         await click(asPage(page), new RegExp(`^${name}`));
       },
     })),
-    ...[
-      ["Firma"],
-      ["Çalışma saatleri", "Kapalı gün ekle"],
-      ["Yer ve cihazlar", "Yer ya da cihaz ekle"],
-      ["Hizmetler", "Hizmet ekle", "Adımlar ve malzeme", "Bilgilendirme"],
-      ["Hizmet setleri", "Hizmet seti ekle"],
-      ["Bölgeler", "Bölge ekle"],
-      ["Aralık kuralları", "Aralık kuralı ekle"],
-      ["Paket şablonları", "Paket şablonu ekle"],
-      ["Yetkinlikler", "Yetkinlik ekle"],
-      ["Listeler", "Hizmet grubu ekle"],
-      ["Prim kuralları", "Prim kuralı ekle"],
-      ["Kartlar ve formlar", "Kart ekle", "Form ekle"],
-      ["Takip kuralları"],
-      ["Organizasyon dosyası adımları"],
-      ["Kasa"],
-      ["Mesaj metinleri"],
-      ["İçe ve dışa aktarma"],
-      ["Örnek veri"],
-      ["Yedekleme"],
-      ["Lisans"],
-    ].map(([name = "", ...dialogs]) => ({
-      ...section(name),
+    ...PANELS.map(([item, name, ...dialogs]) => ({
+      name: `${item}: ${name}`,
+      open: async (page: QaPage) => {
+        await menu(asPage(page), item);
+        await tab(asPage(page), new RegExp(`^${name}`));
+      },
       dialogs: dialogs.map((each) => dialog(each)),
     })),
+    ...SETTINGS.map(section),
   ].map((route) => (hasDialogs ? route : { ...route, dialogs: [] }));
 
 /** Where a tile of Bugün lands: the list its number counts. */
@@ -383,7 +414,6 @@ const allow = [
   /· Kart$/u,
   "Kart (TL)",
   "Kartlar",
-  "Kartlar ve formlar",
   "Kart ekle",
   "Renk kartı",
 ];

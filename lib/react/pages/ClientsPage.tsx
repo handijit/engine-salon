@@ -3,20 +3,82 @@ import {
   DebtorsTable,
   formatBalance,
   ListPage,
+  RulesPanel,
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import { DataTable, formatPhone, StatusBadge } from "@handijitcom/ui";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
+import type { SalonModule } from "@handijitcom/engine-salon";
 import { NewClientDialog } from "../dialogs/client";
+import { useSalon } from "../context";
 import { countText, LIST_LIMIT } from "../kit";
 import type { ClientRow, Page } from "../kit";
+import { CardTemplateList, FormTemplateList, ValueList } from "../lists";
 import type { ClientsTab, Route } from "../routes";
+import { usePublishPlace } from "../rules/values";
 
 type Debtor = Omit<DebtorRow, "account"> & { readonly client: string };
+
+/** Müşteriler › Kurallar: where the photos the clients allowed are shown. */
+const ClientRules = (): ReactElement => {
+  const place = usePublishPlace();
+  return (
+    <RulesPanel
+      sections={[{ id: "photos", label: "Fotoğraf izni", ...place }]}
+    />
+  );
+};
+
+/** The page's small lists and its rules, each with its module. */
+const PANELS: readonly {
+  readonly id: ClientsTab;
+  readonly module: SalonModule;
+  /** Its own name, or the engine's word. */
+  readonly label?: string;
+  readonly term?: string;
+  readonly content: ReactNode;
+}[] = [
+  {
+    id: "cards",
+    module: "cards",
+    label: "Kartlar",
+    content: <CardTemplateList />,
+  },
+  {
+    id: "forms",
+    module: "documents",
+    label: "Formlar",
+    content: <FormTemplateList />,
+  },
+  {
+    id: "alert-kinds",
+    module: "party",
+    term: "alertKind.plural",
+    content: <ValueList record="alert_kind" term="alertKind" />,
+  },
+  {
+    id: "source-channels",
+    module: "party",
+    term: "sourceChannel.plural",
+    content: <ValueList record="source_channel" term="sourceChannel" />,
+  },
+  {
+    id: "photo-angles",
+    module: "attachments",
+    term: "photoAngle.plural",
+    content: <ValueList record="photo_angle" term="photoAngle" />,
+  },
+  {
+    id: "rules",
+    module: "documents",
+    label: "Kurallar",
+    content: <ClientRules />,
+  },
+];
 
 /** Müşteriler: everyone who came, and those who owe. */
 const ClientsPage = ({
@@ -26,6 +88,9 @@ const ClientsPage = ({
 }): ReactElement => {
   const { call, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const { program } = useSalon();
+  const panels = PANELS.filter(({ module }) => program.isModuleOn(module));
+  const panel = panels.find(({ id }) => id === tab);
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
   const counts = useLoad(async () => {
@@ -53,7 +118,7 @@ const ClientsPage = ({
         : Promise.resolve(null),
     [tab, search]
   );
-  const current = tab === "clients" ? clients : debtors;
+  const current = tab === "debtors" ? debtors : clients;
   const newClient = {
     label: `Yeni ${lower("client")}`,
     onClick: () => setAdding(true),
@@ -62,7 +127,9 @@ const ClientsPage = ({
     <>
       <ListPage
         title={term("client.plural")}
-        primaryAction={newClient}
+        {...(panel === undefined
+          ? { primaryAction: newClient }
+          : { panel: panel.content })}
         tabs={{
           items: [
             {
@@ -75,6 +142,10 @@ const ClientsPage = ({
               label: "Borçlular",
               count: counts.data?.debtors ?? null,
             },
+            ...panels.map(({ id, label, term: word = "" }) => ({
+              id,
+              label: label ?? term(word),
+            })),
           ],
           activeId: tab,
           onChange: (id) => {
@@ -95,7 +166,7 @@ const ClientsPage = ({
         isFiltered={search !== ""}
         onClearFilter={() => setSearch("")}
         empty={
-          tab === "clients"
+          tab !== "debtors"
             ? {
                 title: `Henüz ${lower("client")} yok.`,
                 description:
@@ -109,7 +180,7 @@ const ClientsPage = ({
         }
         testId="clients"
       >
-        {tab === "clients" ? (
+        {tab !== "debtors" ? (
           <DataTable<ClientRow>
             label={term("client.plural")}
             rows={clients.data?.rows ?? []}

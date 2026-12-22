@@ -3,14 +3,14 @@ import {
   engineProgramOptions,
 } from "@handijitcom/app-kit/program";
 import type { ProgramOptions } from "@handijitcom/app-kit/program";
+import { createAttachmentExtension } from "@handijitcom/domain-attachment/electron";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
 import {
   OUTPUT_NAMES,
   SALON_BRIDGE_CHANNELS,
   SALON_CHANNELS,
 } from "@handijitcom/engine-salon";
-
-import { createAttachmentExtension } from "./attachments";
+import { app, nativeImage, shell } from "electron";
 
 type SalonProgramOptions = ReturnType<typeof engineProgramOptions> &
   Required<Pick<ProgramOptions, "outputs" | "extension" | "jobs">>;
@@ -33,7 +33,10 @@ const salonProgramOptions = (
       SALON_BRIDGE_CHANNELS.attachments,
     ],
     outputs: () => ({ titleOf: (output: string) => OUTPUT_NAMES[output] }),
-    extension: createAttachmentExtension(),
+    extension: createAttachmentExtension({
+      channel: SALON_BRIDGE_CHANNELS.attachments,
+      electron: { app, nativeImage, shell },
+    }),
     jobs: (data) =>
       createOperationJobs(
         data,

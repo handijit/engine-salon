@@ -44,6 +44,8 @@ import { ProductsPage } from "./pages/ProductsPage";
 import { ReceiptPage } from "./pages/ReceiptPage";
 import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
 import { SellPackagePage } from "./pages/SellPackagePage";
+import { PlacesPage } from "./pages/PlacesPage";
+import { ServicesPage } from "./pages/ServicesPage";
 import { SettingsScreen } from "./pages/SettingsScreen";
 import { SignPage } from "./pages/SignPage";
 import { EmployeePage, StaffPage } from "./pages/StaffPage";
@@ -321,6 +323,10 @@ const SalonProgram: FC<SalonProgramProps> = ({
         return <CommissionPeriodsPage />;
       case "employee":
         return <EmployeePage key={route.id} {...omit(route, "view")} />;
+      case "services":
+        return <ServicesPage key={imports} {...omit(route, "view")} />;
+      case "places":
+        return <PlacesPage {...omit(route, "view")} />;
       case "reports":
         return <ReportsScreen />;
       case "report":

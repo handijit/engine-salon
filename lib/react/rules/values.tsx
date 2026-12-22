@@ -13,7 +13,6 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { ReactNode } from "react";
 
 import { NumberField } from "../number-field";
 
@@ -77,10 +76,9 @@ const PACKAGES: readonly NumberSetting[] = [
   },
 ];
 
-/** A section of numbers; what else stands in it is under them. */
+/** A section of numbers. */
 const useNumberSettings = (
-  numbers: readonly NumberSetting[],
-  more: ReactNode = null
+  numbers: readonly NumberSetting[]
 ): SettingsSectionState => {
   const settings = useSettingsForm<Readonly<Record<string, number | null>>>({
     keys: numbers.map(({ key }) => key),
@@ -133,14 +131,13 @@ const useNumberSettings = (
             )}
           </FormGridItem>
         ))}
-        {more !== null && <FormGridItem span={12}>{more}</FormGridItem>}
       </FormGrid>
     ),
   };
 };
 
 /** Where the photos a client allowed are shown: the permission form names it. */
-const usePublishPlace = (more: ReactNode): SettingsSectionState => {
+const usePublishPlace = (): SettingsSectionState => {
   const KEY = "documents.publishPlace";
   const settings = useSettingsForm<{ readonly place: string }>({
     keys: [KEY],
@@ -153,7 +150,6 @@ const usePublishPlace = (more: ReactNode): SettingsSectionState => {
     onSave: settings.save,
     content: (
       <FormGrid>
-        <FormGridItem span={12}>{more}</FormGridItem>
         <FormGridItem span={12}>
           <Field
             label="Fotoğrafların paylaşıldığı yer"

@@ -14,9 +14,12 @@ const HOST = join(import.meta.dirname, "..");
 export const launchHost = async ({
   folder = mkdtempSync(join(tmpdir(), "qa-")),
   switches = [],
+  isOffline = false,
 }: {
   readonly folder?: string;
   readonly switches?: readonly string[];
+  /** The computer has no internet (S15): every request of the program fails. */
+  readonly isOffline?: boolean;
 } = {}): Promise<{
   app: ElectronApplication;
   page: Page;
@@ -34,6 +37,10 @@ export const launchHost = async ({
     // A host that throws at load never opens a window: say so soon.
     timeout: 30_000,
   });
+  if (isOffline)
+    await app.evaluate(({ session }) => {
+      session.defaultSession.enableNetworkEmulation({ offline: true });
+    });
   return { app, page: await app.firstWindow(), folder };
 };
 
