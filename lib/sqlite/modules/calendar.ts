@@ -23,8 +23,9 @@ import { needClient } from "../client-row";
 import type { Appointments } from "../appointments";
 import type { PlanItem } from "../planner";
 import { day, id, nothing } from "../input";
-import { tableRecord } from "../table-record";
+import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
+import { SALON_TABLE } from "../schema";
 
 const wallTime = z
   .string()
@@ -88,7 +89,7 @@ const STAFF = (of: string): string => `(SELECT group_concat(name, ', ') FROM (
 /** The appointments as a list shows them; they are booked and closed by the operations below. */
 const appointmentRecord = ({ data }: SalonWorld): RecordService => {
   const record = tableRecord(data, {
-    table: "appointment",
+    table: SALON_TABLE.appointment,
     joins: `JOIN scheduling_appointment s ON s.id = t.scheduling_appointment_id
       LEFT JOIN salon_client k ON k.id = t.client_id
       LEFT JOIN party_contact c ON c.id = k.contact_id`,

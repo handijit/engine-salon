@@ -141,12 +141,14 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
               toolbar: (
                 <>
                   <WriteButton
+                    type="button"
                     variant={UIVariant.GHOST}
                     onClick={() => setAddingOld(true)}
                   >
                     Eski kaydı ekle
                   </WriteButton>
                   <WriteButton
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     onClick={() =>
                       setWriting({
@@ -211,6 +213,7 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
               isPrintHidden: true,
               render: (row) => (
                 <Button
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={(event) => {
@@ -314,6 +317,7 @@ const VisitCards = ({
           actions={
             card.card !== null ? (
               <WriteButton
+                type="button"
                 variant={UIVariant.SECONDARY}
                 size={UISize.SMALL}
                 onClick={() => setWriting({ card: card.card as string })}
@@ -324,6 +328,7 @@ const VisitCards = ({
               <>
                 {card.recent.some(({ isOld }) => !isOld) && (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.SMALL}
                     onClick={() =>
@@ -338,6 +343,7 @@ const VisitCards = ({
                   </WriteButton>
                 )}
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.SMALL}
                   onClick={() => setWriting(inputOf(card))}

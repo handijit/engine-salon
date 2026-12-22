@@ -152,6 +152,7 @@ const useHoursSettings = (): SettingsSectionState => {
               title="Kapalı günler"
               toolbar={
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.SMALL}
                   onClick={() => setAdding(true)}
@@ -186,6 +187,7 @@ const useHoursSettings = (): SettingsSectionState => {
                     srLabel: "İşlemler",
                     render: (row) => (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.XSMALL}
                         onClick={() =>

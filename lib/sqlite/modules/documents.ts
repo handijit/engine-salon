@@ -16,7 +16,7 @@ import type { FormKeeper } from "../form-keeper";
 import { id } from "../input";
 import { freeName, named } from "../names";
 import { SALON_TABLE } from "../schema";
-import { replaceChildren, tableRecord } from "../table-record";
+import { replaceChildren, tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
 
 /** A signature's picture, as the signature field gives it. */
@@ -56,7 +56,7 @@ const documentsModule = (
   const forms = bridge(
     FORM,
     tableRecord(data, {
-      table: "form_template",
+      table: SALON_TABLE.form_template,
       select: `t.name AS name, t.kind AS kind, NULLIF(t.body_text, '') AS body,
         t.revision_no AS revision, t.dynamicform_template_id AS template`,
       filters: { kind: "t.kind" },
@@ -114,7 +114,7 @@ const documentsModule = (
       saved: (formId, { value }) => {
         replaceChildren(
           data,
-          "service_form",
+          SALON_TABLE.service_form,
           { form_id: formId },
           ["service_id"],
           ((value("services") ?? []) as readonly Record<string, unknown>[]).map(

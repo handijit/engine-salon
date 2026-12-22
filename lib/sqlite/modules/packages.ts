@@ -20,8 +20,9 @@ import { day, id, reason } from "../input";
 import { ownerOf, packageStatusSql, SESSION } from "../packages";
 import type { PackageRow, Packages } from "../packages";
 import { PAY_METHODS } from "../receipts";
-import { tableRecord } from "../table-record";
+import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
+import { SALON_TABLE } from "../schema";
 
 /** An instalment is near this many days before its day. */
 const NEAR_DAYS = 7;
@@ -31,7 +32,7 @@ const packageRecord = ({ clock, data }: SalonWorld): RecordService => {
   const status = (): string =>
     packageStatusSql(clock.today()).replaceAll("k.status", "t.status");
   return tableRecord(data, {
-    table: "package",
+    table: SALON_TABLE.package,
     joins: `JOIN salon_package_state z ON z.package_id = t.id
       JOIN salon_client c ON c.id = t.client_id JOIN party_contact p ON p.id = c.contact_id`,
     select:

@@ -421,6 +421,7 @@ const FollowupsPage = ({
                   view === "done" ? (
                     row.status === "booked" ? null : (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.XSMALL}
                         onClick={(event) => {
@@ -442,6 +443,7 @@ const FollowupsPage = ({
                     <span className="salon-actions">
                       {hasCalendar && row.client !== null && (
                         <WriteButton
+                          type="button"
                           variant={UIVariant.SECONDARY}
                           size={UISize.XSMALL}
                           onClick={(event) => {
@@ -453,6 +455,7 @@ const FollowupsPage = ({
                         </WriteButton>
                       )}
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         size={UISize.XSMALL}
                         onClick={(event) => {
@@ -463,6 +466,7 @@ const FollowupsPage = ({
                         Sonuç yaz
                       </WriteButton>
                       <Button
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.XSMALL}
                         onClick={(event) => {
@@ -484,6 +488,7 @@ const FollowupsPage = ({
                         Mesaj yaz
                       </Button>
                       <WriteButton
+                        type="button"
                         variant={UIVariant.GHOST}
                         size={UISize.XSMALL}
                         onClick={(event) => {

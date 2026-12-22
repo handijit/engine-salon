@@ -11,7 +11,7 @@ import { z } from "zod";
 import type { StaffWork } from "../hooks";
 import { day, id } from "../input";
 import { SALON_TABLE } from "../schema";
-import { replaceChildren } from "../table-record";
+import { replaceChildren } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
 
 type HoursRow = {
@@ -144,7 +144,7 @@ const employeeRecord = ({
         if (values["devices"] !== undefined)
           replaceChildren(
             data,
-            "device_permit",
+            SALON_TABLE.device_permit,
             { staff_id: staffId },
             ["resource_id"],
             (values["devices"] as readonly string[]).map((resource) => ({

@@ -10,7 +10,7 @@ import type { LeadStage } from "@handijitcom/engine-salon";
 
 import type { Appointments } from "./appointments";
 import { SALON_TABLE } from "./schema";
-import { replaceChildren, tableRecord } from "./table-record";
+import { replaceChildren, tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "./world";
 
 const LEAD_TYPE = "salon_lead";
@@ -159,7 +159,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
   };
 
   const leadRecord = tableRecord(data, {
-    table: "lead",
+    table: SALON_TABLE.lead,
     select: `c.name AS name, c.phone_e164 AS phone, t.source_channel_code AS source_channel,
       NULLIF(t.campaign_code, '') AS campaign, t.interest_service_ids_json AS interests_json,
       t.assigned_staff_id AS staff, NULLIF(f.note, '') AS note, f.stage AS stage,
@@ -290,7 +290,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
 
   // --- Consultations -----------------------------------------------------------------------------
   const consultationRecord = tableRecord(data, {
-    table: "consultation",
+    table: SALON_TABLE.consultation,
     select: `t.lead_id AS lead, t.client_id AS client, c.name AS person,
       t.consulted_on AS consulted_on, t.staff_id AS staff,
       t.recommended_json AS recommended_json, t.quote_amount AS quote,
@@ -407,7 +407,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
     );
 
   const eventRecord = tableRecord(data, {
-    table: "event_file",
+    table: SALON_TABLE.event_file,
     select: `t.client_id AS client, c.name AS client_name, t.kind_code AS event_kind,
       t.event_on AS event_on, t.event_time AS event_time, NULLIF(t.venue, '') AS venue,
       t.trial_on AS trial_on, t.package_amount AS amount, t.deposit_amount AS deposit,
@@ -513,7 +513,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       const eventOn = value("event_on") as string;
       replaceChildren(
         data,
-        "event_person",
+        SALON_TABLE.event_person,
         { event_file_id: eventId },
         ["name", "service_id"],
         (

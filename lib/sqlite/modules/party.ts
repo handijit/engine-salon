@@ -16,7 +16,7 @@ import type { ClientAccount } from "../account";
 import type { ClientAlert, ClientKeys } from "../hooks";
 import { day, id, reason } from "../input";
 import { SALON_TABLE } from "../schema";
-import { tableRecord } from "../table-record";
+import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
 
 /** The person a client prefers (`salon_client_staff`), at most one. */
@@ -162,7 +162,7 @@ const clientRecord = ({
 /** The alerts a client's appointment brings up. */
 const alertRecord = ({ clock, data }: SalonWorld): RecordService =>
   tableRecord(data, {
-    table: "client_alert",
+    table: SALON_TABLE.client_alert,
     select: `t.client_id AS client, t.kind_code AS alert_kind, t.body AS body,
       t.requires_ack AS requires_ack, t.opened_on AS opened_on,
       t.closed_at IS NULL AS is_open, NULLIF(t.close_reason, '') AS close_reason`,

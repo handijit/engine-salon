@@ -80,6 +80,7 @@ const RemindersDrawer = ({
               isAlwaysVisible: true,
               render: (row) => (
                 <Button
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={() =>

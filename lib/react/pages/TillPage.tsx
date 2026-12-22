@@ -336,6 +336,7 @@ const TillPage = ({
                     isAlwaysVisible: true,
                     render: (row) => (
                       <WriteButton
+                        type="button"
                         variant={UIVariant.SECONDARY}
                         size={UISize.XSMALL}
                         onClick={(event) => {

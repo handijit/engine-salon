@@ -440,6 +440,7 @@ const VisitBody = ({
                     render: (row: VisitStep) =>
                       row.status === "done" ? null : (
                         <WriteButton
+                          type="button"
                           variant={UIVariant.SECONDARY}
                           size={UISize.XSMALL}
                           onClick={() =>
@@ -490,6 +491,7 @@ const VisitBody = ({
                 render: (row) =>
                   row.signing === null && appointment.client !== null ? (
                     <WriteButton
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       size={UISize.XSMALL}
                       onClick={() =>

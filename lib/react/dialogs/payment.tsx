@@ -90,6 +90,7 @@ const PaymentDialog = ({
         : {
             footerNote: (
               <WriteButton
+                type="button"
                 variant={UIVariant.DANGER}
                 onClick={() => setReversing(true)}
               >

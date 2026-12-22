@@ -222,6 +222,7 @@ const PlaceSettings = (): ReactElement => {
             render: (row) =>
               row.kind !== "device" ? null : (
                 <WriteButton
+                  type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={(event) => {

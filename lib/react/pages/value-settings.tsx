@@ -252,6 +252,7 @@ const useEventSteps = (): SettingsSectionState => {
                 isAlwaysVisible: true,
                 render: ({ index }) => (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.XSMALL}
                     onClick={() =>
@@ -276,6 +277,7 @@ const useEventSteps = (): SettingsSectionState => {
         )}
         <FormGridItem span={12}>
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() =>
               settings.setForm([...steps, { title: "", days: null }])

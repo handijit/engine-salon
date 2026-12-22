@@ -170,6 +170,7 @@ const DayEndWizard = (): ReactElement => {
           title="Ortak bahşiş"
           actions={
             <Button
+              type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.MEDIUM}
               onClick={() => setSharing(true)}

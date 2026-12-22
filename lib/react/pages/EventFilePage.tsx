@@ -373,6 +373,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
                                 isPrintHidden: true,
                                 render: (step: Step) => (
                                   <WriteButton
+                                    type="button"
                                     variant={
                                       step.isDone
                                         ? UIVariant.GHOST

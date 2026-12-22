@@ -594,6 +594,7 @@ const SummaryTab = ({
           title={`${alert.kind} · ${formatDay(alert.openedOn)}`}
           action={
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.XSMALL}
               onClick={() => onCloseAlert(alert)}
@@ -689,6 +690,7 @@ const SummaryTab = ({
                 isPrintHidden: true,
                 render: (row) => (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.XSMALL}
                     onClick={(event) => {
@@ -847,6 +849,7 @@ const PackagesTab = ({ client }: { readonly client: string }): ReactElement => {
       title={term("package.plural")}
       toolbar={
         <WriteButton
+          type="button"
           variant={UIVariant.SECONDARY}
           size={UISize.SMALL}
           onClick={() => navigation.navigate({ view: "package-sell", client })}
@@ -998,6 +1001,7 @@ const AccountTab = ({
                 isPrintHidden: true,
                 render: (row) => (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={() => onDue(row)}
@@ -1046,6 +1050,7 @@ const AccountTab = ({
                 render: (row) =>
                   row.status === "held" ? (
                     <WriteButton
+                      type="button"
                       variant={UIVariant.SECONDARY}
                       size={UISize.XSMALL}
                       onClick={(event) => {

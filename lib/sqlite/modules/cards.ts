@@ -9,8 +9,9 @@ import type { Cards } from "../cards";
 import type { FormKeeper } from "../form-keeper";
 import { id } from "../input";
 import { freeName, named } from "../names";
-import { replaceChildren, tableRecord } from "../table-record";
+import { replaceChildren, tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
+import { SALON_TABLE } from "../schema";
 
 /** How many cards stand side by side. */
 const RECENT = 3;
@@ -20,7 +21,7 @@ const templateRecord = (
   keeper: FormKeeper
 ): RecordService =>
   tableRecord(data, {
-    table: "card_template",
+    table: SALON_TABLE.card_template,
     select: `t.name AS name, t.kind AS kind, t.dynamicform_template_id AS template,
       t.has_materials AS has_materials, t.prefill_from_last AS prefill,
       t.reason_on_change AS reason_on_change, t.per_attribute AS per_attribute`,
@@ -60,7 +61,7 @@ const templateRecord = (
     saved: (templateId, { value }) => {
       replaceChildren(
         data,
-        "service_card",
+        SALON_TABLE.service_card,
         { template_id: templateId },
         ["service_id"],
         (
@@ -91,7 +92,7 @@ const templateRecord = (
 
 const cardRecord = ({ data }: SalonWorld): RecordService =>
   tableRecord(data, {
-    table: "card",
+    table: SALON_TABLE.card,
     select: `t.card_on AS card_on, t.client_id AS client, t.template_id AS template,
       NULLIF(t.attribute_code, '') AS attribute, t.staff_id AS staff, t.summary AS summary,
       NULLIF(t.change_reason, '') AS change_reason, t.dynamicform_response_id IS NULL AS is_old`,

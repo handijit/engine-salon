@@ -12,8 +12,9 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 
 import { id } from "../input";
-import { tableRecord } from "../table-record";
+import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
+import { SALON_TABLE } from "../schema";
 
 /** The registry's type of a treatment device: its meter counts shots. */
 const DEVICE_TYPE = "salon_device";
@@ -49,7 +50,7 @@ const resourceRecord = ({
     });
 
   const record = tableRecord(data, {
-    table: "resource_profile",
+    table: SALON_TABLE.resource_profile,
     joins: "JOIN scheduling_resource r ON r.id = t.resource_id",
     select: `r.name AS name, t.kind_code AS kind, t.capacity AS capacity,
       t.prep_min AS prep_min, t.room_resource_id AS room, t.counter_limit AS counter_limit,

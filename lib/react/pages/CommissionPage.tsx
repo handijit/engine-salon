@@ -33,6 +33,7 @@ const CommissionPeriodsPage = (): ReactElement => {
       title="Prim dönemleri"
       actions={
         <WriteButton
+          type="button"
           onClick={() => navigation.navigate({ view: "commission" })}
         >
           Ayın primini hesapla

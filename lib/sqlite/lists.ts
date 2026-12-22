@@ -12,7 +12,7 @@ import type { ValueListCode, ValueSeed } from "@handijitcom/engine-salon";
 import { sortKeyTr } from "@handijitcom/tr";
 
 import { SALON_TABLE } from "./schema";
-import { tableRecord } from "./table-record";
+import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 
 /** The columns that keep a list's codes: an entry one of them names is not removed. */
 const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
@@ -182,7 +182,7 @@ const createLists = (data: DataContext): Lists => {
 
   const record: Lists["record"] = (list) =>
     tableRecord(data, {
-      table: "value_item",
+      table: SALON_TABLE.value_item,
       select: `t.label AS label, t.active AS active, t.code AS code,
         json_extract(t.attributes_json, '$.minutes') AS minutes`,
       where: `t.list_id = (SELECT id FROM salon_value_list WHERE code_key = '${uniqueKey(list)}' AND deleted_at IS NULL)`,

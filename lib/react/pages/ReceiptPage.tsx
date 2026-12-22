@@ -463,6 +463,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                                     {(line.usable !== null ||
                                       line.coverage === "package") && (
                                       <WriteButton
+                                        type="button"
                                         variant={UIVariant.SECONDARY}
                                         size={UISize.XSMALL}
                                         onClick={(event) => {
@@ -476,6 +477,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                                       </WriteButton>
                                     )}
                                     <WriteButton
+                                      type="button"
                                       variant={UIVariant.GHOST}
                                       size={UISize.XSMALL}
                                       onClick={(event) => {

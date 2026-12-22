@@ -431,6 +431,7 @@ const PackagesPage = ({
                 isPrintHidden: true,
                 render: (row) => (
                   <WriteButton
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={(event) => {
@@ -463,6 +464,7 @@ const PackagesPage = ({
                       render: (row: PackageRow) =>
                         isUsable(row.status) ? (
                           <Button
+                            type="button"
                             variant={UIVariant.GHOST}
                             size={UISize.XSMALL}
                             onClick={(event) => {

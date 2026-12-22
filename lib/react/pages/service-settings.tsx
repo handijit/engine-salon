@@ -94,6 +94,7 @@ const ServiceSettings = (): ReactElement => {
       <TableCard
         toolbar={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setDialog({ row: null, part: "card" })}
           >
@@ -147,6 +148,7 @@ const ServiceSettings = (): ReactElement => {
                       ] as const
                     ).map(([part, label]) => (
                       <WriteButton
+                        type="button"
                         key={part}
                         variant={UIVariant.SECONDARY}
                         size={UISize.XSMALL}

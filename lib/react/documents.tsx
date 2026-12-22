@@ -243,6 +243,7 @@ const ClientPhotos = ({
         testId="photo-compare"
         actions={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             size={UISize.SMALL}
             onClick={() => setAdding(true)}
@@ -330,6 +331,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
         title="Formlar"
         toolbar={
           <WriteButton
+            type="button"
             variant={UIVariant.SECONDARY}
             onClick={() => setChoosing(true)}
           >
@@ -384,6 +386,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
               render: (row) => (
                 <span className="salon-actions">
                   <Button
+                    type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={(event) => {
@@ -395,6 +398,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
                   </Button>
                   {row.status === "signed" && (
                     <WriteButton
+                      type="button"
                       variant={UIVariant.GHOST}
                       size={UISize.XSMALL}
                       onClick={(event) => {

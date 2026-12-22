@@ -141,6 +141,7 @@ const ServicePicker = ({
                 <li key={key}>
                   <span>{label}</span>
                   <Button
+                    type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.XSMALL}
                     onClick={() => onChange(remove())}

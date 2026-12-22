@@ -19,7 +19,7 @@ import { createPlanner } from "./planner";
 import type { LaidStep, PlanItem, Planner } from "./planner";
 import { SALON_TABLE } from "./schema";
 import { refreshStats } from "./stats";
-import { replaceChildren } from "./table-record";
+import { replaceChildren } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "./world";
 
 /** `salon_appointment` as the engine reads it. */
@@ -303,7 +303,7 @@ const createAppointments = (world: SalonWorld): Appointments => {
     });
     const ids = replaceChildren(
       data,
-      "appointment_step",
+      SALON_TABLE.appointment_step,
       { appointment_id: row.id },
       ["seq"],
       placed.steps.map((step, index) => ({

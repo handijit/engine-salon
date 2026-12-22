@@ -158,6 +158,7 @@ const Materials = ({
                     }
                   />
                   <Button
+                    type="button"
                     variant={UIVariant.GHOST}
                     size={UISize.XSMALL}
                     onClick={() =>

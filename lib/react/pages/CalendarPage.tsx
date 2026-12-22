@@ -159,6 +159,7 @@ const VisitDrawer = ({
         footer={
           <div className="salon-actions salon-actions--end">
             <Button
+              type="button"
               variant={UIVariant.GHOST}
               onClick={() => navigation.navigate({ view: "appointment", id })}
             >
@@ -166,6 +167,7 @@ const VisitDrawer = ({
             </Button>
             {nextStep !== null && (
               <WriteButton
+                type="button"
                 variant={UIVariant.PRIMARY}
                 isWrite={nextStep.isWrite === true}
                 onClick={nextStep.onClick}
@@ -297,6 +299,7 @@ const CalendarPage = ({ date }: { readonly date?: string }): ReactElement => {
           <>
             {isDay && (
               <Button
+                type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
                   void print({
@@ -310,18 +313,21 @@ const CalendarPage = ({ date }: { readonly date?: string }): ReactElement => {
               </Button>
             )}
             <Button
+              type="button"
               variant={UIVariant.SECONDARY}
               onClick={() => setReminding(true)}
             >
               Hatırlatılacaklar
             </Button>
             <WriteButton
+              type="button"
               variant={UIVariant.SECONDARY}
               onClick={() => walkIn({ onBooked: load.reload })}
             >
               Kapıdan gelen
             </WriteButton>
             <WriteButton
+              type="button"
               variant={UIVariant.PRIMARY}
               onClick={() => book({ startsAt: day < today ? today : day })}
             >

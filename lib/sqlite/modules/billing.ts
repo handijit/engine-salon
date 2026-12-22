@@ -32,9 +32,10 @@ import type { SessionBlocker } from "../hooks";
 import { day, id, kurus, nothing, reason } from "../input";
 import { PAY_METHODS } from "../receipts";
 import type { LineRow, ReceiptRow, Receipts } from "../receipts";
-import { tableRecord } from "../table-record";
+import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { Packages } from "../packages";
 import type { SalonWorld } from "../world";
+import { SALON_TABLE } from "../schema";
 
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
 const method = z.enum(PAY_METHODS);
@@ -58,7 +59,7 @@ const receiptRecord = (
     WHEN ${debtSql("u.due_on")} < '${clock.today()}' THEN 'overdue'
     ELSE 'credit' END`;
   const record = tableRecord(data, {
-    table: "receipt",
+    table: SALON_TABLE.receipt,
     joins: "JOIN commercialdocument_document d ON d.id = t.document_id",
     select:
       () => `COALESCE(d.number, '') AS number, d.date AS date, d.time AS time,

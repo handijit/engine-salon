@@ -236,10 +236,11 @@ const ReceiveGoods = (): ReactElement => {
       title="Mal kabul yap"
       actions={
         <span className="salon-actions">
-          <Button variant={UIVariant.SECONDARY} onClick={back}>
+          <Button type="button" variant={UIVariant.SECONDARY} onClick={back}>
             Vazgeç
           </Button>
           <WriteButton
+            type="button"
             variant={UIVariant.PRIMARY}
             isLoading={save.isSaving}
             onClick={() => {
@@ -373,6 +374,7 @@ const ReceiveGoods = (): ReactElement => {
               srLabel: "İşlemler",
               render: (line) => (
                 <Button
+                  type="button"
                   variant={UIVariant.GHOST}
                   size={UISize.XSMALL}
                   onClick={() =>

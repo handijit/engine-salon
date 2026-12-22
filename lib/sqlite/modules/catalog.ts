@@ -20,7 +20,7 @@ import { id } from "../input";
 import type { Materials } from "../materials";
 import { freeName, named } from "../names";
 import { SALON_TABLE } from "../schema";
-import { replaceChildren, tableRecord } from "../table-record";
+import { replaceChildren, tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
 
 type StepRow = {
@@ -180,7 +180,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           );
           const ids = replaceChildren(
             data,
-            "service_step",
+            SALON_TABLE.service_step,
             { service_id: serviceId },
             ["seq"],
             steps.map((step, index) => ({
@@ -197,7 +197,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           ids.forEach((stepId, index) => {
             replaceChildren(
               data,
-              "step_requirement",
+              SALON_TABLE.step_requirement,
               { step_id: stepId },
               ["resource_kind_code"],
               needs
@@ -215,7 +215,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
         if (values["prices"] !== undefined)
           replaceChildren(
             data,
-            "service_price",
+            SALON_TABLE.service_price,
             { service_id: serviceId },
             ["attribute_code"],
             (
@@ -231,7 +231,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
         if (values["recipe"] !== undefined)
           replaceChildren(
             data,
-            "service_recipe",
+            SALON_TABLE.service_recipe,
             { service_id: serviceId },
             ["variant_id"],
             (
@@ -435,7 +435,7 @@ const SERVICE_MINUTES = `(SELECT COALESCE(SUM(st.duration_min), 0) FROM salon_se
 const setRecord = (world: SalonWorld): RecordService => {
   const { data } = world;
   return tableRecord(data, {
-    table: "service_set",
+    table: SALON_TABLE.service_set,
     select: `t.name AS name, t.transition_min AS transition_min, t.price AS price,
       t.active AS active,
       (SELECT SUM(COALESCE(x.duration_min, ${SERVICE_MINUTES})) + (COUNT(*) - 1) * t.transition_min
@@ -468,7 +468,7 @@ const setRecord = (world: SalonWorld): RecordService => {
     saved: (setId, { value }) => {
       replaceChildren(
         data,
-        "service_set_step",
+        SALON_TABLE.service_set_step,
         { set_id: setId },
         ["seq"],
         (
@@ -491,7 +491,7 @@ const setRecord = (world: SalonWorld): RecordService => {
 const ruleRecord = (world: SalonWorld): RecordService => {
   const { data } = world;
   return tableRecord(data, {
-    table: "interval_rule",
+    table: SALON_TABLE.interval_rule,
     select: `t.name AS name, t.service_id AS service, NULLIF(t.attribute_code, '') AS attribute,
       t.default_wait_days AS wait_days, t.followup_grace_days AS grace_days`,
     sorts: { wait_days: "t.default_wait_days" },
@@ -517,7 +517,7 @@ const ruleRecord = (world: SalonWorld): RecordService => {
     saved: (ruleId, { value }) => {
       replaceChildren(
         data,
-        "interval_step",
+        SALON_TABLE.interval_step,
         { rule_id: ruleId },
         ["from_seq"],
         (
@@ -552,7 +552,7 @@ const ruleRecord = (world: SalonWorld): RecordService => {
 const packageRecord = (world: SalonWorld): RecordService => {
   const { data } = world;
   return tableRecord(data, {
-    table: "package_template",
+    table: SALON_TABLE.package_template,
     select: `t.name AS name, t.price AS price, t.validity_days AS validity_days,
       t.max_installments AS max_installments, t.active AS active,
       (SELECT SUM(l.sessions) FROM salon_package_template_line l
@@ -603,7 +603,7 @@ const packageRecord = (world: SalonWorld): RecordService => {
         );
       replaceChildren(
         data,
-        "package_template_line",
+        SALON_TABLE.package_template_line,
         { template_id: templateId },
         ["service_id", "attribute_code"],
         lines

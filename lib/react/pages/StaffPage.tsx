@@ -631,6 +631,7 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
             isPrintHidden: true,
             render: (row) => (
               <WriteButton
+                type="button"
                 variant={UIVariant.GHOST}
                 size={UISize.XSMALL}
                 onClick={() =>
