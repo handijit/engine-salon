@@ -5,7 +5,6 @@ import { addMinutes } from "@handijitcom/domain-scheduling";
 import type { AccountId } from "@handijitcom/domain-party";
 import {
   CLIENT,
-  HELD_STATUSES,
   OPEN_STATUSES,
   salonError,
   SERVICE_SET,
@@ -95,6 +94,8 @@ type Appointments = {
     set: string,
     staff: string | null
   ) => { readonly items: readonly PlanItem[]; readonly transition: number };
+  /** The service set an appointment was booked as, with its own price; null for none. */
+  readonly setOf: (id: string) => { readonly price: number | null } | null;
   readonly book: (booking: Booking) => string;
   readonly move: (move: Move) => void;
   readonly transition: (
@@ -110,7 +111,6 @@ type Appointments = {
   readonly nextMark: () => string;
 };
 
-const HELD: ReadonlySet<string> = new Set(HELD_STATUSES);
 const OPEN: ReadonlySet<string> = new Set(OPEN_STATUSES);
 const GRID_MINUTES = 5;
 const ADULT_AGE = 18;
@@ -828,6 +828,14 @@ const createAppointments = (world: SalonWorld): Appointments => {
       );
     },
     nextMark,
+    setOf: (id) =>
+      (db
+        .prepare(
+          `SELECT s.price AS price FROM salon_appointment a
+           JOIN salon_booking_group g ON g.id = a.group_id
+           JOIN salon_service_set s ON s.id = g.set_id WHERE a.id = ?`
+        )
+        .get(id) as { price: number | null } | undefined) ?? null,
     planner,
     startStep,
     stepsOf,
@@ -837,4 +845,4 @@ const createAppointments = (world: SalonWorld): Appointments => {
 };
 
 export type { AppointmentRow, Appointments, StepRow };
-export { createAppointments, HELD };
+export { createAppointments };

@@ -10,6 +10,7 @@ import {
   SERVICE_SET,
 } from "./records/catalog";
 import { APPOINTMENT } from "./records/calendar";
+import { PACKAGE } from "./records/packages";
 import { ALERT, CLIENT } from "./records/party";
 import { EMPLOYEE, RESOURCE, SKILL } from "./records/staff";
 
@@ -29,6 +30,7 @@ const SERVICE_RECORDS: readonly RecordDefinition[] = Object.freeze([
   SKILL,
   RESOURCE,
   APPOINTMENT,
+  PACKAGE,
   RECEIPT,
   INVOICE,
   ...VALUE_LIST_RECORDS,

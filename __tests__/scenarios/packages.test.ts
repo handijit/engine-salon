@@ -1,0 +1,507 @@
+import { describe, expect, it } from "vitest";
+
+import { openSalon, tl, versionOf } from "../support/salon";
+import type { Row, Salon } from "../support/salon";
+
+type Detail = {
+  package: Row & { status: string; sessions: number; expires_on: string };
+  lines: (Row & { left: number; back: number; sessions: number })[];
+  uses: Row[];
+  installments: {
+    seq: number;
+    open: number;
+    amount: number;
+    dueOn: string;
+    status: string;
+  }[];
+  freezes: Row[];
+  receipt: string | null;
+};
+
+const packagesOf = (salon: Salon) => {
+  const { call } = salon;
+  return {
+    sell: (values: Record<string, unknown>) =>
+      call<{ id: string; receipt: string }>("packages.sell", values),
+    packageOf: (id: string) => call<Detail>("packages.detail", { package: id }),
+    usable: (client: Row, more = {}) =>
+      call<(Row & { left: number; package: string })[]>("packages.usable", {
+        client: client.id,
+        ...more,
+      }),
+  };
+};
+
+/** Six sessions for 12.000 TL: 3.000 down and three instalments of 3.000 (S03). */
+const soldSix = () => {
+  const salon = openSalon();
+  const { client, employee, service } = salon;
+  const packages = packagesOf(salon);
+  const derya = client("Derya Kaya");
+  const uzman = employee("Seda");
+  const laser = service("Lazer koltuk altı", 2500);
+  const sold = packages.sell({
+    client: derya.id,
+    name: "6 seans lazer",
+    lines: [{ service: laser.id, sessions: 6 }],
+    amount: tl(12_000),
+    expiresOn: "2027-12-22",
+    plan: { downPayment: tl(3000), count: 3, firstDue: "2027-01-22" },
+  });
+  return { ...salon, ...packages, derya, laser, sold, uzman };
+};
+/** A visit of a service that is finished now. */
+const visit = (salon: Salon, client: Row, service: Row, day = 22) => {
+  const { id } = salon.call<{ id: string }>("calendar.appointment.book", {
+    client: client.id,
+    items: [{ service: service.id }],
+    startsAt: `2026-12-${String(day)}T13:00`,
+  });
+  salon.call("calendar.appointment.transition", {
+    appointment: id,
+    transition: "start",
+  });
+  salon.call("calendar.appointment.transition", {
+    appointment: id,
+    transition: "complete",
+  });
+  return id;
+};
+
+describe("packages (S03)", () => {
+  it("are one debt with the instalments as its days, their sessions used by visits", () => {
+    const salon = soldSix();
+    const { account, call, days, derya, detail, laser, pay, sold } = salon;
+    pay(sold.receipt, 3000);
+    expect(account(derya)).toMatchObject({
+      balance: tl(9000),
+      dueDate: "2027-01-22",
+    });
+    expect(salon.packageOf(sold.id).installments).toMatchObject([
+      { seq: 1, open: tl(3000), status: "planned", dueOn: "2027-01-22" },
+      { seq: 2, open: tl(3000) },
+      { seq: 3, open: tl(3000) },
+    ]);
+    call("billing.collect", {
+      client: derya.id,
+      amount: tl(3000),
+      method: "cash",
+    });
+    expect(account(derya)).toMatchObject({
+      balance: tl(6000),
+      dueDate: "2027-02-22",
+    });
+
+    const first = visit(salon, derya, laser);
+    days(1);
+    visit(salon, derya, laser, 23);
+    expect(salon.packageOf(sold.id)).toMatchObject({
+      package: { sessions: 4, status: "active" },
+      uses: [{ service: "Lazer koltuk altı" }, { appointment: first }],
+    });
+    // Its receipt says it came from the package and is closed with nothing to pay.
+    const receipt = call<Row>("billing.receipt.open", { appointment: first });
+    expect(call<Row>("billing.receipt.open", { appointment: first }).id).toBe(
+      receipt.id
+    );
+    const seen = call<{ lines: Row[]; totals: Record<string, number> }>(
+      "billing.receipt.detail",
+      { receipt: receipt.id }
+    );
+    expect(seen).toMatchObject({
+      lines: [{ coverage: "package", total: 0 }],
+      totals: { payable: 0 },
+    });
+    expect(pay(receipt.id, 0)).toMatchObject({ status: "paid" });
+
+    const frozen = call<Row>("packages.freeze", {
+      package: sold.id,
+      from: "2026-12-23",
+      until: "2027-01-21",
+      reason: "Yurt dışında",
+    });
+    expect(frozen).toMatchObject({
+      status: "frozen",
+      expires_on: "2028-01-21",
+    });
+    expect(salon.usable(derya)).toEqual([]);
+    call("packages.unfreeze", { package: sold.id });
+    expect(salon.packageOf(sold.id).package).toMatchObject({
+      status: "active",
+      expires_on: "2027-12-22",
+    });
+    call("packages.freeze", {
+      package: sold.id,
+      from: "2026-12-23",
+      until: "2027-01-21",
+      reason: "Yurt dışında",
+    });
+
+    // Four sessions of 2.000 go back: first off the 6.000 still owed, the rest in cash.
+    expect(
+      call<{ amount: number }>("packages.refund.preview", { package: sold.id })
+    ).toMatchObject({ amount: tl(8000) });
+    call("packages.refund", {
+      package: sold.id,
+      method: "cash",
+      reason: "Taşınıyor",
+    });
+    expect(account(derya).balance).toBe(0);
+    expect(salon.packageOf(sold.id).package.status).toBe("refunded");
+    expect(call("packages.installments.due")).toEqual([]);
+  });
+
+  it("list the instalments near and late, for Taksitler and Bugün", () => {
+    const { call, days, pay, sold } = soldSix();
+    pay(sold.receipt, 3000);
+    days(28);
+    expect(
+      call("packages.installments.due", { to: "2027-01-31" })
+    ).toMatchObject([
+      { clientName: "Derya Kaya", status: "near", open: tl(3000) },
+    ]);
+    days(10);
+    expect(call("packages.installments.due")).toMatchObject([
+      { status: "late", daysOverdue: 7 },
+      { status: "planned" },
+      { status: "planned" },
+    ]);
+    expect(call("dashboard.today")).toMatchObject({
+      installments: { near: 0, late: 1, lateAmount: tl(3000) },
+    });
+  });
+
+  it("come from a ready package, and one sold before the program from the user", () => {
+    const salon = openSalon();
+    const { add, call, client, item, service } = salon;
+    const { sell, packageOf, usable } = packagesOf(salon);
+    const leg = add("core.attribute", { label: "Bacak", minutes: 40 });
+    const laser = service("Lazer", 1000, {
+      is_regional: true,
+      prices: [{ attribute: leg.id, price: 20_000_000 }],
+    });
+    const skin = service("Cilt bakımı", 500);
+    const template = add("catalog.package-template", {
+      name: "Yaza hazırlık",
+      lines: [
+        { service: laser.id, attribute: leg.id, sessions: 4 },
+        { service: skin.id, sessions: 2 },
+      ],
+      price: tl(6000),
+      validity_days: 180,
+      max_installments: 2,
+    });
+    const elif = client("Elif Su");
+    expect(
+      salon.refusal("packages.sell", {
+        client: elif.id,
+        template: template.id,
+        plan: { downPayment: 0, count: 3, firstDue: "2027-01-10" },
+      })
+    ).toBe("INVALID");
+    const sold = sell({ client: elif.id, template: template.id });
+    expect(packageOf(sold.id)).toMatchObject({
+      package: {
+        name: "Yaza hazırlık",
+        number: "P000001",
+        expires_on: "2027-06-20",
+        total: 6,
+      },
+      lines: [
+        { name: "Lazer (Bacak)", amount: 533_334 },
+        { name: "Cilt bakımı", amount: 66_666 },
+      ],
+      installments: [],
+    });
+    expect(usable(elif, { service: laser.id, attribute: leg.id })).toHaveLength(
+      1
+    );
+    expect(usable(elif, { service: laser.id })).toHaveLength(0);
+    expect(item("attribute", "Bacak")).toBe(leg.id);
+
+    const old = add("packages.package", {
+      client: elif.id,
+      name: "Eski paket",
+      service: skin.id,
+      sessions: 3,
+    });
+    expect(old).toMatchObject({ sessions: 3, amount: 0, status: "active" });
+    expect(
+      salon.change("packages.package", old, { note: "Defterden" })
+    ).toMatchObject({ note: "Defterden", sessions: 3 });
+    expect(
+      call<{ packages: Row[] }>("party.client.summary", { client: elif.id })
+        .packages
+    ).toMatchObject([
+      { name: "Yaza hazırlık", left: 6 },
+      { name: "Eski paket", left: 3 },
+    ]);
+    expect(
+      salon.refusal("packages.refund", { package: old.id, reason: "İstemedi" })
+    ).toBe("WRONG_STATUS");
+    call("packages.cancel", { package: old.id });
+    expect(packageOf(old.id).package.status).toBe("cancelled");
+    expect(
+      salon.list("packages.package", {
+        filters: { status: ["active"], client: [elif.id] },
+        search: "elif",
+      }).total
+    ).toBe(1);
+    expect(
+      salon.refusal(
+        "packages.package:remove",
+        versionOf(packageOf(sold.id).package)
+      )
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("are used at the till too, and a line goes back to money", () => {
+    const salon = soldSix();
+    const { call, derya, detail, laser, pay, sold, uzman } = salon;
+    pay(sold.receipt, 3000);
+    const [line] = salon.usable(derya) as [Row];
+    const { id } = call<{ id: string }>("billing.receipt.useSession", {
+      packageLine: line.id,
+      performer: uzman.id,
+    });
+    expect(salon.usable(derya)[0]?.left).toBe(5);
+    const seen = () =>
+      call<{ lines: Row[] }>("billing.receipt.detail", { receipt: id }).lines;
+    expect(seen()).toMatchObject([{ coverage: "package", unitPrice: 0 }]);
+    const lineId = (seen()[0] as Row).id;
+    expect(
+      salon.refusal("billing.receipt.updateLine", {
+        receipt: id,
+        line: lineId,
+        unitPrice: 5,
+      })
+    ).toBe("WRONG_STATUS");
+    call("billing.receipt.cover", {
+      receipt: id,
+      line: lineId,
+      packageLine: null,
+    });
+    expect(seen()).toMatchObject([{ coverage: "paid", total: tl(2500) }]);
+    expect(salon.usable(derya)[0]?.left).toBe(6);
+    // A second session goes to the same open receipt.
+    expect(
+      call<Row>("billing.receipt.useSession", { packageLine: line.id }).id
+    ).toBe(id);
+    call("billing.receipt.removeLine", {
+      receipt: id,
+      line: (seen()[1] as Row).id,
+    });
+    expect(salon.usable(derya)[0]?.left).toBe(6);
+    call("billing.receipt.cover", {
+      receipt: id,
+      line: lineId,
+      packageLine: line.id,
+    });
+    // The receipt given back gives the session back.
+    pay(id, 0);
+    call("billing.refund", {
+      receipt: id,
+      lines: [{ line: lineId, quantity: 10_000 }],
+      reason: "Yanlış işlem",
+    });
+    expect(salon.usable(derya)[0]?.left).toBe(6);
+    // Deleting an open receipt does too.
+    call("billing.receipt.useSession", { packageLine: line.id });
+    const open = salon.list("billing.receipt", {
+      filters: { status: ["open"] },
+    }).rows[0] as Row;
+    call("billing.receipt:remove", versionOf(open));
+    expect(salon.usable(derya)[0]?.left).toBe(6);
+    // Two of a service at once are not one session.
+    const many = salon.receipt(derya, [laser, { quantity: 20_000 }]);
+    const [double] = detail(many).lines as [Row];
+    expect(
+      salon.refusal("billing.receipt.cover", {
+        receipt: many,
+        line: double.id,
+        packageLine: line.id,
+      })
+    ).toBe("WRONG_STATUS");
+  });
+
+  it("refuse what would break the sale", () => {
+    const salon = soldSix();
+    const { call, derya, detail, laser, pay, product, sold, usable } = salon;
+    const wax = product("Krem", 100);
+    const refused = (channel: string, input: Record<string, unknown>) =>
+      salon.refusal(channel, input);
+    const [line] = detail(sold.receipt).lines as [Row];
+    const receipt = salon.list("billing.receipt").rows[0] as Row;
+    // Its receipt is the package's own.
+    for (const [channel, input] of [
+      ["billing.receipt.addLine", { kind: "product", item: wax.id }],
+      ["billing.receipt.discount", { amount: 5 }],
+      ["billing.receipt.updateLine", { line: line.id, unitPrice: 5 }],
+      ["billing.receipt.removeLine", { line: line.id }],
+      ["billing.receipt.cover", { line: line.id, packageLine: null }],
+    ] as const)
+      expect(refused(channel, { receipt: sold.receipt, ...input })).toBe(
+        "WRONG_STATUS"
+      );
+    expect(refused("billing.receipt:remove", versionOf(receipt))).toBe(
+      "WRONG_STATUS"
+    );
+    expect(refused("packages.refund", { package: sold.id, reason: "x" })).toBe(
+      "WRONG_STATUS"
+    );
+    pay(sold.receipt, 3000);
+    expect(refused("packages.cancel", { package: sold.id })).toBe(
+      "WRONG_STATUS"
+    );
+    expect(
+      refused("billing.refund", {
+        receipt: sold.receipt,
+        lines: [{ line: line.id, quantity: 10_000 }],
+        reason: "x",
+      })
+    ).toBe("WRONG_STATUS");
+
+    const sale = {
+      client: derya.id,
+      name: "Paket",
+      lines: [{ service: laser.id, sessions: 2 }],
+      amount: tl(100),
+    };
+    const plan = { downPayment: 0, count: 1, firstDue: "2027-01-10" };
+    for (const wrong of [
+      { client: "yok" },
+      { template: "yok" },
+      { name: "" },
+      { amount: undefined },
+      { lines: [] },
+      { lines: [...sale.lines, ...sale.lines] },
+      { cashPrice: tl(101) },
+      { expiresOn: "2026-12-01" },
+      { plan: { ...plan, downPayment: tl(100) } },
+      { plan: { ...plan, firstDue: "2026-12-22" } },
+    ])
+      expect(["INVALID", "NOT_FOUND"]).toContain(
+        refused("packages.sell", { ...sale, ...wrong })
+      );
+    const open = salon.sell({ ...sale, expiresOn: null });
+    call("packages.cancel", { package: open.id });
+    expect(refused("packages.cancel", { package: open.id })).toBe(
+      "WRONG_STATUS"
+    );
+    expect(refused("packages.detail", { package: "yok" })).toBe("NOT_FOUND");
+
+    const frost = { package: sold.id, reason: "Tatil" };
+    expect(
+      refused("packages.freeze", {
+        ...frost,
+        from: "2026-12-01",
+        until: "2026-12-30",
+      })
+    ).toBe("INVALID");
+    expect(
+      refused("packages.freeze", {
+        ...frost,
+        from: "2026-12-25",
+        until: "2026-12-24",
+      })
+    ).toBe("INVALID");
+    expect(refused("packages.unfreeze", { package: sold.id })).toBe(
+      "WRONG_STATUS"
+    );
+    const month = { ...frost, from: "2026-12-22", until: "2027-01-20" };
+    call("packages.freeze", month);
+    expect(refused("packages.freeze", month)).toBe("WRONG_STATUS");
+    // Ended on the day it began, it never was.
+    call("packages.unfreeze", { package: sold.id });
+    expect(refused("packages.extend", { ...frost, until: "2027-12-01" })).toBe(
+      "INVALID"
+    );
+    expect(
+      call<Row>("packages.extend", { ...frost, until: "2028-01-31" })
+    ).toMatchObject({ expires_on: "2028-01-31" });
+    const endless = salon.sell({ ...sale, expiresOn: null });
+    expect(
+      refused("packages.extend", {
+        package: endless.id,
+        until: "2028-01-31",
+        reason: "x",
+      })
+    ).toBe("WRONG_STATUS");
+
+    // With every session used there is nothing to freeze or give back, nor to cancel.
+    pay(endless.receipt, 100);
+    const own = usable(derya).filter((each) => each.package === endless.id);
+    for (let used = 0; used < 2; used += 1)
+      call("billing.receipt.useSession", { packageLine: (own[0] as Row).id });
+    expect(
+      refused("billing.receipt.useSession", { packageLine: (own[0] as Row).id })
+    ).toBe("WRONG_STATUS");
+    expect(refused("billing.receipt.useSession", { packageLine: "yok" })).toBe(
+      "NOT_FOUND"
+    );
+    expect(refused("packages.freeze", { ...month, package: endless.id })).toBe(
+      "WRONG_STATUS"
+    );
+    expect(
+      refused("packages.refund", { package: endless.id, reason: "x" })
+    ).toBe("WRONG_STATUS");
+    expect(refused("packages.cancel", { package: endless.id })).toBe(
+      "WRONG_STATUS"
+    );
+  });
+
+  it("are told on the calendar, and a visit that was not done gives its session back", () => {
+    const salon = soldSix();
+    const { call, derya, laser, usable } = salon;
+    const { id } = call<{ id: string }>("calendar.appointment.book", {
+      client: derya.id,
+      items: [{ service: laser.id }],
+      startsAt: "2026-12-22T13:00",
+    });
+    const badges = () =>
+      call<{ blocks: { badges: Row[] }[] }>("calendar.day", {
+        from: "2026-12-22",
+        to: "2026-12-22",
+        axis: "staff",
+      }).blocks[0]?.badges;
+    expect(badges()).toMatchObject([
+      { kind: "sessions", text: "Kalan 6 seans" },
+    ]);
+    const go = (transition: string) =>
+      call("calendar.appointment.transition", { appointment: id, transition });
+    expect(salon.refusal("billing.receipt.open", { appointment: id })).toBe(
+      "WRONG_STATUS"
+    );
+    go("start");
+    go("complete");
+    expect(usable(derya)[0]?.left).toBe(5);
+    go("undo");
+    expect(usable(derya)[0]?.left).toBe(6);
+  });
+
+  it("spread a set's one price over its services on the receipt", () => {
+    const salon = openSalon();
+    const { add, call, client, employee, service } = salon;
+    employee("Seda");
+    const hamam = service("Hamam", 300);
+    const masaj = service("Masaj", 700);
+    const set = add("catalog.service-set", {
+      name: "Ritüel",
+      steps: [{ service: hamam.id }, { service: masaj.id }],
+      price: tl(800),
+    });
+    const ali = client("Ali Er");
+    const { id } = call<{ id: string }>("calendar.appointment.book", {
+      client: ali.id,
+      set: set.id,
+      startsAt: "2026-12-22T14:00",
+    });
+    for (const transition of ["start", "complete"])
+      call("calendar.appointment.transition", { appointment: id, transition });
+    const receipt = call<Row>("billing.receipt.open", { appointment: id });
+    expect(salon.detail(receipt.id)).toMatchObject({
+      lines: [{ total: tl(240) }, { total: tl(560) }],
+      totals: { payable: tl(800) },
+    });
+  });
+});

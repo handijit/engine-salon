@@ -25,6 +25,21 @@ type SalonEvent =
       readonly type: "salon.appointment.freed";
       readonly appointmentId: string;
     }
+  /** A package was sold: its receipt has its lines. */
+  | { readonly type: "salon.package.sold"; readonly packageId: string }
+  /** A package nobody used is taken back: its open receipt goes. */
+  | { readonly type: "salon.package.cancelled"; readonly packageId: string }
+  /** The sessions left of a package are given back: its receipt's refund pays them. */
+  | {
+      readonly type: "salon.package.refunded";
+      readonly packageId: string;
+      readonly lines: readonly {
+        readonly packageLine: string;
+        readonly sessions: number;
+      }[];
+      readonly method: "cash" | "card" | "wire_transfer";
+      readonly reason: string;
+    }
   /** A tip became a person's: their account follows (`amount` below zero: taken back). */
   | {
       readonly type: "salon.tip.posted";

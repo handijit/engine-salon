@@ -38,6 +38,7 @@ export {
 export * from "./shared/records/billing";
 export * from "./shared/records/calendar";
 export * from "./shared/records/catalog";
+export * from "./shared/records/packages";
 export * from "./shared/records/party";
 export * from "./shared/records/staff";
 export { REPORT_GROUPS, salonReports } from "./shared/reports";

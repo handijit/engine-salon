@@ -2,6 +2,7 @@ import { instantToZonedTime } from "@handijitcom/date";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
 import type { Store } from "@handijitcom/data/sqlite";
 import type { Row } from "@handijitcom/data";
+import { allocate } from "@handijitcom/decimal";
 import type { Kurus, Qty4 } from "@handijitcom/decimal";
 import type {
   CommercialDocument,
@@ -22,6 +23,9 @@ import {
 } from "@handijitcom/engine-salon";
 
 import type { ClientAccount } from "./account";
+import type { Appointments } from "./appointments";
+import { sessionPrice } from "./packages";
+import type { Packages } from "./packages";
 import { SALON_TABLE } from "./schema";
 import { refreshStats } from "./stats";
 import type { SalonWorld } from "./world";
@@ -55,6 +59,9 @@ type LineRow = {
   readonly performer_staff_id: string | null;
   readonly seller_staff_id: string | null;
   readonly coverage: string;
+  readonly attribute_code: string;
+  readonly appointment_step_id: string | null;
+  readonly session_use_id: string | null;
 };
 
 /** What a line is added with; the price is the card's unless one is given. */
@@ -151,6 +158,19 @@ type Receipts = {
   readonly removeDraft: (document: CommercialDocument) => void;
   readonly restoreDraft: (receiptId: string) => void;
   readonly addLine: (receipt: ReceiptRow, line: NewLine) => string;
+  /** The receipt of a finished appointment, made with its services when it has none. */
+  readonly openFor: (appointmentId: string) => string;
+  /** Pays a service's line with a session of a package's line; null: with money again. */
+  readonly cover: (
+    receipt: ReceiptRow,
+    line: string,
+    packageLine: string | null
+  ) => void;
+  /** A session used without an appointment: a line of the client's open receipt. */
+  readonly useSession: (
+    packageLine: string,
+    performer: string | null
+  ) => string;
   readonly updateLine: (
     receipt: ReceiptRow,
     id: string,
@@ -178,6 +198,9 @@ type Receipts = {
     movement: Movement,
     reason: string
   ) => readonly Movement[];
+  readonly dueByPlan: (clientId: string | null) => void;
+  /** The package a receipt sells; null for any other receipt. */
+  readonly packageOf: (receiptId: string) => string | null;
   readonly spendDeposit: (
     deposit: { readonly id: string; readonly movement: string },
     accountId: AccountId,
@@ -195,10 +218,18 @@ type Receipts = {
  */
 const createReceipts = (
   world: SalonWorld,
-  account: ClientAccount
+  {
+    account,
+    appointments,
+    packages,
+  }: {
+    readonly account: ClientAccount;
+    readonly appointments: Appointments;
+    readonly packages: Packages;
+  }
 ): Receipts => {
-  const { clock, data, hooks, outputs, services, settings } = world;
-  const { documents, party, treasury } = services;
+  const { clock, data, hooks, lists, outputs, services, settings } = world;
+  const { billingSchedule, documents, party, treasury } = services;
   const { ledger } = party;
   const receipts = createStore(data, SALON_TABLE.receipt);
   const lines = createStore(data, SALON_TABLE.receipt_line);
@@ -289,7 +320,11 @@ const createReceipts = (
   };
 
   /** What a line of an item says and costs: the card's price, or the region's own. */
-  const itemOf = ({ kind, item, attribute }: NewLine) => {
+  const itemOf = ({
+    kind,
+    item,
+    attribute,
+  }: Pick<NewLine, "kind" | "item" | "attribute">) => {
     const card = world.record(kind).get(item);
     if (card === null)
       throw salonError(
@@ -329,35 +364,69 @@ const createReceipts = (
     };
   };
 
-  const addLine = (receipt: ReceiptRow, line: NewLine): string => {
-    const { description, price, vatRate, item } = itemOf(line);
+  /** A line of the receipt's slip with what the engine keeps beside it. */
+  const insertLine = (
+    receipt: ReceiptRow,
+    line: LineInput,
+    beside: Row
+  ): string => {
     const document = documentOf(receipt);
     const known = new Set(document.lines.map((each) => each.id));
     const saved = documents.updateDraft(document.id, document.version, {
-      lines: [
-        ...document.lines.map(lineInput),
-        {
-          item,
-          description,
-          quantity: line.quantity as Qty4,
-          unitCode: "C62",
-          unitPrice: price as never,
-          vatRate: vatRate as never,
-        },
-      ],
+      lines: [...document.lines.map(lineInput), line],
     });
     const added = saved.lines.find((each) => !known.has(each.id));
     return lines.insert({
       document_line_id: (added as DocumentLine).id,
       receipt_id: receipt.id,
-      line_kind: line.kind,
-      source_type: item.type,
-      source_id: item.id,
-      performer_staff_id: line.performer,
-      seller_staff_id: line.seller,
+      source_type: line.item?.type,
+      source_id: line.item?.id,
       coverage: "paid",
       material_cost: 0,
+      ...beside,
     })["id"] as string;
+  };
+  const packageOf = (receiptId: string): string | null =>
+    (
+      data.db
+        .prepare(
+          `SELECT l.package_id AS id FROM salon_receipt_line x
+           JOIN salon_package_line l ON l.id = x.source_id
+           WHERE x.receipt_id = ? AND x.line_kind = 'package_sale' AND x.deleted_at IS NULL`
+        )
+        .get(receiptId) as { id: string } | undefined
+    )?.id ?? null;
+  /** A package's own receipt: its instalments are the days of that receipt's one debt. */
+  const freeOfPackage = (receipt: ReceiptRow): void => {
+    if (packageOf(receipt.id) !== null)
+      throw salonError(
+        "WRONG_STATUS",
+        "Bu fiş paket satışının; tutarı paketten gelir. Başka hizmet ya da ürün için yeni fiş açın."
+      );
+  };
+
+  const addLine = (receipt: ReceiptRow, line: NewLine, beside: Row = {}) => {
+    freeOfPackage(receipt);
+    const { description, price, vatRate, item } = itemOf(line);
+    return insertLine(
+      receipt,
+      {
+        item,
+        description,
+        quantity: line.quantity as Qty4,
+        unitCode: "C62",
+        unitPrice: price as never,
+        vatRate: vatRate as never,
+      },
+      {
+        line_kind: line.kind,
+        attribute_code:
+          line.attribute === null ? "" : lists.codeOf(line.attribute),
+        performer_staff_id: line.performer,
+        seller_staff_id: line.seller,
+        ...beside,
+      }
+    );
   };
 
   const needLine = (receipt: ReceiptRow, id: string): LineRow => {
@@ -372,6 +441,22 @@ const createReceipts = (
     { quantity, unitPrice, discountRate, performer, seller }: LineChange
   ): void => {
     const line = needLine(receipt, id);
+    if (
+      line.coverage === "package" &&
+      (quantity !== undefined ||
+        unitPrice !== undefined ||
+        discountRate !== undefined)
+    )
+      throw salonError(
+        "WRONG_STATUS",
+        "Paketten karşılanan satırın tutarı değişmez; önce paketten çıkarın."
+      );
+    if (
+      quantity !== undefined ||
+      unitPrice !== undefined ||
+      discountRate !== undefined
+    )
+      freeOfPackage(receipt);
     const document = documentOf(receipt);
     documents.updateDraft(document.id, document.version, {
       lines: document.lines.map((each) => {
@@ -399,7 +484,72 @@ const createReceipts = (
     });
   };
 
+  const cover = (
+    receipt: ReceiptRow,
+    id: string,
+    packageLine: string | null
+  ): void => {
+    const line = needLine(receipt, id);
+    if (line.line_kind !== "service")
+      throw salonError("WRONG_STATUS", "Yalnız hizmet paketten karşılanır.");
+    const document = documentOf(receipt);
+    const drawn = document.lines.find(
+      (each) => each.id === line.document_line_id
+    ) as DocumentLine;
+    if (packageLine !== null && drawn.quantity !== 10_000)
+      throw salonError(
+        "WRONG_STATUS",
+        "Bir satır bir seanstır; adedi 1 yapıp yeniden deneyin."
+      );
+    if (line.session_use_id !== null) packages.giveBack(line.session_use_id);
+    let useId: string | null = null;
+    let price = 0;
+    if (packageLine === null)
+      ({ price } = itemOf({
+        kind: "service",
+        item: line.source_id as string,
+        attribute: lists.find("attribute", line.attribute_code)?.id ?? null,
+      }));
+    else {
+      const isUsable =
+        receipt.client_id !== null &&
+        packages
+          .usable(
+            receipt.client_id,
+            line.source_id as string,
+            line.attribute_code
+          )
+          .some((each) => each.id === packageLine);
+      if (!isUsable)
+        throw salonError(
+          "WRONG_STATUS",
+          "Bu paketin bu hizmet için kullanılabilir seansı yok."
+        );
+      useId = packages.use(packageLine, {
+        step: line.appointment_step_id,
+        receiptLine: line.id,
+      });
+    }
+    documents.updateDraft(document.id, document.version, {
+      lines: document.lines.map((each) =>
+        each.id === drawn.id
+          ? {
+              ...lineInput(each),
+              unitPrice: price as never,
+              discountRates: [],
+            }
+          : lineInput(each)
+      ),
+    });
+    lines.update(line.id, line.version, {
+      coverage: useId === null ? "paid" : "package",
+      session_use_id: useId,
+    });
+  };
+
   const removeLine = (receipt: ReceiptRow, id: string): void => {
+    freeOfPackage(receipt);
+    if (needLine(receipt, id).coverage === "package") cover(receipt, id, null);
     const line = needLine(receipt, id);
     const document = documentOf(receipt);
     documents.updateDraft(document.id, document.version, {
@@ -412,6 +562,7 @@ const createReceipts = (
 
   /** The receipt's own discount, an amount off its total; none for 0. */
   const discount = (receipt: ReceiptRow, amount: number): void => {
+    freeOfPackage(receipt);
     const document = documentOf(receipt);
     if (amount > document.totals.payable + document.totals.documentDiscount)
       throw salonError(
@@ -422,6 +573,129 @@ const createReceipts = (
     documents.updateDraft(document.id, document.version, {
       documentDiscount: amount === 0 ? null : { amount: amount as Kurus },
     });
+  };
+
+  const openNew = (
+    client: string | null,
+    walkInName: string,
+    beside: Row = {}
+  ): ReceiptRow =>
+    need(
+      receipts.insert({ ...opened(client, walkInName), ...beside })[
+        "id"
+      ] as string
+    );
+
+  /** What an appointment's services cost: the cards' prices, or their set's one price. */
+  const openFor = (appointmentId: string): string => {
+    const row = appointments.need(appointmentId);
+    const [known] = receipts.list({
+      where: "appointment_id = ? AND kind = 'sale'",
+      params: [appointmentId],
+    });
+    if (known !== undefined) return known["id"] as string;
+    if (row.status !== "completed")
+      throw salonError("WRONG_STATUS", "Önce randevuyu tamamlayın.");
+    const receipt = openNew(row.client_id, row.walk_in_name, {
+      appointment_id: appointmentId,
+    });
+    const steps = appointments.stepsOf(appointmentId);
+    const items = appointments.itemsOf(appointmentId).map((item) => ({
+      ...item,
+      step: (
+        steps.find(
+          (step) =>
+            step.service_id === item.service &&
+            step.attribute_code === item.attribute
+        ) as { id: string }
+      ).id,
+    }));
+    const added = items.map(({ service, attribute, staff, step }) => {
+      const line = addLine(
+        need(receipt.id),
+        {
+          kind: "service",
+          item: service,
+          attribute: lists.find("attribute", attribute)?.id ?? null,
+          quantity: 10_000,
+          performer: staff,
+          seller: null,
+        },
+        { appointment_step_id: step }
+      );
+      return { line, use: packages.useOf("appointment_step_id", step) };
+    });
+    const set = appointments.setOf(appointmentId);
+    const document = documentOf(receipt);
+    const paid = new Map(
+      linesOf(receipt.id).map((line) => [line.id, line.document_line_id])
+    );
+    const covered = new Set(
+      added.flatMap(({ line, use }) =>
+        use === null ? [] : [paid.get(line) as string]
+      )
+    );
+    const shares =
+      set?.price == null
+        ? null
+        : allocate(
+            set.price as Kurus,
+            document.lines.some((line) => line.lineTotal > 0)
+              ? document.lines.map((line) => line.lineTotal)
+              : document.lines.map(() => 1),
+            "largestShare"
+          );
+    if (shares !== null || covered.size > 0)
+      documents.updateDraft(document.id, document.version, {
+        lines: document.lines.map((line, index) => ({
+          ...lineInput(line),
+          ...(covered.has(line.id)
+            ? { unitPrice: 0 as never }
+            : shares === null
+              ? {}
+              : { unitPrice: ((shares[index] as number) * 100) as never }),
+        })),
+      });
+    for (const { line, use } of added)
+      if (use !== null)
+        lines.update(line, needLine(receipt, line).version, {
+          coverage: "package",
+          session_use_id: use.id,
+        });
+    return receipt.id;
+  };
+
+  const useSession = (
+    packageLine: string,
+    performer: string | null
+  ): string => {
+    const row = data.db
+      .prepare(
+        `SELECT k.client_id AS client, l.service_id AS service, l.attribute_code AS attribute
+         FROM salon_package_line l JOIN salon_package k ON k.id = l.package_id
+         WHERE l.id = ? AND l.deleted_at IS NULL`
+      )
+      .get(packageLine) as
+      { client: string; service: string; attribute: string } | undefined;
+    if (row === undefined) throw salonError("NOT_FOUND", "Paket bulunamadı.");
+    const open = (
+      receipts.list({
+        where: "client_id = ? AND status = 'open' AND appointment_id IS NULL",
+        params: [row.client],
+        orderBy: "created_at, id",
+      }) as unknown as ReceiptRow[]
+    ).find((each) => packageOf(each.id) === null);
+    const receipt = open ?? openNew(row.client, "");
+    const line = addLine(receipt, {
+      kind: "service",
+      item: row.service,
+      attribute: lists.find("attribute", row.attribute)?.id ?? null,
+      quantity: 10_000,
+      performer,
+      seller: null,
+    });
+    cover(receipt, line, packageLine);
+    return receipt.id;
   };
 
   const removeDraft = ({ id, version }: CommercialDocument): void =>
@@ -506,6 +780,36 @@ const createReceipts = (
       reference: document.number as string,
       ...(dueOn === undefined ? {} : { dueOn }),
     });
+  };
+
+  /** The debt of a client's packages is due on the day of the first instalment still open. */
+  const dueByPlan = (clientId: string | null): void => {
+    if (clientId === null) return;
+    for (const row of packages.table.list({
+      where:
+        "client_id = ? AND status = 'active' AND billingschedule_plan_id IS NOT NULL",
+      params: [clientId],
+    })) {
+      const receiptId = packages.receiptOf(row["id"] as string) as string;
+      const receipt = need(receiptId);
+      if (receipt.status === "open") continue;
+      const debt = account
+        .openDebts(accountOf(receipt) as string)
+        .find((each) => each.receipt === receiptId);
+      const { next } = billingSchedule.getPlanStanding(
+        row["billingschedule_plan_id"] as never,
+        { asOf: clock.today() }
+      );
+      if (
+        debt !== undefined &&
+        next !== null &&
+        debt.dueOn !== next.effectiveDueDate
+      )
+        ledger.setDue({
+          movementId: debt.movement as MovementId,
+          dueOn: next.effectiveDueDate,
+        });
+    }
   };
 
   const debtOf = (receipt: ReceiptRow) => {
@@ -632,6 +936,9 @@ const createReceipts = (
       credit_amount: credit,
     });
     postDebt(receipt.id, credit > 0 ? paying.dueOn : null);
+    const packageId = packageOf(receipt.id);
+    if (packageId !== null) packages.layOut(packageId, credit);
+    dueByPlan(receipt.client_id);
     for (const { staff, amount, method } of paying.tips) {
       const movement = receive("tip", method, amount, source, of);
       const tip = tips.insert({
@@ -659,10 +966,16 @@ const createReceipts = (
     receipt: ReceiptRow,
     wanted: readonly { readonly line: string; readonly quantity: number }[],
     method: PayMethod,
-    reason: string
+    reason: string,
+    ofPackage = false
   ): string => {
     if (receipt.kind === "refund")
       throw salonError("WRONG_STATUS", "İade fişi iade edilmez.");
+    if (!ofPackage && packageOf(receipt.id) !== null)
+      throw salonError(
+        "WRONG_STATUS",
+        "Paket satışı paketin sayfasından iade edilir."
+      );
     const own = new Map(linesOf(receipt.id).map((line) => [line.id, line]));
     const draft = documents.convert([receipt.document_id], REFUND_SLIP, {
       date: clock.today(),
@@ -701,8 +1014,12 @@ const createReceipts = (
         performer_staff_id: sold.performer_staff_id,
         seller_staff_id: sold.seller_staff_id,
         coverage: sold.coverage,
+        attribute_code: sold.attribute_code,
+        appointment_step_id: sold.appointment_step_id,
+        session_use_id: sold.session_use_id,
         material_cost: 0,
       });
+      if (sold.session_use_id !== null) packages.giveBack(sold.session_use_id);
     }
     if (forgiven > 0) postDebt(receipt.id);
     if (amount > forgiven)
@@ -760,17 +1077,94 @@ const createReceipts = (
       credit_amount: receipt.credit_amount + movement.amount,
     });
     postDebt(receipt.id);
+    dueByPlan(receipt.client_id);
     return back;
   };
+
+  // --- The packages' own receipts ---------------------------------------------------------------
+  hooks.events.on("salon.package.sold", ({ packageId }) => {
+    const row = packages.need(packageId);
+    const receipt = openNew(row.client_id, "");
+    for (const line of packages.linesOf(packageId)) {
+      const { vatRate } = itemOf({
+        kind: "service",
+        item: line.service,
+        attribute: null,
+      });
+      insertLine(
+        need(receipt.id),
+        {
+          item: { type: SALON_RECORD_TYPES.packageLine, id: line.id },
+          description: `${row.name}: ${line.name}`,
+          quantity: (line.sessions * 10_000) as Qty4,
+          unitCode: "C62",
+          unitPrice: sessionPrice(line.amount, line.sessions) as never,
+          vatRate: vatRate as never,
+        },
+        {
+          line_kind: "package_sale",
+          seller_staff_id: row.seller_staff_id,
+        }
+      );
+    }
+  });
+  hooks.events.on("salon.package.cancelled", ({ packageId }) => {
+    const receiptId = packages.receiptOf(packageId);
+    if (receiptId === null) return;
+    const receipt = need(receiptId);
+    if (receipt.status === "closed")
+      throw salonError(
+        "WRONG_STATUS",
+        "Fişi kapanmış paketin satışı iptal edilmez; iade edin."
+      );
+    const document = documentOf(receipt);
+    receipts.remove(receipt.id, receipt.version);
+    removeDraft(document);
+  });
+  hooks.events.on(
+    "salon.package.refunded",
+    ({ packageId, lines: given, method, reason }) => {
+      const receiptId = packages.receiptOf(packageId);
+      if (receiptId === null)
+        throw salonError(
+          "WRONG_STATUS",
+          "Bu paket programdan önce satılmış, fişi yok; satışını iptal edin."
+        );
+      const receipt = need(receiptId);
+      if (receipt.status === "open")
+        throw salonError(
+          "WRONG_STATUS",
+          "Paketin fişi açık; önce ödemesini alın ya da satışı iptal edin."
+        );
+      const sold = new Map(
+        linesOf(receiptId).map((line) => [line.source_id, line.id])
+      );
+      refund(
+        receipt,
+        given.map(({ packageLine, sessions }) => ({
+          line: sold.get(packageLine) as string,
+          quantity: sessions * 10_000,
+        })),
+        method,
+        reason,
+        true
+      );
+    }
+  );
 
   return {
     accountOf,
     addLine,
+    cover,
     debtOf,
     deposits,
     depositsOf,
     discount,
     documentOf,
+    dueByPlan,
+    packageOf,
+    openFor,
+    useSession,
     linesOf,
     movementsOf,
     need,

@@ -45,6 +45,8 @@ const SALON_RECORD_TYPES = Object.freeze({
   step: "salon.appointment_step",
   card: "salon.card",
   package: "salon.package",
+  packageLine: "salon.package_line",
+  receiptLine: "salon.receipt_line",
   signing: "salon.signing",
   lead: "salon.lead",
   consultation: "salon.consultation",

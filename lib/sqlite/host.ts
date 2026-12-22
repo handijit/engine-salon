@@ -16,6 +16,7 @@ import { calendarModule } from "./modules/calendar";
 import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
+import { packagesModule } from "./modules/packages";
 import { partyModule } from "./modules/party";
 import { resourcesModule } from "./modules/resources";
 import { sampleModule } from "./modules/sample";
@@ -23,6 +24,7 @@ import { shellModule } from "./modules/shell";
 import { staffModule } from "./modules/staff";
 import { transferModule } from "./modules/transfer";
 import { registerOutputs } from "./outputs";
+import { createPackages } from "./packages";
 import { createReceipts } from "./receipts";
 import { ENGINE } from "./schema";
 import { createWorld } from "./world";
@@ -70,8 +72,13 @@ const createSalonDataHost = ({
           world.services.invoices.ensureSeries();
       });
       const account = createClientAccount(world);
-      const receipts = createReceipts(world, account);
       const appointments = createAppointments(world);
+      const packages = createPackages(world);
+      const receipts = createReceipts(world, {
+        account,
+        appointments,
+        packages,
+      });
       registerOutputs(world, { account, receipts });
       const operations = {
         ...coreModule(world),
@@ -80,6 +87,7 @@ const createSalonDataHost = ({
         ...staffModule(world),
         ...resourcesModule(world),
         ...calendarModule(world, appointments),
+        ...packagesModule(world, packages),
         ...billingModule(world, { account, receipts }),
         ...shellModule(world),
         ...dashboardModule(world),

@@ -26,7 +26,12 @@ import { createDynamicFormService } from "@handijitcom/domain-dynamic-form/sqlit
 import { createEmployeeService } from "@handijitcom/domain-employee/sqlite";
 import type { EmployeeService } from "@handijitcom/domain-employee/sqlite";
 import { createEntitlementService } from "@handijitcom/domain-entitlement/sqlite";
-import type { Account, AccountId, Contact } from "@handijitcom/domain-party";
+import type {
+  Account,
+  AccountId,
+  Contact,
+  MovementId,
+} from "@handijitcom/domain-party";
 import { createPartyStore } from "@handijitcom/domain-party/sqlite";
 import type { PartyStore } from "@handijitcom/domain-party/sqlite";
 import { createProductService } from "@handijitcom/domain-product/sqlite";
@@ -238,6 +243,20 @@ const createServices = (
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger,
     onEvent,
+    // The instalments are the days of the one debt the package's receipt left.
+    planDebts: (plan) =>
+      (
+        data.db
+          .prepare(
+            `SELECT DISTINCT m.id AS id FROM party_movement m
+             JOIN salon_receipt_line x ON x.receipt_id = m.source_id
+               AND x.source_type = '${SALON_RECORD_TYPES.packageLine}' AND x.deleted_at IS NULL
+             JOIN salon_package_line l ON l.id = x.source_id
+             WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.side = 'debit'
+               AND l.package_id = ?`
+          )
+          .all(plan.sourceId) as { id: MovementId }[]
+      ).map(({ id }) => id),
   });
   const documents = createCommercialDocumentService(data, {
     ledger: () => party.ledger,

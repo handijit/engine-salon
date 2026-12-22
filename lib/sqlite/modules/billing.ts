@@ -99,6 +99,15 @@ const receiptRecord = (
     ...record,
     remove: (item) => {
       const receipt = receipts.needOpen(item.id);
+      if (receipts.packageOf(receipt.id) !== null)
+        throw salonError(
+          "WRONG_STATUS",
+          "Paket satışı paketin sayfasından iptal edilir."
+        );
+      // A session used at the till alone goes back with the receipt; an appointment's stays used.
+      for (const line of receipts.linesOf(receipt.id))
+        if (line.coverage === "package" && line.appointment_step_id === null)
+          receipts.cover(receipt, line.id, null);
       const document = receipts.documentOf(receipt);
       receipts.receipts.remove(receipt.id, item.version);
       receipts.removeDraft(document);
@@ -126,6 +135,15 @@ const billingModule = (
     if (row === null) throw salonError("NOT_FOUND", "Müşteri bulunamadı.");
     return row;
   };
+  const clientOfAccount = (accountId: string): string | null =>
+    (
+      db
+        .prepare(
+          `SELECT c.id AS id FROM salon_client c JOIN party_account a ON a.contact_id = c.contact_id
+           WHERE a.id = ? AND c.deleted_at IS NULL`
+        )
+        .get(accountId) as { id: string } | undefined
+    )?.id ?? null;
   const staffName = (staffId: string | null): string | null =>
     staffId === null
       ? null
@@ -490,6 +508,28 @@ const billingModule = (
         input: z.object({ receipt: id }),
         run: ({ receipt }) => detail(receipt),
       }),
+      "billing.receipt.open": operation({
+        input: z.object({ appointment: id }),
+        write: true,
+        run: ({ appointment }) => ({ id: receipts.openFor(appointment) }),
+      }),
+      "billing.receipt.cover": operation({
+        input: z.object({ receipt: id, line: id, packageLine: id.nullable() }),
+        write: true,
+        run: ({ receipt, line, packageLine }) => {
+          receipts.cover(receipts.needOpen(receipt), line, packageLine);
+        },
+      }),
+      "billing.receipt.useSession": operation({
+        input: z.object({
+          packageLine: id,
+          performer: id.nullable().default(null),
+        }),
+        write: true,
+        run: ({ packageLine, performer }) => ({
+          id: receipts.useSession(packageLine, performer),
+        }),
+      }),
       "billing.receipt.addLine": operation({
         input: z.object({
           receipt: id,
@@ -588,6 +628,7 @@ const billingModule = (
             method: how,
             allocate: "oldest",
           });
+          receipts.dueByPlan(client);
           return collected(cash.sourceId);
         },
       }),
@@ -619,6 +660,8 @@ const billingModule = (
               : deposit === undefined
                 ? treasury.takeBack(movement.id, { reason: why })
                 : returnDeposit(needDeposit(deposit["id"] as string), why);
+          if (movement.partyAccountId !== null)
+            receipts.dueByPlan(clientOfAccount(movement.partyAccountId));
           // A payment of a closed day goes back with a receipt of its own.
           for (const row of back)
             if (row.number !== null)

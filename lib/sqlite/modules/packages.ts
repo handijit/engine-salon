@@ -1,0 +1,521 @@
+import { addDays, daysBetween } from "@handijitcom/date";
+import type { RecordService } from "@handijitcom/engine-kit";
+import {
+  APPOINTMENT_STATUSES,
+  CLIENT,
+  MAX_SESSIONS,
+  PACKAGE,
+  PACKAGE_TEMPLATE,
+  salonError,
+  SALON_RECORD_TYPES,
+} from "@handijitcom/engine-salon";
+import {
+  inClause,
+  operation,
+  operationTable,
+} from "@handijitcom/engine-kit/sqlite";
+import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
+import { z } from "zod";
+
+import { day, id, reason } from "../input";
+import { ownerOf, packageStatusSql, SESSION } from "../packages";
+import type { PackageRow, Packages } from "../packages";
+import { PAY_METHODS } from "../receipts";
+import { tableRecord } from "../table-record";
+import type { SalonWorld } from "../world";
+
+/** An instalment is near this many days before its day. */
+const NEAR_DAYS = 7;
+
+const packageRecord = ({ clock, data }: SalonWorld): RecordService => {
+  // The status column reads the row as `k`, as the client's page does.
+  const status = (): string =>
+    packageStatusSql(clock.today()).replaceAll("k.status", "t.status");
+  return tableRecord(data, {
+    table: "package",
+    joins: `JOIN salon_package_state z ON z.package_id = t.id
+      JOIN salon_client c ON c.id = t.client_id JOIN party_contact p ON p.id = c.contact_id`,
+    select:
+      () => `t.package_no AS number, t.client_id AS client, p.name AS client_name,
+      t.name AS name, t.sold_on AS sold_on, z.effective_expires_on AS expires_on,
+      t.amount AS amount, z.sessions_total AS total, z.sessions_left AS sessions,
+      ${status()} AS status, NULLIF(t.note, '') AS note,
+      (SELECT l.service_id FROM salon_package_line l WHERE l.package_id = t.id
+        AND l.deleted_at IS NULL ORDER BY l.created_at, l.id LIMIT 1) AS service`,
+    search: "t.search || ' ' || p.search",
+    name: "t.sold_on",
+    sorts: {
+      expires_on: "z.effective_expires_on IS NULL, z.effective_expires_on",
+    },
+    filters: {
+      client: "t.client_id",
+      status: (value) => inClause(status(), value),
+    },
+    write: ({ value }) => ({
+      name: value("name"),
+      note: value("note") ?? "",
+    }),
+    canRemove: () => {
+      throw salonError(
+        "WRONG_STATUS",
+        "Paket silinmez; satışını iptal edin ya da iade edin."
+      );
+    },
+  });
+};
+
+/** `packages`: selling them, their sessions, freezing, more time and giving back. */
+const packagesModule = (
+  world: SalonWorld,
+  packages: Packages
+): OperationTable => {
+  const { bridge, clock, data, hooks, lists, operations, services } = world;
+  const { billingSchedule, entitlements } = services;
+  const { db } = data;
+  data.transaction(() => {
+    if (!entitlements.kinds.list().some(({ code }) => code === SESSION))
+      entitlements.kinds.save({ code: SESSION, name: "Seans", unit: SESSION });
+    entitlements.freezes.endDue(clock.today());
+  });
+
+  const record = packageRecord(world);
+  const service: RecordService = {
+    ...record,
+    // A new one here was sold before the program: its sessions count, its money does not.
+    save: (save, previous) =>
+      previous !== null
+        ? record.save(save, previous)
+        : packages.create({
+            client: save.values["client"] as string,
+            template: null,
+            name: save.values["name"] as string,
+            lines: [
+              {
+                service: save.values["service"] as string,
+                attribute: "",
+                sessions: save.values["sessions"] as number,
+              },
+            ],
+            amount: 0,
+            cashPrice: 0,
+            expiresOn: (save.values["expires_on"] as string | null) ?? null,
+            seller: null,
+            note: (save.values["note"] as string | null) ?? "",
+            plan: null,
+          }),
+  };
+
+  const statusOf = (packageId: string): string =>
+    (record.get(packageId) as Readonly<Record<string, unknown>>)[
+      "status"
+    ] as string;
+  const needOpen = (packageId: string): PackageRow => {
+    const row = packages.need(packageId);
+    if (row.status !== "active")
+      throw salonError("WRONG_STATUS", "Bu paket kapanmış.");
+    return row;
+  };
+  const freezesOf = (packageId: string) =>
+    entitlements.freezes.list({ owner: ownerOf(packageId) });
+
+  /** The sessions left of each line at the price they were sold for. */
+  const refundOf = (packageId: string) => {
+    const lines = packages.linesOf(packageId).map((line) => ({
+      ...line,
+      unit: Math.round(line.amount / line.sessions),
+      back: Math.round((line.amount * line.left) / line.sessions),
+    }));
+    return { lines, amount: lines.reduce((sum, line) => sum + line.back, 0) };
+  };
+
+  const standingOf = (row: PackageRow) => {
+    // Until its receipt is closed the instalments are only what was agreed.
+    if (row.billingschedule_plan_id === null)
+      return packages.agreed(row).map((line, index) => ({
+        seq: index + 1,
+        dueOn: line.dueDate,
+        amount: line.amount,
+        open: line.amount,
+        status: "planned",
+      }));
+    const { lines } = billingSchedule.getPlanStanding(
+      row.billingschedule_plan_id as never,
+      { asOf: clock.today() }
+    );
+    return lines.map((line) => ({
+      seq: line.seq,
+      dueOn: line.effectiveDueDate,
+      amount: line.amount,
+      open: line.open,
+      status: installmentStatus(line),
+    }));
+  };
+  const installmentStatus = (line: {
+    readonly open: number;
+    readonly effectiveDueDate: string;
+  }): string => {
+    const today = clock.today();
+    if (line.open === 0) return "paid";
+    if (line.effectiveDueDate < today) return "late";
+    return line.effectiveDueDate <= addDays(today, NEAR_DAYS)
+      ? "near"
+      : "planned";
+  };
+
+  const usesOf = (packageId: string) =>
+    db
+      .prepare(
+        `SELECT u.id AS id, u.used_at AS at, q.name AS service, l.attribute_code AS attribute,
+           p.appointment_id AS appointment, a.status AS status,
+           r.receipt_id AS receipt,
+           COALESCE(e.name, f.name) AS staff
+         FROM salon_session_use u JOIN salon_package_line l ON l.id = u.package_line_id
+         JOIN product_product q ON q.id = l.service_id
+         LEFT JOIN salon_appointment_step p ON p.id = u.appointment_step_id
+         LEFT JOIN salon_appointment a ON a.id = p.appointment_id
+         LEFT JOIN employee_staff e ON e.id = p.staff_id
+         LEFT JOIN salon_receipt_line r ON r.id = u.receipt_line_id
+         LEFT JOIN employee_staff f ON f.id = r.performer_staff_id
+         WHERE l.package_id = ? AND u.reversed_by IS NULL AND u.deleted_at IS NULL
+         ORDER BY u.used_at DESC, u.id`
+      )
+      .all(packageId)
+      .map((row) => ({
+        ...(row as Record<string, unknown>),
+        region:
+          lists.find("attribute", (row as { attribute: string }).attribute)
+            ?.label ?? null,
+        statusLabel:
+          APPOINTMENT_STATUSES.find(
+            ({ value }) => value === (row as { status: string | null }).status
+          )?.label ?? null,
+      }));
+
+  /** The instalments with something open, the earliest first. */
+  const dueInstallments = (to: string | undefined) =>
+    billingSchedule
+      .listDueInstallments({
+        asOf: clock.today(),
+        ...(to === undefined ? {} : { to }),
+      })
+      .flatMap((line) => {
+        if (line.sourceType !== SALON_RECORD_TYPES.package) return [];
+        const row = packages.need(line.sourceId as string);
+        if (row.status !== "active") return [];
+        const card = world.record(CLIENT.id).get(row.client_id) as Readonly<
+          Record<string, unknown>
+        >;
+        return [
+          {
+            id: line.id as string,
+            package: row.id,
+            packageName: row.name,
+            client: row.client_id,
+            clientName: card["name"] as string,
+            phone: card["phone"] as string | null,
+            seq: line.seq,
+            dueOn: line.effectiveDueDate,
+            amount: line.amount as number,
+            open: line.open as number,
+            daysOverdue: line.daysOverdue,
+            status: installmentStatus(line),
+          },
+        ];
+      });
+  hooks.today.push(() => {
+    const due = dueInstallments(addDays(clock.today(), NEAR_DAYS));
+    const late = due.filter(({ status }) => status === "late");
+    return {
+      installments: {
+        near: due.length - late.length,
+        late: late.length,
+        lateAmount: late.reduce((sum, { open }) => sum + open, 0),
+      },
+    };
+  });
+
+  return {
+    ...bridge(PACKAGE, service),
+    ...operationTable(operations, "packages", {
+      "packages.sell": operation({
+        input: z.object({
+          client: id,
+          template: id.nullable().default(null),
+          name: z.string().trim().max(120).default(""),
+          lines: z
+            .array(
+              z.object({
+                service: id,
+                attribute: id.nullable().default(null),
+                sessions: z.number().int().min(1).max(MAX_SESSIONS),
+              })
+            )
+            .max(40)
+            .optional(),
+          amount: z.number().int().min(1).max(100_000_000_000).optional(),
+          cashPrice: z.number().int().min(1).optional(),
+          expiresOn: day.nullable().optional(),
+          seller: id.nullable().default(null),
+          note: z.string().trim().max(1000).default(""),
+          plan: z
+            .object({
+              downPayment: z.number().int().min(0),
+              count: z.number().int().min(1).max(36),
+              firstDue: day,
+            })
+            .nullable()
+            .default(null),
+        }),
+        write: true,
+        run: (input) => {
+          const template =
+            input.template === null
+              ? null
+              : world.record(PACKAGE_TEMPLATE.id).get(input.template);
+          if (input.template !== null && template === null)
+            throw salonError(
+              "NOT_FOUND",
+              "Hazır paket bulunamadı.",
+              "template"
+            );
+          const amount =
+            input.amount ?? (template?.["price"] as number | undefined);
+          const name =
+            input.name === ""
+              ? ((template?.["name"] as string | undefined) ?? "")
+              : input.name;
+          if (name === "")
+            throw salonError("INVALID", "Paketin adını yazın.", "name");
+          if (amount === undefined)
+            throw salonError("INVALID", "Paketin tutarını yazın.", "amount");
+          const most = (template?.["max_installments"] ?? 36) as number;
+          if (input.plan !== null && input.plan.count > most)
+            throw salonError(
+              "INVALID",
+              `Bu paket en çok ${String(most)} taksitle satılır.`,
+              "count"
+            );
+          const validity = (template?.["validity_days"] ?? null) as
+            number | null;
+          const packageId = packages.create({
+            client: input.client,
+            template: input.template,
+            name,
+            lines: (
+              input.lines ??
+              ((template?.["lines"] ?? []) as {
+                service: string;
+                attribute: string | null;
+                sessions: number;
+              }[])
+            ).map(({ service: item, attribute, sessions }) => ({
+              service: item,
+              attribute: attribute === null ? "" : lists.codeOf(attribute),
+              sessions,
+            })),
+            amount,
+            cashPrice: input.cashPrice ?? amount,
+            expiresOn:
+              input.expiresOn === undefined
+                ? validity === null
+                  ? null
+                  : addDays(clock.today(), validity)
+                : input.expiresOn,
+            seller: input.seller,
+            note: input.note,
+            plan: input.plan,
+          });
+          hooks.events.emit({ type: "salon.package.sold", packageId });
+          return {
+            id: packageId,
+            receipt: packages.receiptOf(packageId),
+          };
+        },
+      }),
+      "packages.detail": operation({
+        input: z.object({ package: id }),
+        run: ({ package: packageId }) => {
+          const row = packages.need(packageId);
+          return {
+            package: record.get(packageId),
+            lines: refundOf(packageId).lines,
+            uses: usesOf(packageId),
+            installments: standingOf(row),
+            cashPrice: row.cash_price,
+            downPayment: row.down_payment,
+            seller: row.seller_staff_id,
+            receipt: packages.receiptOf(packageId),
+            freezes: freezesOf(packageId)
+              .filter(({ status }) => status !== "cancelled")
+              .map((freeze) => ({
+                id: freeze.id,
+                from: freeze.startsOn,
+                until: freeze.endedOn ?? freeze.endsOn,
+                reason: freeze.reason,
+              })),
+          };
+        },
+      }),
+      "packages.usable": operation({
+        input: z.object({
+          client: id,
+          service: id.nullable().default(null),
+          attribute: id.nullable().default(null),
+        }),
+        run: ({ client, service: item, attribute }) =>
+          packages.usable(
+            client,
+            item,
+            attribute === null ? "" : lists.codeOf(attribute)
+          ),
+      }),
+      "packages.freeze": operation({
+        input: z.object({ package: id, from: day, until: day, reason }),
+        write: true,
+        run: ({ package: packageId, from, until, reason: why }) => {
+          needOpen(packageId);
+          const status = statusOf(packageId);
+          if (status !== "active" && status !== "ending")
+            throw salonError(
+              "WRONG_STATUS",
+              status === "frozen"
+                ? "Paket zaten dondurulmuş."
+                : "Bitmiş ya da süresi dolmuş paket dondurulmaz."
+            );
+          if (from < clock.today())
+            throw salonError(
+              "INVALID",
+              "Dondurma bugünden önce başlamaz.",
+              "from"
+            );
+          if (until < from)
+            throw salonError(
+              "INVALID",
+              "Bitiş, başlangıçtan önce olamaz.",
+              "until"
+            );
+          entitlements.freezes.add({
+            owner: ownerOf(packageId),
+            startsOn: from,
+            endsOn: until,
+            reason: why,
+          });
+          packages.refresh(packageId);
+          return record.get(packageId);
+        },
+      }),
+      "packages.unfreeze": operation({
+        input: z.object({ package: id }),
+        write: true,
+        run: ({ package: packageId }) => {
+          needOpen(packageId);
+          const freeze = freezesOf(packageId).find(
+            ({ status }) => status === "active"
+          );
+          if (freeze === undefined)
+            throw salonError("WRONG_STATUS", "Paket dondurulmuş değil.");
+          const yesterday = addDays(clock.today(), -1);
+          // A freeze that has not had a day yet never was.
+          if (freeze.startsOn > yesterday)
+            entitlements.freezes.cancel(freeze.id, { version: freeze.version });
+          else
+            entitlements.freezes.end(freeze.id, {
+              endsOn: yesterday,
+              version: freeze.version,
+            });
+          packages.refresh(packageId);
+          return record.get(packageId);
+        },
+      }),
+      "packages.extend": operation({
+        input: z.object({ package: id, until: day, reason }),
+        write: true,
+        run: ({ package: packageId, until, reason: why }) => {
+          needOpen(packageId);
+          const lines = packages.linesOf(packageId);
+          const ends = (
+            record.get(packageId) as Readonly<Record<string, unknown>>
+          )["expires_on"] as string | null;
+          if (ends === null)
+            throw salonError(
+              "WRONG_STATUS",
+              "Bu paketin son kullanma tarihi yok."
+            );
+          if (until <= ends)
+            throw salonError(
+              "INVALID",
+              "Yeni tarih şimdikinden sonra olmalı.",
+              "until"
+            );
+          for (const { entitlement } of lines)
+            entitlements.packages.extend(entitlement as never, {
+              days: daysBetween(ends, until),
+              reason: why,
+              on: clock.today(),
+            });
+          packages.refresh(packageId);
+          return record.get(packageId);
+        },
+      }),
+      "packages.cancel": operation({
+        input: z.object({ package: id }),
+        write: true,
+        run: ({ package: packageId }) => {
+          needOpen(packageId);
+          if (
+            packages
+              .linesOf(packageId)
+              .some((line) => line.left < line.sessions)
+          )
+            throw salonError(
+              "WRONG_STATUS",
+              "Seansı kullanılmış paketin satışı iptal edilmez; iade edin."
+            );
+          hooks.events.emit({ type: "salon.package.cancelled", packageId });
+          packages.close(packageId, "cancelled");
+        },
+      }),
+      "packages.refund.preview": operation({
+        input: z.object({ package: id }),
+        run: ({ package: packageId }) => refundOf(packageId),
+      }),
+      "packages.refund": operation({
+        input: z.object({
+          package: id,
+          method: z.enum(PAY_METHODS).default("cash"),
+          reason,
+        }),
+        write: true,
+        run: ({ package: packageId, method, reason: why }) => {
+          needOpen(packageId);
+          const lines = packages
+            .linesOf(packageId)
+            .filter(({ left }) => left > 0);
+          if (lines.length === 0)
+            throw salonError(
+              "WRONG_STATUS",
+              "Paketin bütün seansları kullanılmış; iade edilecek seans yok."
+            );
+          hooks.events.emit({
+            type: "salon.package.refunded",
+            packageId,
+            lines: lines.map(({ id: packageLine, left }) => ({
+              packageLine,
+              sessions: left,
+            })),
+            method,
+            reason: why,
+          });
+          packages.close(packageId, "refunded");
+          return record.get(packageId);
+        },
+      }),
+      "packages.installments.due": operation({
+        input: z.object({ to: day.optional() }).optional(),
+        run: (input) => dueInstallments(input?.to),
+      }),
+    }),
+  };
+};
+
+export { packagesModule };
