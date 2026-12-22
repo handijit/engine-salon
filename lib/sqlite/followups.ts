@@ -401,7 +401,7 @@ const createFollowups = (world: SalonWorld): Followups => {
         appointment: string;
         offeredOn: string;
         startsAt: string;
-        staff: string | null;
+        staff: string;
       }>(
         `SELECT c.id AS account, t.cancelled_appointment_id AS appointment,
            substr(t.offered_at, 1, 10) AS offeredOn, p.starts_local AS startsAt, e.name AS staff
@@ -420,11 +420,8 @@ const createFollowups = (world: SalonWorld): Followups => {
         detail: gapText(row.startsAt, row.staff),
       })),
   };
-  const gapText = (startsAt: string, staff: string | null): string =>
-    [
-      `${startsAt.slice(8, 10)}.${startsAt.slice(5, 7)} ${startsAt.slice(11)}`,
-      ...(staff === null ? [] : [staff]),
-    ].join(" · ");
+  const gapText = (startsAt: string, staff: string): string =>
+    `${startsAt.slice(8, 10)}.${startsAt.slice(5, 7)} ${startsAt.slice(11)} · ${staff}`;
 
   const service = createFollowupService({
     context: data,
@@ -586,7 +583,7 @@ const createFollowups = (world: SalonWorld): Followups => {
         subject: account(row.account),
         anchor: appointmentOf(appointmentId),
         dueOn: today,
-        detail: gapText(freed.startsAt, freed.name),
+        detail: gapText(freed.startsAt, freed.name as string),
       });
     });
   });

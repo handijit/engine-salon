@@ -76,6 +76,18 @@ describe("the calls' corners", () => {
       booking: { serviceName: "Lazer", region: "Kol", attribute: arm.id },
     });
     expect(due?.detail).toContain("(Kol)");
+    // The service may be gone; the call and its reason stay.
+    salon.call(
+      "catalog.interval-rule:remove",
+      versionOf(salon.list("catalog.interval-rule").rows[0] as Row)
+    );
+    salon.call(
+      "catalog.service:remove",
+      versionOf(salon.get("catalog.service", laser.id))
+    );
+    expect(calls(salon, { kinds: ["interval_due"] })).toMatchObject([
+      { booking: { serviceName: null } },
+    ]);
     expect(calls(salon, { search: "derya" })).not.toEqual([]);
     expect(calls(salon, { search: "yokböyle" })).toEqual([]);
     expect(salon.text(salon.print("call-list", "all").html)).toContain("Derya");
@@ -267,5 +279,16 @@ describe("an application's corners", () => {
     expect(salon.text(salon.print("event-contract", event.id).html)).toContain(
       "1.000,00 TL"
     );
+    // Paid after it was called off, the file stays called off.
+    const receipt = salon.receipt(bride, [hair]);
+    salon
+      .engine()
+      .data.db.prepare(
+        "UPDATE salon_receipt SET event_file_id = ? WHERE id = ?"
+      )
+      .run(event.id, receipt);
+    salon.call("leads.event.cancel", { event: event.id, reason: "Vazgeçildi" });
+    salon.pay(receipt, 5000);
+    expect(salon.get("leads.event", event.id)["status"]).toBe("cancelled");
   });
 });
