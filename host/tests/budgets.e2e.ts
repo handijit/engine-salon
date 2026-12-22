@@ -74,12 +74,7 @@ const task = (
     page.setDefaultTimeout(8_000);
     await passFirstStart(page, { company: "Işıl Kuaför", isSample });
     await ready(page, app);
-    await within(page, budget, () => run(page)).catch(async (e: unknown) => {
-      await page.screenshot({
-        path: `/private/tmp/claude-501/s/924187446993/scratchpad/bud-${name.slice(0, name.indexOf(":"))}.png`,
-      });
-      throw e;
-    }); // DEBUG
+    await within(page, budget, () => run(page));
     await app.close();
   });
 };
