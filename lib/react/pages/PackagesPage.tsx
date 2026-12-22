@@ -1,0 +1,555 @@
+import { formatDay } from "@handijitcom/app-kit";
+import {
+  ListPage,
+  Reference,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import {
+  ProgramRecordDialog,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import { EVENT_STATUSES } from "@handijitcom/engine-salon";
+import {
+  Button,
+  DataTable,
+  formatMoney,
+  StatusBadge,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { CollectFor } from "../dialogs/collect";
+import { Message } from "../dialogs/message";
+import type { MessageTo } from "../dialogs/message";
+import { countText, LIST_LIMIT, useOpen } from "../kit";
+import type { Page } from "../kit";
+import { INSTALLMENT_BADGES, isUsable, packageBadge } from "../package";
+import type { DueInstallment, PackageRow } from "../package";
+import type { PackagesTab, Route } from "../routes";
+import { useSalon } from "../context";
+
+type EventRow = {
+  readonly id: string;
+  readonly event_on: string;
+  readonly client: string;
+  readonly client_name: string;
+  readonly next_step: string | null;
+  readonly next_step_on: string | null;
+  readonly remaining: number;
+  readonly status: string;
+};
+
+const STATUSES: Readonly<
+  Record<"packages" | "frozen" | "finished", readonly string[]>
+> = {
+  packages: ["active", "ending", "expired"],
+  frozen: ["frozen"],
+  finished: ["finished", "refunded", "cancelled"],
+};
+const EVENT_TONES: Readonly<Record<string, StatusTone>> = {
+  open: "info",
+  done: "success",
+  cancelled: "neutral",
+};
+const eventBadge = (status: string): { label: string; tone: StatusTone } => ({
+  label: EVENT_STATUSES.find(({ value }) => value === status)?.label ?? "",
+  tone: EVENT_TONES[status] ?? "neutral",
+});
+
+/** What "Kalan seans" says about a package. */
+const sessionsLeft = (
+  row: PackageRow & { readonly phone?: string | null },
+  phone: string | null
+): MessageTo => ({
+  name: row.client_name,
+  phone,
+  asks: [
+    {
+      kind: "sessionsLeft",
+      values: {
+        paket: row.name,
+        kalan: String(row.sessions),
+        tarih: row.expires_on === null ? "süresiz" : formatDay(row.expires_on),
+      },
+    },
+  ],
+});
+
+/** The columns of a list of packages; a client's own leave their name out. */
+const usePackageColumns = (
+  isOfClient = false
+): DataTableColumn<PackageRow>[] => {
+  const { term } = useEngine();
+  const open = useOpen();
+  return [
+    ...(isOfClient
+      ? []
+      : [
+          {
+            key: "client",
+            label: term("client"),
+            isAlwaysVisible: true,
+            render: (row: PackageRow) => (
+              <Reference
+                text={row.client_name}
+                onOpen={open("client", row.client)}
+              />
+            ),
+          },
+        ]),
+    {
+      key: "name",
+      label: term("package"),
+      isAlwaysVisible: isOfClient,
+      render: (row) => row.name,
+    },
+    {
+      key: "left",
+      label: "Kalan seans",
+      isNumeric: true,
+      render: (row) =>
+        row.total > 0
+          ? `${String(row.sessions)} / ${String(row.total)}`
+          : String(row.sessions),
+    },
+    {
+      key: "until",
+      label: "Son kullanma",
+      render: (row) =>
+        row.expires_on === null ? "Süresiz" : formatDay(row.expires_on),
+    },
+    {
+      key: "status",
+      label: "Durum",
+      render: (row) => {
+        const { label, tone } = packageBadge(row.status);
+        return <StatusBadge tone={tone}>{label}</StatusBadge>;
+      },
+    },
+  ];
+};
+
+/** Paketler: those being used, the instalments to come, the frozen ones and the event files. */
+const PackagesPage = ({
+  tab = "packages",
+}: {
+  readonly tab?: PackagesTab;
+}): ReactElement => {
+  const { call, term, lower } = useEngine();
+  const { program, revision } = useSalon();
+  const navigation = useNavigation<Route>();
+  const open = useOpen();
+  const [search, setSearch] = useState("");
+  const [isAddingEvent, setAddingEvent] = useState(false);
+  const [isAddingOld, setAddingOld] = useState(false);
+  const [paying, setPaying] = useState<DueInstallment | null>(null);
+  const [message, setMessage] = useState<MessageTo | null>(null);
+  const packageColumns = usePackageColumns();
+  const hasEvents = program.isModuleOn("leads");
+
+  const packages = (
+    status: readonly string[],
+    limit: number,
+    text = ""
+  ): Promise<Page<PackageRow>> =>
+    call("packages.package:list", {
+      filters: { status },
+      limit,
+      ...(text === "" ? {} : { search: text }),
+    });
+  const events = (limit: number, text = ""): Promise<Page<EventRow>> =>
+    call("leads.event:list", {
+      filters: { status: ["open"] },
+      limit,
+      ...(text === "" ? {} : { search: text }),
+    });
+  const installments = (): Promise<readonly DueInstallment[]> =>
+    call("packages.installments.due");
+  const counts = useLoad(
+    () =>
+      Promise.all([
+        packages(STATUSES.packages, 1),
+        packages(STATUSES.frozen, 1),
+        packages(STATUSES.finished, 1),
+        installments(),
+        hasEvents ? events(1) : Promise.resolve({ rows: [], total: 0 }),
+      ]),
+    [revision]
+  );
+  const list = useLoad(
+    () =>
+      tab === "packages" || tab === "frozen" || tab === "finished"
+        ? packages(STATUSES[tab], LIST_LIMIT, search)
+        : Promise.resolve(null),
+    [tab, search, revision]
+  );
+  const files = useLoad(
+    () =>
+      tab === "events" ? events(LIST_LIMIT, search) : Promise.resolve(null),
+    [tab, search, revision]
+  );
+  const due = useLoad(async (): Promise<Page<DueInstallment> | null> => {
+    if (tab !== "installments") return null;
+    const wanted = search.toLocaleLowerCase("tr-TR");
+    const rows = (await installments()).filter(({ clientName }) =>
+      clientName.toLocaleLowerCase("tr-TR").includes(wanted)
+    );
+    return { rows, total: rows.length };
+  }, [tab, search, revision]);
+  const current =
+    tab === "events" ? files : tab === "installments" ? due : list;
+  const sell = {
+    label: `${term("package")} sat`,
+    onClick: () => navigation.navigate({ view: "package-sell" }),
+  };
+  const newEvent = {
+    label: `Yeni ${lower("eventFile")}`,
+    onClick: () => setAddingEvent(true),
+  };
+  const write = async (row: PackageRow): Promise<void> => {
+    const card = await call<{ phone: string | null }>(
+      "party.client:get",
+      row.client
+    );
+    setMessage(sessionsLeft(row, card.phone));
+  };
+  const [active, frozen, finished, dues, openEvents] = counts.data ?? [];
+  const EMPTY: Readonly<
+    Record<PackagesTab, { title: string; description?: string }>
+  > = {
+    packages: {
+      title: "Süren paket yok.",
+      description:
+        "Seans paketini Paket sat ile satın; hazır paketlerinizi Ayarlar'da tanımlarsınız.",
+    },
+    events: {
+      title: `Süren ${lower("eventFile")} yok.`,
+      description:
+        "Günü, kişileri ve kaporasıyla bir dosya açın; hazırlıklar buradan izlenir.",
+    },
+    installments: {
+      title: "Ödenmemiş taksit yok.",
+      description: "Taksitli satılan paketlerin taksitleri burada sıralanır.",
+    },
+    frozen: { title: "Dondurulmuş paket yok." },
+    finished: { title: "Biten paket yok." },
+  };
+  return (
+    <>
+      <ListPage
+        title={term("package.plural")}
+        primaryAction={tab === "events" ? newEvent : sell}
+        tabs={{
+          items: [
+            {
+              id: "packages",
+              label: term("package.plural"),
+              count: active?.total ?? null,
+            },
+            ...(hasEvents
+              ? [
+                  {
+                    id: "events",
+                    label: term("eventFile.plural"),
+                    count: openEvents?.total ?? null,
+                  },
+                ]
+              : []),
+            {
+              id: "installments",
+              label: "Taksitler",
+              count: dues?.length ?? null,
+            },
+            {
+              id: "frozen",
+              label: "Dondurulanlar",
+              count: frozen?.total ?? null,
+            },
+            {
+              id: "finished",
+              label: "Bitenler",
+              count: finished?.total ?? null,
+            },
+          ],
+          activeId: tab,
+          onChange: (id) => {
+            setSearch("");
+            navigation.replace({ view: "packages", tab: id as PackagesTab });
+          },
+        }}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder:
+            tab === "events" || tab === "installments"
+              ? "Ad"
+              : "Ad ya da paket",
+        }}
+        moreActions={[
+          {
+            id: "old",
+            label: "Önceden satılmış paket ekle",
+            isWrite: true,
+            onSelect: () => setAddingOld(true),
+          },
+        ]}
+        footer={{
+          count: countText(
+            current.data,
+            tab === "events"
+              ? "dosya"
+              : tab === "installments"
+                ? "taksit"
+                : lower("package")
+          ),
+        }}
+        isLoading={current.isLoading && current.data === null}
+        error={current.error}
+        onRetry={current.reload}
+        isEmpty={current.data?.rows.length === 0}
+        isFiltered={search !== ""}
+        onClearFilter={() => setSearch("")}
+        empty={{
+          ...EMPTY[tab],
+          ...(tab === "packages"
+            ? { action: sell }
+            : tab === "events"
+              ? { action: newEvent }
+              : {}),
+        }}
+        testId="packages"
+      >
+        {tab === "events" ? (
+          <DataTable<EventRow>
+            label={term("eventFile.plural")}
+            rows={files.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "event-file", id: row.id })
+            }
+            columns={[
+              {
+                key: "day",
+                label: "Gün",
+                isAlwaysVisible: true,
+                render: (row) => formatDay(row.event_on),
+              },
+              {
+                key: "client",
+                label: term("client"),
+                isAlwaysVisible: true,
+                render: (row) => (
+                  <Reference
+                    text={row.client_name}
+                    onOpen={open("client", row.client)}
+                  />
+                ),
+              },
+              {
+                key: "next",
+                label: "Sıradaki iş",
+                render: (row) =>
+                  row.next_step === null
+                    ? "–"
+                    : `${row.next_step}${row.next_step_on === null ? "" : ` · ${formatDay(row.next_step_on)}`}`,
+              },
+              {
+                key: "status",
+                label: "Durum",
+                render: (row) => {
+                  const { label, tone } = eventBadge(row.status);
+                  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+                },
+              },
+              {
+                key: "remaining",
+                label: "Kalan",
+                isMoney: true,
+                render: (row) => formatMoney(row.remaining),
+              },
+            ]}
+          />
+        ) : tab === "installments" ? (
+          <DataTable<DueInstallment>
+            label="Taksitler"
+            rows={due.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "package", id: row.package })
+            }
+            columns={[
+              {
+                key: "client",
+                label: term("client"),
+                isAlwaysVisible: true,
+                render: (row) => (
+                  <Reference
+                    text={row.clientName}
+                    onOpen={open("client", row.client)}
+                  />
+                ),
+              },
+              {
+                key: "package",
+                label: term("package"),
+                render: (row) =>
+                  `${row.packageName} · ${String(row.seq)}. taksit`,
+              },
+              {
+                key: "due",
+                label: "Ödeme tarihi",
+                render: (row) => formatDay(row.dueOn),
+              },
+              {
+                key: "status",
+                label: "Durum",
+                render: (row) => {
+                  const { label, tone } = INSTALLMENT_BADGES[row.status];
+                  return (
+                    <StatusBadge tone={tone}>
+                      {row.status === "late"
+                        ? `${String(row.daysOverdue)} gün gecikti`
+                        : label}
+                    </StatusBadge>
+                  );
+                },
+              },
+              {
+                key: "open",
+                label: "Kalan",
+                isMoney: true,
+                render: (row) => formatMoney(row.open),
+              },
+              {
+                key: "actions",
+                srLabel: "İşlemler",
+                isPrintHidden: true,
+                render: (row) => (
+                  <WriteButton
+                    variant={UIVariant.SECONDARY}
+                    size={UISize.XSMALL}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setPaying(row);
+                    }}
+                  >
+                    Tahsil et
+                  </WriteButton>
+                ),
+              },
+            ]}
+          />
+        ) : (
+          <DataTable<PackageRow>
+            label={term("package.plural")}
+            rows={list.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "package", id: row.id })
+            }
+            columns={[
+              ...packageColumns,
+              ...(tab === "packages"
+                ? [
+                    {
+                      key: "actions",
+                      srLabel: "İşlemler",
+                      isPrintHidden: true,
+                      render: (row: PackageRow) =>
+                        isUsable(row.status) ? (
+                          <Button
+                            variant={UIVariant.GHOST}
+                            size={UISize.XSMALL}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void write(row);
+                            }}
+                          >
+                            Mesaj yaz
+                          </Button>
+                        ) : null,
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        )}
+      </ListPage>
+      {isAddingEvent && (
+        <EventDialog
+          onClose={() => setAddingEvent(false)}
+          onSaved={(id) => navigation.navigate({ view: "event-file", id })}
+        />
+      )}
+      {isAddingOld && (
+        <ProgramRecordDialog
+          record="package"
+          title="Önceden satılmış paket"
+          onClose={() => setAddingOld(false)}
+          onSaved={(row) =>
+            navigation.navigate({ view: "package", id: String(row.id) })
+          }
+        />
+      )}
+      {paying !== null && (
+        <CollectFor
+          client={{ id: paying.client, name: paying.clientName }}
+          suggested={paying.open}
+          onClose={() => setPaying(null)}
+          onCollected={() => {
+            setPaying(null);
+            due.reload();
+            counts.reload();
+          }}
+        />
+      )}
+      {message !== null && (
+        <Message to={message} onClose={() => setMessage(null)} />
+      )}
+    </>
+  );
+};
+
+/** Yeni dosya: whose day, which day and what was agreed; the people are written on its page. */
+const EventDialog = ({
+  client,
+  onClose,
+  onSaved,
+}: {
+  readonly client?: string;
+  readonly onClose: () => void;
+  readonly onSaved: (id: string) => void;
+}): ReactElement => {
+  const { lower } = useEngine();
+  return (
+    <ProgramRecordDialog
+      record="event_file"
+      fields={[
+        "client",
+        "event_kind",
+        "event_on",
+        "event_time",
+        "venue",
+        "amount",
+        "deposit",
+      ]}
+      title={`Yeni ${lower("eventFile")}`}
+      {...(client === undefined ? {} : { initial: { client } })}
+      onClose={onClose}
+      onSaved={(row) => onSaved(String(row.id))}
+    />
+  );
+};
+
+export {
+  eventBadge,
+  EventDialog,
+  PackagesPage,
+  sessionsLeft,
+  usePackageColumns,
+};

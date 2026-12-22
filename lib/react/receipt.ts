@@ -15,6 +15,13 @@ type ReceiptLine = {
   /** pct2. */
   readonly discountRate: number;
   readonly total: number;
+  readonly coverage: "paid" | "package";
+  /** The client's package this service could be taken from. */
+  readonly usable: {
+    readonly id: string;
+    readonly packageName: string;
+    readonly left: number;
+  } | null;
   readonly performer: string | null;
   readonly performerName: string | null;
   readonly seller: string | null;
@@ -33,6 +40,13 @@ type Deposit = {
 /** `billing.receipt.detail`. */
 type ReceiptDetail = {
   readonly receipt: ReceiptListRow;
+  /** The package it sells; with instalments, what was agreed to be paid now. */
+  readonly package: {
+    readonly id: string;
+    readonly name: string;
+    readonly downPayment: number | null;
+    readonly firstDue: string | null;
+  } | null;
   /** Why it was discounted or given back. */
   readonly reason: string | null;
   readonly lines: readonly ReceiptLine[];

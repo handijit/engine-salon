@@ -1,6 +1,7 @@
 import { WriteFormDialog } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
+import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 import {
   ChipGroup,
   Field,
@@ -50,15 +51,24 @@ const MethodField = ({
 /** Kapora al: money taken before the work, the client's until a receipt uses it. */
 const DepositDialog = ({
   client,
+  appointment,
+  event,
+  suggested = null,
   onClose,
   onTaken,
 }: {
   readonly client: Named;
+  /** The visit it is taken for. */
+  readonly appointment?: string;
+  /** The event file it is taken for. */
+  readonly event?: string;
+  /** What was agreed. */
+  readonly suggested?: number | null;
   readonly onClose: () => void;
   readonly onTaken: () => void;
 }): ReactElement => {
   const { call, print } = useEngine();
-  const [amount, setAmount] = useState<number | null>(null);
+  const [amount, setAmount] = useState<number | null>(suggested);
   const [method, setMethod] = useState<PaymentMethod>("cash");
   const save = useSave(["amount"]);
   return (
@@ -68,12 +78,18 @@ const DepositDialog = ({
       title={`Kapora al · ${client.name}`}
       submitLabel="Kaporayı al"
       isSubmitting={save.isSaving}
-      isDirty={amount !== null}
+      isDirty={amount !== suggested}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(async () => {
           const { id } = await call<{ id: string }>("billing.deposit.take", {
             client: client.id,
+            target:
+              appointment !== undefined
+                ? { type: SALON_RECORD_TYPES.appointment, id: appointment }
+                : event !== undefined
+                  ? { type: SALON_RECORD_TYPES.eventFile, id: event }
+                  : null,
             amount: amount ?? 0,
             method: METHOD_OF[method],
           });

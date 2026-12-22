@@ -62,8 +62,14 @@ const PayDialog = ({
     0,
     totals.payable - used.reduce((sum, { amount }) => sum + amount, 0)
   );
+  // A package sold in instalments: the down payment now, the rest on the days agreed.
+  const plan =
+    detail.package === null || detail.package.downPayment === null
+      ? null
+      : detail.package;
+  const asked = Math.min(due, plan?.downPayment ?? due);
   const [lines, setLines] = useState<readonly PaymentRow[]>(
-    due === 0 ? [] : [{ id: "first", method: "cash", amount: due }]
+    asked === 0 ? [] : [{ id: "first", method: "cash", amount: asked }]
   );
   const [tip, setTip] = useState<number | null>(null);
   const performers = [
@@ -85,7 +91,7 @@ const PayDialog = ({
       isOpen
       onClose={onClose}
       title={`Ödemeyi al · ${receipt.client_name}`}
-      submitLabel={isShort ? "Veresiye kapat" : "Ödemeyi al"}
+      submitLabel={isShort && plan === null ? "Veresiye kapat" : "Ödemeyi al"}
       isSubmitting={save.isSaving}
       isDirty={tip !== null || reason !== "" || dueOn !== ""}
       error={save.error}
@@ -157,7 +163,15 @@ const PayDialog = ({
             methods={METHODS}
           />
         </FormGridItem>
-        {isShort && isNamed && (
+        {isShort && plan !== null && (
+          <FormGridItem span={12}>
+            <ReadOnlyValue
+              label="Taksitlere kalan"
+              value={`${formatMoney(balance.remaining)}${plan.firstDue === null ? "" : `, ilk taksit ${formatDay(plan.firstDue)}`}`}
+            />
+          </FormGridItem>
+        )}
+        {isShort && isNamed && plan === null && (
           <FormGridItem span={6}>
             <Field
               label="Kalanın ödeme tarihi"

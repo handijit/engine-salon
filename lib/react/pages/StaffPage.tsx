@@ -3,15 +3,29 @@ import {
   ContentCard,
   ListPage,
   RecordPage,
+  TableCard,
   useNavigation,
+  WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
-  sayError,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
+import {
+  CommissionPeriodsCard,
+  CommissionTab,
+} from "@handijitcom/domain-commission/react";
+import {
+  StaffAccountTab,
+  StaffAdjustDialog,
+  StaffExpenseDialog,
+  StaffPaymentDialog,
+  StaffRentDialog,
+  StaffSalariesCard,
+  useStaffAccount,
+} from "@handijitcom/domain-employee/react";
 import { EARNING_MODELS, WEEKDAYS } from "@handijitcom/engine-salon";
 import {
   ConfirmDialog,
@@ -22,17 +36,22 @@ import {
   FormGridItem,
   formatMoney,
   formatPhone,
+  Input,
   ReadOnlyValue,
   Select,
   toast,
   TotalsList,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT, useSave, useStaff } from "../kit";
+import { useSalon } from "../context";
+import { act, countText, LIST_LIMIT, useSave, useStaff } from "../kit";
 import type { Page } from "../kit";
-import type { Route } from "../routes";
+import { Personnel } from "../personnel";
+import type { Route, StaffTab } from "../routes";
 
 /** A person who works here (`staff.employee`). */
 type EmployeeRow = {
@@ -88,12 +107,21 @@ const useNames = (channel: string): ((id: string) => string) => {
   };
 };
 
-/** Personel: who works here, and with "Ayrılanlar" who did. */
-const StaffPage = (): ReactElement => {
+/** What is left to a person this month, or what they owe. */
+const remainingText = (remaining: number): string =>
+  remaining < 0 ? `${formatMoney(-remaining)} borçlu` : formatMoney(remaining);
+
+/** Personel: who works here with what they are owed, who left, and the prim periods. */
+const StaffPage = ({
+  tab = "people",
+}: {
+  readonly tab?: StaffTab;
+}): ReactElement => {
   const { call, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
-  const [isActive, setActive] = useState(true);
+  const { program } = useSalon();
+  const isActive = tab !== "left";
   const [isAdding, setAdding] = useState(false);
   const roleOf = useNames("core.staff-role");
   const read = (
@@ -114,19 +142,35 @@ const StaffPage = (): ReactElement => {
     () => read(isActive, LIST_LIMIT, search),
     [isActive, search]
   );
+  const owed = useLoad(
+    () =>
+      call<{ rows: readonly { id: string; remaining: number }[] }>(
+        "personnel.summary",
+        {
+          month: todayIso().slice(0, 7),
+          status: isActive ? "active" : "left",
+        }
+      ),
+    [isActive]
+  );
   const newOne = {
     label: `Yeni ${lower("staff")}`,
     onClick: () => setAdding(true),
   };
+  const compute = {
+    label: "Ayın primini hesapla",
+    onClick: () => navigation.navigate({ view: "commission" }),
+  };
+  const isCommission = tab === "commission";
   return (
     <>
       <ListPage
         title={term("staff.plural")}
-        primaryAction={newOne}
+        primaryAction={isCommission ? compute : newOne}
         tabs={{
           items: [
             {
-              id: "active",
+              id: "people",
               label: "Çalışanlar",
               count: counts.data?.[0].total ?? null,
             },
@@ -135,16 +179,30 @@ const StaffPage = (): ReactElement => {
               label: "Ayrılanlar",
               count: counts.data?.[1].total ?? null,
             },
+            ...(program.isModuleOn("commission")
+              ? [{ id: "commission", label: "Prim dönemleri" }]
+              : []),
           ],
-          activeId: isActive ? "active" : "left",
-          onChange: (id) => setActive(id === "active"),
+          activeId: tab,
+          onChange: (id) =>
+            navigation.replace({ view: "staff", tab: id as StaffTab }),
         }}
-        search={{ value: search, onChange: setSearch, placeholder: "Ad" }}
-        footer={{ count: countText(list.data, "kişi") }}
+        search={{
+          value: search,
+          onChange: (text) => {
+            setSearch(text);
+            if (isCommission)
+              navigation.replace({ view: "staff", tab: "people" });
+          },
+          placeholder: "Ad",
+        }}
+        {...(isCommission
+          ? {}
+          : { footer: { count: countText(list.data, "kişi") } })}
         isLoading={list.isLoading && list.data === null}
         error={list.error}
         onRetry={list.reload}
-        isEmpty={list.data?.rows.length === 0}
+        isEmpty={!isCommission && list.data?.rows.length === 0}
         isFiltered={search !== ""}
         onClearFilter={() => setSearch("")}
         empty={
@@ -159,38 +217,61 @@ const StaffPage = (): ReactElement => {
         }
         testId="staff"
       >
-        <DataTable<EmployeeRow>
-          label={term("staff.plural")}
-          rows={list.data?.rows ?? []}
-          getRowKey={(row) => row.id}
-          onRowActivate={(row) =>
-            navigation.navigate({ view: "employee", id: row.id })
-          }
-          columns={[
-            {
-              key: "name",
-              label: "Ad",
-              isAlwaysVisible: true,
-              render: (row) => row.name,
-            },
-            {
-              key: "role",
-              label: term("staffRole"),
-              render: (row) => roleOf(row.primary_role),
-            },
-            {
-              key: "phone",
-              label: "Telefon",
-              render: (row) =>
-                row.phone === null ? "–" : formatPhone(row.phone),
-            },
-            {
-              key: "earning",
-              label: "Kazanç",
-              render: (row) => labelOf(EARNING_MODELS, row.earning_model),
-            },
-          ]}
-        />
+        {isCommission ? (
+          <Personnel>
+            <CommissionPeriodsCard
+              onOpen={({ startsOn }) =>
+                navigation.navigate({
+                  view: "commission",
+                  month: startsOn.slice(0, 7),
+                })
+              }
+            />
+          </Personnel>
+        ) : (
+          <DataTable<EmployeeRow>
+            label={term("staff.plural")}
+            rows={list.data?.rows ?? []}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "employee", id: row.id })
+            }
+            columns={[
+              {
+                key: "name",
+                label: "Ad",
+                isAlwaysVisible: true,
+                render: (row) => row.name,
+              },
+              {
+                key: "role",
+                label: term("staffRole"),
+                render: (row) => roleOf(row.primary_role),
+              },
+              {
+                key: "phone",
+                label: "Telefon",
+                render: (row) =>
+                  row.phone === null ? "–" : formatPhone(row.phone),
+              },
+              {
+                key: "earning",
+                label: "Kazanç",
+                render: (row) => labelOf(EARNING_MODELS, row.earning_model),
+              },
+              {
+                key: "remaining",
+                label: "Kalan alacağı",
+                isNumeric: true,
+                render: (row) =>
+                  remainingText(
+                    owed.data?.rows.find(({ id }) => id === row.id)
+                      ?.remaining ?? 0
+                  ),
+              },
+            ]}
+          />
+        )}
       </ListPage>
       {isAdding && (
         <ProgramRecordDialog
@@ -208,11 +289,39 @@ const StaffPage = (): ReactElement => {
   );
 };
 
-type Dialog = "card" | "work" | "earning" | "leave" | "remove";
+type Dialog =
+  | "card"
+  | "work"
+  | "earning"
+  | "leave"
+  | "remove"
+  | "pay"
+  | "rent"
+  | "expense"
+  | "adjust"
+  | "away";
 
-/** A person's page: their card, hours and how they earn; later modules add the account and the share. */
-const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
-  const { call, term } = useEngine();
+/** A person's page: what they are owed, their prim, then their card and their days off. */
+const EmployeePage = (props: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => (
+  <Personnel>
+    <Employee {...props} />
+  </Personnel>
+);
+
+const Employee = ({
+  id,
+  tab = "account",
+}: {
+  readonly id: string;
+  readonly tab?: string;
+}): ReactElement => {
+  const { call, print, term } = useEngine();
+  const { program } = useSalon();
+  const account = useStaffAccount(id);
+  const [round, setRound] = useState(0);
   const navigation = useNavigation<Route>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const roleOf = useNames("core.staff-role");
@@ -224,14 +333,22 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
   const changed = (): void => {
     close();
     load.reload();
+    account.reload();
+    setRound((value) => value + 1);
   };
-  const act = async (work: () => Promise<void>): Promise<void> => {
-    try {
-      await work();
-    } catch (cause) {
-      toast.error(sayError(cause));
-    }
+  const paysRent = person?.rent_amount != null;
+  const pay = {
+    label: "Ödeme yap",
+    isWrite: true,
+    onClick: () => setDialog("pay"),
   };
+  const takeRent = {
+    label: "Kirayı tahsil et",
+    isWrite: true,
+    onClick: () => setDialog("rent"),
+  };
+  // Who only rents a chair is paid nothing: their rent is what is taken.
+  const nextStep = person?.earning_model === "chair_rent" ? takeRent : pay;
   const comeBack = (): void =>
     void act(async () => {
       await call("staff.leave.undo", { staff: id });
@@ -268,10 +385,36 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
           label: term("staff.plural"),
           onClick: () => navigation.navigate({ view: "staff" }),
         }}
+        {...(person === null ? {} : { nextStep })}
+        activeTabId={tab}
+        onTabChange={(next) =>
+          navigation.replace({ view: "employee", id, tab: next })
+        }
         actions={
           person === null
             ? []
             : [
+                {
+                  id: "print",
+                  label: "Hesabı yazdır",
+                  onSelect: () =>
+                    void print({
+                      output: "staff-statement",
+                      record: id,
+                      ...(account.month === null
+                        ? {}
+                        : { params: { month: account.month } }),
+                    }),
+                },
+                ...(paysRent && nextStep !== takeRent
+                  ? [edit("rent", takeRent.label)]
+                  : []),
+                ...(nextStep === pay ? [] : [edit("pay", pay.label)]),
+                edit("expense", "Masraf ekle"),
+                edit("adjust", "Düzeltme yaz"),
+                ...(program.isModuleOn("calendar")
+                  ? [edit("away", "İzin yaz")]
+                  : []),
                 edit("card", "Düzenle"),
                 edit("work", "Çalışma saatleri ve yetkinlikler"),
                 edit("earning", "Kazanç modeli"),
@@ -297,12 +440,31 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
         testId="employee"
         tabs={[
           {
+            id: "account",
+            label: "Hesap",
+            frame: "cards",
+            content: (
+              <StaffAccountTab account={account} onChanged={load.reload} />
+            ),
+          },
+          ...(program.isModuleOn("commission")
+            ? [
+                {
+                  id: "commission",
+                  label: "Prim",
+                  frame: "cards" as const,
+                  content: <CommissionTab staffId={id} />,
+                },
+              ]
+            : []),
+          {
             id: "card",
             label: "Bilgiler",
             frame: "cards",
             content:
               person === null ? null : (
                 <>
+                  <StaffSalariesCard account={account} />
                   <ContentCard title="Bilgiler">
                     <FormGrid>
                       <FormGridItem span={4}>
@@ -360,6 +522,9 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                       }))}
                     />
                   </ContentCard>
+                  {program.isModuleOn("calendar") && (
+                    <Absences key={round} staff={id} />
+                  )}
                 </>
               ),
           },
@@ -367,6 +532,16 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
       />
       {person === null || dialog === null ? null : dialog === "leave" ? (
         <LeaveDialog person={person} onClose={close} onLeft={changed} />
+      ) : dialog === "pay" ? (
+        <StaffPaymentDialog staffId={id} onClose={close} onSaved={changed} />
+      ) : dialog === "rent" ? (
+        <StaffRentDialog staffId={id} onClose={close} onSaved={changed} />
+      ) : dialog === "expense" ? (
+        <StaffExpenseDialog staffId={id} onClose={close} onSaved={changed} />
+      ) : dialog === "adjust" ? (
+        <StaffAdjustDialog staffId={id} onClose={close} onSaved={changed} />
+      ) : dialog === "away" ? (
+        <AwayDialog person={person} onClose={close} onSaved={changed} />
       ) : dialog === "remove" ? (
         <ConfirmDialog
           isOpen
@@ -375,8 +550,8 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
           description="Fişte adı geçen çalışan silinmez; o zaman İşten ayrıldı deyin."
           confirmLabel="Kaydı sil"
           onClose={close}
-          onConfirm={() =>
-            act(async () => {
+          onConfirm={async () => {
+            await act(async () => {
               const gone = await call<{ version: number }>(
                 "staff.employee:remove",
                 { id, version: person.version }
@@ -395,8 +570,8 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
                     }),
                 },
               });
-            })
-          }
+            });
+          }}
         />
       ) : (
         <ProgramRecordDialog
@@ -415,6 +590,200 @@ const EmployeePage = ({ id }: { readonly id: string }): ReactElement => {
         />
       )}
     </>
+  );
+};
+
+/** Days or hours a person does not work. */
+type Absence = {
+  readonly ids: readonly string[];
+  readonly from: string;
+  readonly to: string;
+  readonly start: string | null;
+  readonly end: string | null;
+  readonly note: string | null;
+};
+
+/** İzinler: the days off that are still to come, and those going on. */
+const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
+  const { call } = useEngine();
+  const list = useLoad(
+    () => call<readonly Absence[]>("staff.absence.list", { staff }),
+    [staff]
+  );
+  return (
+    <TableCard title="İzinler">
+      <DataTable<Absence>
+        label="İzinler"
+        rows={[...(list.data ?? [])]}
+        getRowKey={(row) => row.ids.join()}
+        error={list.error}
+        emptyMessage="Yazılmış izin yok."
+        columns={[
+          {
+            key: "days",
+            label: "Gün",
+            isAlwaysVisible: true,
+            render: (row) =>
+              row.from === row.to
+                ? formatDay(row.from)
+                : `${formatDay(row.from)} – ${formatDay(row.to)}`,
+          },
+          {
+            key: "hours",
+            label: "Saat",
+            render: (row) =>
+              row.start === null || row.end === null
+                ? "Bütün gün"
+                : `${row.start}–${row.end}`,
+          },
+          { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+          {
+            key: "actions",
+            srLabel: "İşlemler",
+            isPrintHidden: true,
+            render: (row) => (
+              <WriteButton
+                variant={UIVariant.GHOST}
+                size={UISize.XSMALL}
+                onClick={() =>
+                  void act(async () => {
+                    await call("staff.absence.remove", {
+                      staff,
+                      ids: row.ids,
+                    });
+                    toast.success("İzin kaldırıldı.");
+                    list.reload();
+                  })
+                }
+              >
+                Kaldır
+              </WriteButton>
+            ),
+          },
+        ]}
+      />
+    </TableCard>
+  );
+};
+
+/** İzin yaz: whole days, or some hours of one. */
+const AwayDialog = ({
+  person,
+  onClose,
+  onSaved,
+}: {
+  readonly person: EmployeeRow;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [from, setFrom] = useState(todayIso());
+  const [to, setTo] = useState(todayIso());
+  const [start, setStart] = useState("");
+  const [end, setEnd] = useState("");
+  const [note, setNote] = useState("");
+  const save = useSave(["from", "to", "start", "end"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`İzin yaz · ${person.name}`}
+      submitLabel="İzni kaydet"
+      isSubmitting={save.isSaving}
+      isDirty={note !== "" || start !== ""}
+      error={save.error}
+      onSubmit={async () => {
+        await save.run(async () => {
+          const { appointments } = await call<{ appointments: number }>(
+            "staff.absence.add",
+            {
+              staff: person.id,
+              from,
+              to,
+              start: start === "" ? null : start,
+              end: end === "" ? null : end,
+              note: note === "" ? null : note,
+            }
+          );
+          if (appointments === 0) toast.success("İzin kaydedildi.");
+          else
+            toast.info(
+              `İzin kaydedildi. Bu saatlerde ${String(appointments)} randevusu var; Takvim'den taşıyın.`
+            );
+          onSaved();
+        });
+      }}
+      size="compact"
+      testId="away-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={6}>
+          <Field label="İlk gün" isRequired error={save.fieldError("from")}>
+            {(props) => (
+              <DateField
+                {...props}
+                value={from}
+                onChange={(event) => {
+                  setFrom(event.target.value);
+                  if (to < event.target.value) setTo(event.target.value);
+                }}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Son gün" isRequired error={save.fieldError("to")}>
+            {(props) => (
+              <DateField
+                {...props}
+                min={from}
+                value={to}
+                onChange={(event) => setTo(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field
+            label="Başlangıç saati"
+            hint="Boşsa bütün gün."
+            error={save.fieldError("start")}
+          >
+            {(props) => (
+              <Input
+                {...props}
+                type="time"
+                value={start}
+                onChange={(event) => setStart(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={6}>
+          <Field label="Bitiş saati" error={save.fieldError("end")}>
+            {(props) => (
+              <Input
+                {...props}
+                type="time"
+                value={end}
+                onChange={(event) => setEnd(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field label="Not">
+            {(props) => (
+              <Input
+                {...props}
+                value={note}
+                onChange={(event) => setNote(event.target.value)}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+    </WriteFormDialog>
   );
 };
 

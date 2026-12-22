@@ -6,30 +6,53 @@ import {
   ImportPage,
   ProgramFrame,
   ProgramSearch,
+  useEngine,
+  useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
+import { useNavigation } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
-import { ALL_RECORDS } from "@handijitcom/engine-salon";
+import { ALL_RECORDS, omit, SETUP_SETTING } from "@handijitcom/engine-salon";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
-import { useMemo, useState } from "react";
-import type { FC, ReactNode } from "react";
+import { SETTINGS_CHANNELS } from "@handijitcom/engine-kit";
+import { toast } from "@handijitcom/ui";
+import { useEffect, useMemo, useState } from "react";
+import type { FC, ReactElement, ReactNode } from "react";
 
+import { SalonContext } from "./context";
+import type { Salon } from "./context";
+import { BookingDialog, WalkInDialog } from "./dialogs/booking";
+import type { BookingAsk, WalkInAsk } from "./dialogs/booking";
+import { createDocuments } from "./documents";
 import { HELP } from "./help";
 import { MENU, SETTINGS_ITEM } from "./menu";
-import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
+import { AppointmentPage } from "./pages/AppointmentPage";
+import { CalendarPage } from "./pages/CalendarPage";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
+import { CommissionPage } from "./pages/CommissionPage";
 import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
+import { EventFilePage } from "./pages/EventFilePage";
+import { FollowupsPage } from "./pages/FollowupsPage";
+import { GoodsPage } from "./pages/GoodsPage";
 import { InvoicePage } from "./pages/InvoicePage";
+import { LeadPage } from "./pages/LeadPage";
+import { PackagePage } from "./pages/PackagePage";
+import { PackagesPage } from "./pages/PackagesPage";
+import { ProductPage } from "./pages/ProductPage";
 import { ProductsPage } from "./pages/ProductsPage";
 import { ReceiptPage } from "./pages/ReceiptPage";
+import { ReportDetailScreen, ReportsScreen } from "./pages/ReportsScreen";
+import { SellPackagePage } from "./pages/SellPackagePage";
 import { SettingsScreen } from "./pages/SettingsScreen";
+import { SignPage } from "./pages/SignPage";
 import { EmployeePage, StaffPage } from "./pages/StaffPage";
 import { TillPage } from "./pages/TillPage";
 import { TodayPage } from "./pages/TodayPage";
 import type { Route } from "./routes";
-import { SlotsContext } from "./slots";
 import type { SalonSlots } from "./slots";
+import { useTimers } from "./timers";
+import { timeOf } from "./visit";
 
 type SalonProgramProps = {
   readonly program: SalonProgramDefinition;
@@ -47,13 +70,174 @@ const routeOf = ({ kind, id }: SearchHit): Route | null =>
     ? { view: kind, id: String(id) }
     : null;
 
+/** What the keyboard asks for, done by whoever stands inside the frame. */
+type Command = { readonly do: "book" | "walkIn" | Route["view"] };
+
+/** The keys of the counter (engine document section 6.1). */
+const KEYS: readonly {
+  readonly id: string;
+  readonly shortcut: string;
+  readonly label: string;
+  readonly command: Command["do"];
+}[] = [
+  {
+    id: "salon.calendar",
+    shortcut: "F2",
+    label: "Takvim",
+    command: "calendar",
+  },
+  {
+    id: "salon.book",
+    shortcut: "Mod+N",
+    label: "Randevu ver",
+    command: "book",
+  },
+  {
+    id: "salon.walk-in",
+    shortcut: "F3",
+    label: "Kapıdan gelen",
+    command: "walkIn",
+  },
+  { id: "salon.till", shortcut: "F4", label: "Kasa", command: "till" },
+  {
+    id: "salon.day-end",
+    shortcut: "F9",
+    label: "Gün sonu",
+    command: "day-end",
+  },
+];
+
+/** The kind of the business the file was set up as; until it is read nothing is drawn. */
+const Setup = ({
+  onRead,
+}: {
+  readonly onRead: (chosen: readonly string[]) => void;
+}): null => {
+  const { call } = useEngine();
+  const load = useLoad(
+    () =>
+      call<Readonly<Record<string, { value: unknown }>>>(
+        SETTINGS_CHANNELS.get,
+        { keys: [SETUP_SETTING] }
+      ),
+    []
+  );
+  const chosen = load.data?.[SETUP_SETTING]?.value;
+  useEffect(() => {
+    if (Array.isArray(chosen)) onRead(chosen as readonly string[]);
+  }, [chosen, onRead]);
+  return null;
+};
+
+type Asked =
+  | { readonly kind: "book"; readonly ask: BookingAsk }
+  | { readonly kind: "walkIn"; readonly ask: WalkInAsk }
+  | null;
+
+/** The screens' shared part: Randevu ver and Kapıdan gelen open over any of them. */
+const SalonShell = ({
+  program,
+  slots,
+  documents,
+  command,
+  onCommandDone,
+  children,
+}: {
+  readonly program: SalonProgramDefinition;
+  readonly slots: SalonSlots;
+  readonly documents: Salon["documents"];
+  readonly command: Command | null;
+  readonly onCommandDone: () => void;
+  readonly children: ReactNode;
+}): ReactElement => {
+  const navigation = useNavigation<Route>();
+  const [asked, setAsked] = useState<Asked>(null);
+  const [revision, setRevision] = useState(0);
+  const salon = useMemo(
+    (): Salon => ({
+      program,
+      slots,
+      documents,
+      revision,
+      book: (ask = {}) => setAsked({ kind: "book", ask }),
+      walkIn: (ask = {}) => setAsked({ kind: "walkIn", ask }),
+    }),
+    [program, slots, documents, revision]
+  );
+  useEffect(() => {
+    if (command === null) return;
+    onCommandDone();
+    if (command.do === "book") salon.book();
+    else if (command.do === "walkIn") salon.walkIn();
+    else navigation.navigate({ view: command.do } as Route);
+  }, [command, navigation, onCommandDone, salon]);
+  useTimers(program.isModuleOn("calendar"), (due) => {
+    setRevision((value) => value + 1);
+    for (const { appointment, name, stepName } of due)
+      toast.info(`${name}: ${stepName} süresi doldu.`, {
+        action: {
+          label: "Randevuyu aç",
+          onClick: () =>
+            navigation.navigate({ view: "appointment", id: appointment }),
+        },
+      });
+  });
+  const booked = (id: string, text: string): void => {
+    const own = asked?.ask.onBooked;
+    setAsked(null);
+    setRevision((value) => value + 1);
+    toast.success(text, {
+      action: {
+        label: "Randevuyu aç",
+        onClick: () => navigation.navigate({ view: "appointment", id }),
+      },
+    });
+    own?.(id);
+  };
+  return (
+    <SalonContext value={salon}>
+      {children}
+      {asked?.kind === "book" && (
+        <BookingDialog
+          ask={asked.ask}
+          onClose={() => setAsked(null)}
+          onBooked={(id, { needsDeposit }) =>
+            booked(
+              id,
+              needsDeposit
+                ? "Randevu kaydedildi. Bu kişiden kapora alın."
+                : "Randevu kaydedildi."
+            )
+          }
+        />
+      )}
+      {asked?.kind === "walkIn" && (
+        <WalkInDialog
+          ask={asked.ask}
+          onClose={() => setAsked(null)}
+          onBooked={(id, { startsAt, staff }) =>
+            booked(id, `Sıraya alındı: ${timeOf(startsAt)}, ${staff}`)
+          }
+        />
+      )}
+    </SalonContext>
+  );
+};
+
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const SalonProgram: FC<SalonProgramProps> = ({
-  program,
+  program: base,
   bridge,
   slots = NO_SLOTS,
 }) => {
-  const glyph = program.glyph as ProgramFrameProps<Route>["glyph"];
+  const glyph = base.glyph as ProgramFrameProps<Route>["glyph"];
+  const { setup } = base;
+  const [chosen, setChosen] = useState<readonly string[] | null>(
+    setup === null ? [] : null
+  );
+  const program = useMemo(() => base.as(chosen ?? []), [base, chosen]);
+  const documents = useMemo(() => createDocuments(bridge), [bridge]);
+  const [command, setCommand] = useState<Command | null>(null);
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
@@ -73,14 +257,32 @@ const SalonProgram: FC<SalonProgramProps> = ({
     () => createHelpScreenOf([...items, SETTINGS_ITEM]),
     [items]
   );
+  const shortcuts = useMemo(
+    () =>
+      KEYS.filter(
+        ({ command: wanted }) =>
+          wanted === "till" ||
+          wanted === "day-end" ||
+          program.isModuleOn("calendar")
+      ).map(({ command: wanted, ...key }) => ({
+        ...key,
+        group: "Salon",
+        run: () => setCommand({ do: wanted }),
+      })),
+    [program]
+  );
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
         return <TodayPage key={imports} />;
+      case "calendar":
+        return <CalendarPage {...omit(route, "view")} />;
+      case "appointment":
+        return <AppointmentPage key={route.id} id={route.id} />;
+      case "sign":
+        return <SignPage route={route} />;
       case "till":
-        return (
-          <TillPage {...(route.tab === undefined ? {} : { tab: route.tab })} />
-        );
+        return <TillPage {...omit(route, "view")} />;
       case "receipt":
         return <ReceiptPage key={route.id} id={route.id} />;
       case "invoice":
@@ -90,26 +292,33 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "day-ends":
         return <DayEndsPage />;
       case "clients":
-        return (
-          <ClientsPage
-            key={imports}
-            {...(route.tab === undefined ? {} : { tab: route.tab })}
-          />
-        );
+        return <ClientsPage key={imports} {...omit(route, "view")} />;
       case "client":
-        return (
-          <ClientPage
-            key={route.id}
-            id={route.id}
-            {...(route.tab === undefined ? {} : { tab: route.tab })}
-          />
-        );
+        return <ClientPage key={route.id} {...omit(route, "view")} />;
+      case "followups":
+        return <FollowupsPage key={imports} {...omit(route, "view")} />;
+      case "lead":
+        return <LeadPage key={route.id} id={route.id} />;
+      case "packages":
+        return <PackagesPage key={imports} {...omit(route, "view")} />;
+      case "package":
+        return <PackagePage key={route.id} id={route.id} />;
+      case "package-sell":
+        return <SellPackagePage {...omit(route, "view")} />;
+      case "event-file":
+        return <EventFilePage key={route.id} id={route.id} />;
       case "products":
-        return <ProductsPage key={imports} />;
+        return <ProductsPage key={imports} {...omit(route, "view")} />;
+      case "product":
+        return <ProductPage key={route.id} id={route.id} />;
+      case "goods":
+        return <GoodsPage {...omit(route, "view")} />;
       case "staff":
-        return <StaffPage key={imports} />;
+        return <StaffPage key={imports} {...omit(route, "view")} />;
+      case "commission":
+        return <CommissionPage {...omit(route, "view")} />;
       case "employee":
-        return <EmployeePage key={route.id} id={route.id} />;
+        return <EmployeePage key={route.id} {...omit(route, "view")} />;
       case "reports":
         return <ReportsScreen />;
       case "report":
@@ -124,12 +333,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
         );
       case "settings":
         // Not keyed by the section: a screen drawn anew would lose its unsaved fields.
-        return (
-          <SettingsScreen
-            bridge={bridge}
-            {...(route.section === undefined ? {} : { section: route.section })}
-          />
-        );
+        return <SettingsScreen bridge={bridge} {...omit(route, "view")} />;
     }
   };
   return (
@@ -140,6 +344,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      shortcuts={shortcuts}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}
@@ -158,6 +363,22 @@ const SalonProgram: FC<SalonProgramProps> = ({
           glyph={glyph}
           objects={program.term("client.plural").toLocaleLowerCase("tr-TR")}
           done={done}
+          {...(setup === null
+            ? {}
+            : {
+                setup: {
+                  label: setup.label,
+                  ...(setup.description === undefined
+                    ? {}
+                    : { description: setup.description }),
+                  multiple: setup.multiple === true,
+                  options: setup.options,
+                  save: async (picked, call) => {
+                    await call("shell.setup", { chosen: picked });
+                    setChosen(picked);
+                  },
+                },
+              })}
         />
       )}
     >
@@ -167,7 +388,19 @@ const SalonProgram: FC<SalonProgramProps> = ({
           terms={program.lookup}
           records={ALL_RECORDS}
         >
-          <SlotsContext value={slots}>{screenOf(route)}</SlotsContext>
+          {chosen === null ? (
+            <Setup onRead={setChosen} />
+          ) : (
+            <SalonShell
+              program={program}
+              slots={slots}
+              documents={documents}
+              command={command}
+              onCommandDone={() => setCommand(null)}
+            >
+              {screenOf(route)}
+            </SalonShell>
+          )}
         </EngineProvider>
       )}
     </ProgramFrame>

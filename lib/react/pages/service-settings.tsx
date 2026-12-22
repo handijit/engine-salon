@@ -52,21 +52,33 @@ const DETAIL_FIELDS = [
   "interval_rule",
 ] as const;
 
+/** What the client reads and signs, and takes home. */
+const TEXT_FIELDS = [
+  "about",
+  "effects",
+  "care",
+  "adults_only",
+  "is_laser",
+] as const;
+type Part = "card" | "detail" | "texts";
+const FIELDS: Readonly<Record<Part, readonly string[]>> = {
+  card: CARD_FIELDS,
+  detail: DETAIL_FIELDS,
+  texts: TEXT_FIELDS,
+};
+
 /** Ayarlar › Hizmetler: the price list; a service's steps and materials in a form of their own. */
 const ServiceSettings = (): ReactElement => {
   const { call, term, lower } = useEngine();
   const [dialog, setDialog] = useState<{
     readonly row: ServiceRow | null;
-    readonly part: "card" | "detail";
+    readonly part: Part;
   } | null>(null);
   const page = useLoad(
     () => call<Page<ServiceRow>>("catalog.service:list", { limit: LIST_LIMIT }),
     []
   );
-  const open = async (
-    row: ServiceRow,
-    part: "card" | "detail"
-  ): Promise<void> => {
+  const open = async (row: ServiceRow, part: Part): Promise<void> => {
     try {
       setDialog({
         row: await call<ServiceRow>("catalog.service:get", row.id),
@@ -127,16 +139,26 @@ const ServiceSettings = (): ReactElement => {
                 srLabel: "İşlemler",
                 isPrintHidden: true,
                 render: (row) => (
-                  <WriteButton
-                    variant={UIVariant.SECONDARY}
-                    size={UISize.XSMALL}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void open(row, "detail");
-                    }}
-                  >
-                    Adımlar ve malzeme
-                  </WriteButton>
+                  <span className="salon-actions">
+                    {(
+                      [
+                        ["detail", "Adımlar ve malzeme"],
+                        ["texts", "Bilgilendirme"],
+                      ] as const
+                    ).map(([part, label]) => (
+                      <WriteButton
+                        key={part}
+                        variant={UIVariant.SECONDARY}
+                        size={UISize.XSMALL}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          void open(row, part);
+                        }}
+                      >
+                        {label}
+                      </WriteButton>
+                    ))}
+                  </span>
                 ),
               },
             ]}
@@ -147,7 +169,7 @@ const ServiceSettings = (): ReactElement => {
         <ProgramRecordDialog
           record="service"
           row={dialog.row}
-          fields={dialog.part === "card" ? CARD_FIELDS : DETAIL_FIELDS}
+          fields={FIELDS[dialog.part]}
           title={dialog.row?.name ?? addLabel}
           onClose={() => setDialog(null)}
           onSaved={() => {

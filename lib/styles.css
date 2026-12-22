@@ -7,8 +7,102 @@
 @import "@handijitcom/report/styles.css";
 @import "@handijitcom/domain-treasury/styles.css";
 @import "@handijitcom/domain-commercial-document/styles.css";
+@import "@handijitcom/domain-attachment/styles.css";
+@import "@handijitcom/domain-dynamic-form/styles.css";
+@import "@handijitcom/domain-reminder/styles.css";
 
 /* The receipt's search box takes its card's toolbar: names and prices are long. */
 .salon-add-line {
   width: min(100%, 420px);
+}
+
+/* A few controls beside each other that go to the next line when they do not fit. */
+.salon-actions,
+.salon-visit-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hd-space-2);
+  align-items: center;
+}
+
+/* The cards of a pane under each other. */
+.salon-stack {
+  display: grid;
+  gap: var(--hd-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.salon-visit-line,
+.salon-note {
+  margin: 0;
+}
+
+/* A button of a form's line, on the line of its fields and not of their labels. */
+.salon-row-end {
+  display: flex;
+  align-items: end;
+  height: 100%;
+}
+
+/* What was chosen in a form, a line each with its own controls. */
+.salon-picked {
+  display: grid;
+  gap: var(--hd-space-2);
+  padding: 0;
+  margin: var(--hd-space-2) 0 0;
+  list-style: none;
+}
+
+.salon-picked > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--hd-space-2);
+  align-items: center;
+}
+
+.salon-picked > li > :first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* A visit's box in the calendar: every line cut at the box's width. */
+.salon-event {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.salon-event > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.salon-event__mark {
+  font-weight: 600;
+}
+
+/* A form's own words keep the lines they were written in. */
+.salon-body-text {
+  margin: 0 0 var(--hd-space-4);
+  white-space: pre-line;
+}
+
+.salon-photo {
+  display: grid;
+  gap: var(--hd-space-2);
+  margin: 0;
+}
+
+.salon-photo img {
+  width: 100%;
+  max-height: 60vh;
+  object-fit: contain;
+}
+
+.salon-photo__none {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
 }

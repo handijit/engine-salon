@@ -167,6 +167,8 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
   const receipt = detail?.receipt ?? null;
   const isOpen = receipt?.status === "open";
   const isSale = receipt?.kind === "sale";
+  // A package's own receipt is changed on the package.
+  const isEditable = isOpen && detail?.package === null;
   const badge = receipt === null ? null : receiptBadge(receipt.status);
   const client =
     receipt === null || receipt.client === null
@@ -201,6 +203,21 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
         (cause: unknown) => toast.error(sayError(cause))
       );
       navigation.navigate({ view: "invoice", id: made.id });
+    });
+  /** Pays a service with a session of the client's package, or with money again. */
+  const cover = (line: ReceiptLine, packageLine: string | null): void =>
+    void act(async () => {
+      await call("billing.receipt.cover", {
+        receipt: id,
+        line: line.id,
+        packageLine,
+      });
+      load.reload();
+      toast.success(
+        packageLine === null
+          ? `${line.name} parayla alınacak.`
+          : `${line.name} paketten düşüldü.`
+      );
     });
   const removeLine = (line: ReceiptLine): void =>
     void act(async () => {
@@ -241,66 +258,68 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
   const actions: RecordAction[] =
     detail === null || receipt === null
       ? []
-      : isOpen
-        ? [
-            {
-              id: "discount",
-              label: "Fişe indirim",
-              isWrite: true,
-              onSelect: () => setDialog({ kind: "discount" }),
-            },
-            {
-              id: "who",
-              label: `${term("client")} bilgisini değiştir`,
-              isWrite: true,
-              onSelect: () => setDialog({ kind: "who" }),
-            },
-            {
-              id: "remove",
-              label: "Fişi sil",
-              isDanger: true,
-              onSelect: () => setDialog({ kind: "remove" }),
-            },
-          ]
-        : [
-            {
-              id: "print",
-              label: "Yazdır",
-              onSelect: () => void print({ output: "receipt", record: id }),
-            },
-            ...(detail.invoice === null
-              ? receipt.open_debt > 0 && client !== null
+      : isOpen && detail.package !== null
+        ? []
+        : isOpen
+          ? [
+              {
+                id: "discount",
+                label: "Fişe indirim",
+                isWrite: true,
+                onSelect: () => setDialog({ kind: "discount" }),
+              },
+              {
+                id: "who",
+                label: `${term("client")} bilgisini değiştir`,
+                isWrite: true,
+                onSelect: () => setDialog({ kind: "who" }),
+              },
+              {
+                id: "remove",
+                label: "Fişi sil",
+                isDanger: true,
+                onSelect: () => setDialog({ kind: "remove" }),
+              },
+            ]
+          : [
+              {
+                id: "print",
+                label: "Yazdır",
+                onSelect: () => void print({ output: "receipt", record: id }),
+              },
+              ...(detail.invoice === null
+                ? receipt.open_debt > 0 && client !== null
+                  ? [
+                      {
+                        id: "invoice",
+                        label: "Fatura kes",
+                        isWrite: true,
+                        onSelect: invoice,
+                      },
+                    ]
+                  : []
+                : [
+                    {
+                      id: "open-invoice",
+                      label: "Faturayı aç",
+                      onSelect: () =>
+                        navigation.navigate({
+                          view: "invoice",
+                          id: (detail.invoice as { id: string }).id,
+                        }),
+                    },
+                  ]),
+              ...(isSale && detail.lines.some((line) => line.left > 0)
                 ? [
                     {
-                      id: "invoice",
-                      label: "Fatura kes",
+                      id: "refund",
+                      label: "Fişi iade et",
                       isWrite: true,
-                      onSelect: invoice,
+                      onSelect: () => setDialog({ kind: "refund" }),
                     },
                   ]
-                : []
-              : [
-                  {
-                    id: "open-invoice",
-                    label: "Faturayı aç",
-                    onSelect: () =>
-                      navigation.navigate({
-                        view: "invoice",
-                        id: (detail.invoice as { id: string }).id,
-                      }),
-                  },
-                ]),
-            ...(isSale && detail.lines.some((line) => line.left > 0)
-              ? [
-                  {
-                    id: "refund",
-                    label: "Fişi iade et",
-                    isWrite: true,
-                    onSelect: () => setDialog({ kind: "refund" }),
-                  },
-                ]
-              : []),
-          ];
+                : []),
+            ];
 
   return (
     <>
@@ -356,7 +375,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                 <>
                   <TableCard
                     title={isSale ? "Hizmetler ve ürünler" : "İade edilenler"}
-                    {...(isOpen
+                    {...(isEditable
                       ? {
                           toolbar: (
                             <AddLine
@@ -378,7 +397,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                       rows={detail.lines}
                       getRowKey={(line) => line.id}
                       emptyMessage="Fişte henüz satır yok; yukarıdan hizmet ya da ürün ekleyin."
-                      {...(isOpen
+                      {...(isEditable
                         ? {
                             onRowActivate: (line: ReceiptLine) =>
                               setDialog({ kind: "line", line }),
@@ -389,7 +408,17 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                           key: "name",
                           label: "Hizmet ya da ürün",
                           isAlwaysVisible: true,
-                          render: (line) => line.name,
+                          render: (line) =>
+                            line.coverage === "package" ? (
+                              <>
+                                {line.name}{" "}
+                                <StatusBadge tone="success">
+                                  Paketten
+                                </StatusBadge>
+                              </>
+                            ) : (
+                              line.name
+                            ),
                         },
                         {
                           key: "performer",
@@ -423,23 +452,40 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                           isMoney: true,
                           render: (line) => formatMoney(line.total),
                         },
-                        ...(isOpen
+                        ...(isEditable
                           ? [
                               {
                                 key: "actions",
                                 srLabel: "İşlemler",
                                 isPrintHidden: true,
                                 render: (line: ReceiptLine) => (
-                                  <WriteButton
-                                    variant={UIVariant.GHOST}
-                                    size={UISize.XSMALL}
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      removeLine(line);
-                                    }}
-                                  >
-                                    Çıkar
-                                  </WriteButton>
+                                  <span className="salon-actions">
+                                    {(line.usable !== null ||
+                                      line.coverage === "package") && (
+                                      <WriteButton
+                                        variant={UIVariant.SECONDARY}
+                                        size={UISize.XSMALL}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          cover(line, line.usable?.id ?? null);
+                                        }}
+                                      >
+                                        {line.usable === null
+                                          ? "Parayla al"
+                                          : `Paketten düş (${String(line.usable.left)} seans)`}
+                                      </WriteButton>
+                                    )}
+                                    <WriteButton
+                                      variant={UIVariant.GHOST}
+                                      size={UISize.XSMALL}
+                                      onClick={(event) => {
+                                        event.stopPropagation();
+                                        removeLine(line);
+                                      }}
+                                    >
+                                      Çıkar
+                                    </WriteButton>
+                                  </span>
                                 ),
                               },
                             ]
@@ -678,6 +724,15 @@ const Links = ({
 }): ReactElement | null => {
   const open = useOpen();
   const facts = [
+    ...(detail.package === null
+      ? []
+      : [
+          {
+            label: "Satılan paket",
+            value: detail.package.name,
+            onOpen: open("package", detail.package.id),
+          },
+        ]),
     ...(detail.dueOn === null
       ? []
       : [{ label: "Ödeme tarihi", value: formatDay(detail.dueOn) }]),

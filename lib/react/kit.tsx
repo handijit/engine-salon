@@ -7,7 +7,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
-import { Combobox, Field } from "@handijitcom/ui";
+import { Combobox, Field, toast } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -116,32 +116,42 @@ const useSave = (
 ): {
   readonly isSaving: boolean;
   readonly error: string | null;
+  /** The last refusal's code (`CONFLICT`: a reason goes past it). */
+  readonly code: string | null;
   readonly fieldError: (field: string) => string | undefined;
   readonly run: (work: () => Promise<unknown>) => Promise<boolean>;
+  /** The same for a wizard's finish, which says a refusal itself. */
+  readonly attempt: (work: () => Promise<unknown>) => Promise<void>;
 } => {
   const [isSaving, setSaving] = useState(false);
   const [failure, setFailure] = useState<unknown>(null);
+  const attempt = async (work: () => Promise<unknown>): Promise<void> => {
+    setSaving(true);
+    setFailure(null);
+    try {
+      await work();
+    } catch (cause) {
+      setFailure(cause);
+      throw cause;
+    } finally {
+      setSaving(false);
+    }
+  };
   const isOnField =
     failure instanceof ProgramRefusalError &&
     failure.fields.some((issue) => fields.includes(issue.field));
   return {
     isSaving,
     error: failure === null || isOnField ? null : sayError(failure),
+    code: failure instanceof ProgramRefusalError ? failure.code : null,
     fieldError: (field) =>
       failure === null ? undefined : fieldError(failure, field),
-    run: async (work) => {
-      setSaving(true);
-      setFailure(null);
-      try {
-        await work();
-        return true;
-      } catch (cause) {
-        setFailure(cause);
-        return false;
-      } finally {
-        setSaving(false);
-      }
-    },
+    attempt,
+    run: (work) =>
+      attempt(work).then(
+        () => true,
+        () => false
+      ),
   };
 };
 
@@ -217,6 +227,33 @@ const countText = (page: Page<unknown> | null, noun: string): string =>
       ? `${String(page.total)} ${noun}; ilk ${String(page.rows.length)} gösteriliyor, aramayla daraltın`
       : `${String(page.total)} ${noun}`;
 
+/** Does an act of a page; a refusal is said in a message. */
+const act = async (work: () => Promise<unknown>): Promise<boolean> => {
+  try {
+    await work();
+    return true;
+  } catch (cause) {
+    toast.error(sayError(cause));
+    return false;
+  }
+};
+
+/** The rows of a value list (`core.<list>`), for a choice. */
+const useValues = (
+  channel: string
+): readonly { readonly id: string; readonly label: string }[] => {
+  const { call } = useEngine();
+  const page = useLoad(
+    () =>
+      call<Page<{ id: string; label: string; active?: boolean }>>(
+        `${channel}:list`,
+        { limit: LIST_LIMIT }
+      ),
+    [channel]
+  );
+  return (page.data?.rows ?? []).filter(({ active }) => active !== false);
+};
+
 export type {
   AccountNow,
   ClientRow,
@@ -227,6 +264,7 @@ export type {
   StaffChoice,
 };
 export {
+  act,
   ClientField,
   countText,
   LIST_LIMIT,
@@ -236,4 +274,5 @@ export {
   useOpen,
   useSave,
   useStaff,
+  useValues,
 };

@@ -55,10 +55,57 @@ const dialog = (name: string, ...steps: readonly string[]) => ({
 /** A dialog under the record's "Diğer işlemler". */
 const more = (name: string) => dialog(name, "Diğer işlemler", name);
 
+/** Opens the page of a visit of today from the calendar. */
+const visit =
+  (name: RegExp) =>
+  async (qaPage: QaPage): Promise<void> => {
+    const page = asPage(qaPage);
+    await menu(page, "Takvim");
+    await page.getByRole("button", { name }).first().click();
+    await click(page, "Randevuyu aç");
+  };
+
 /** Every screen of the engine; the read-only turn opens no dialog, its ways in are greyed. */
 const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
-    { name: "Bugün", open: { menu: "Bugün" } },
+    {
+      name: "Bugün",
+      open: { menu: "Bugün" },
+      dialogs: [dialog("Randevu ver")],
+    },
+    {
+      name: "Takvim",
+      open: { menu: "Takvim" },
+      dialogs: [
+        dialog("Kapıdan gelen"),
+        dialog("Hatırlatılacaklar"),
+        {
+          name: "Randevuya bakış",
+          open: (page: QaPage) =>
+            asPage(page)
+              .getByRole("button", { name: /Derya Öztürk/ })
+              .first()
+              .click(),
+        },
+      ],
+    },
+    {
+      name: "Randevu",
+      open: visit(/Derya Öztürk/),
+      dialogs: [
+        more("Günü ve hizmeti değiştir"),
+        more("Teyit edildi"),
+        more("Mesaj yaz"),
+        more("Kapora al"),
+        more("Not yaz"),
+        more("Ertele"),
+        more("İptal et"),
+      ],
+    },
+    {
+      name: "Süren randevu",
+      open: visit(/Ayşe Yılmaz/),
+    },
     {
       name: "Kasa",
       open: { menu: "Kasa" },
@@ -67,7 +114,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Açık fiş",
-      open: opening("Kasa", /Selin Arslan/),
+      open: opening("Kasa", /Selin Arslan.*Açık/),
       dialogs: [
         dialog("Ödemeyi al"),
         more("Fişe indirim"),
@@ -115,32 +162,157 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Borçlu müşteri",
       open: opening("Müşteriler", /Fatma Şahin/),
-      tabs: ["Özet", "Ziyaretler", "Hesap"],
+      tabs: [
+        "Özet",
+        "Ziyaretler",
+        "Kartlar",
+        "Fotoğraflar",
+        "Formlar",
+        "Paketler",
+        "Hesap",
+      ],
       dialogs: [
-        dialog("Tahsil et"),
+        dialog("Randevu ver"),
+        more("Tahsil et"),
+        more("Yeni fiş"),
+        more("Takip ekle"),
+        more("Ürün öner"),
+        more("Fatura bilgileri"),
         more("Düzenle"),
         more("Uyarı ekle"),
         more("Kapora al"),
         more("Aynı kişiyi birleştir"),
       ],
     },
-    { name: "Uyarılı müşteri", open: opening("Müşteriler", /Ayşe Yılmaz/) },
+    {
+      name: "Uyarılı müşteri",
+      open: opening("Müşteriler", /Ayşe Yılmaz/),
+      tabs: ["Özet", "Kartlar"],
+    },
+    {
+      name: "Takip",
+      open: { menu: "Takip" },
+      tabs: ["Aranacaklar", "Sonra aranacaklar", "Sonuçlananlar", "Başvurular"],
+      dialogs: [dialog("Takip ekle")],
+    },
+    {
+      name: "Takip satırı",
+      open: { menu: "Takip" },
+      dialogs: [
+        dialog("Sonuç yaz"),
+        dialog("Mesaj yaz"),
+        dialog("Ertele"),
+        dialog("Randevu ver"),
+      ],
+    },
+    {
+      name: "Başvuru",
+      open: opening("Takip", /Merve Kılıç/, /^Başvurular/),
+      dialogs: [dialog("Ön görüşme yaz"), more("Düzenle"), more("Kaybedildi")],
+    },
+    {
+      name: "Paketler",
+      open: { menu: "Paketler" },
+      tabs: [
+        "Paketler",
+        "Organizasyon dosyaları",
+        "Taksitler",
+        "Dondurulanlar",
+        "Bitenler",
+      ],
+      dialogs: [
+        dialog(
+          "Önceden satılmış paket ekle",
+          "Diğer işlemler",
+          "Önceden satılmış paket ekle"
+        ),
+      ],
+    },
+    {
+      name: "Paket",
+      open: opening("Paketler", /Derya Öztürk/),
+      dialogs: [
+        dialog("Taksit al"),
+        more("Dondur"),
+        more("Süreyi uzat"),
+        more("Paketi iade et"),
+      ],
+    },
+    {
+      name: "Paket sat",
+      open: async (page: QaPage) => {
+        await menu(asPage(page), "Paketler");
+        await click(asPage(page), "Paket sat");
+      },
+    },
+    {
+      name: "Organizasyon dosyası",
+      open: opening("Paketler", /Selin Arslan/, /^Organizasyon/),
+      dialogs: [
+        dialog("Kapora al"),
+        more("Günü düzenle"),
+        more("Kişileri düzenle"),
+        more("Dosyayı iptal et"),
+      ],
+    },
     {
       name: "Ürün ve stok",
       open: { menu: "Ürün ve stok" },
-      tabs: ["Satılanlar", "Salonda kullanılanlar", "Tümü"],
+      tabs: [
+        "Ürünler",
+        "Kabin sarfı",
+        "Sipariş edilecekler",
+        "Mal kabul",
+        "Sayım",
+      ],
       dialogs: [dialog("Yeni ürün")],
+    },
+    {
+      name: "Ürün",
+      open: opening("Ürün ve stok", /Onarıcı şampuan/, /^Ürünler/),
+    },
+    {
+      name: "Mal kabul",
+      open: opening("Ürün ve stok", /İlk alım/, /^Mal kabul/),
+    },
+    {
+      name: "Mal kabul yap",
+      open: async (page: QaPage) => {
+        await menu(asPage(page), "Ürün ve stok");
+        await tab(asPage(page), /^Mal kabul/);
+        await click(asPage(page), "Mal kabul yap");
+      },
     },
     {
       name: "Personel",
       open: { menu: "Personel" },
-      tabs: ["Çalışanlar", "Ayrılanlar"],
+      tabs: ["Çalışanlar", "Ayrılanlar", "Prim dönemleri"],
       dialogs: [dialog("Yeni çalışan")],
     },
     {
       name: "Çalışan",
       open: opening("Personel", /Elif Demir/, /^Çalışanlar/),
-      dialogs: [more("İşten ayrıldı")],
+      tabs: ["Hesap", "Prim", "Bilgiler"],
+      dialogs: [
+        dialog("Ödeme yap"),
+        more("Masraf ekle"),
+        more("Düzeltme yaz"),
+        more("İzin yaz"),
+        more("İşten ayrıldı"),
+      ],
+    },
+    {
+      name: "Koltuk kiracısı",
+      open: opening("Personel", /Serkan Usta/, /^Çalışanlar/),
+      dialogs: [dialog("Kirayı tahsil et")],
+    },
+    {
+      name: "Ayın primi",
+      open: async (page: QaPage) => {
+        await menu(asPage(page), "Personel");
+        await tab(asPage(page), /^Prim dönemleri/);
+        await click(asPage(page), "Ayın primini hesapla");
+      },
     },
     { name: "Raporlar", open: { menu: "Raporlar" } },
     ...[
@@ -158,14 +330,19 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     })),
     ...[
       ["Firma"],
+      ["Çalışma saatleri", "Kapalı gün ekle"],
       ["Yer ve cihazlar", "Yer ya da cihaz ekle"],
-      ["Hizmetler", "Hizmet ekle", "Adımlar ve malzeme"],
+      ["Hizmetler", "Hizmet ekle", "Adımlar ve malzeme", "Bilgilendirme"],
       ["Hizmet setleri", "Hizmet seti ekle"],
       ["Bölgeler", "Bölge ekle"],
       ["Aralık kuralları", "Aralık kuralı ekle"],
       ["Paket şablonları", "Paket şablonu ekle"],
       ["Yetkinlikler", "Yetkinlik ekle"],
       ["Listeler", "Hizmet grubu ekle"],
+      ["Prim kuralları", "Prim kuralı ekle"],
+      ["Kartlar ve formlar", "Kayıt türü ekle", "Form ekle"],
+      ["Takip kuralları"],
+      ["Organizasyon dosyası adımları"],
       ["Kasa"],
       ["Mesaj metinleri"],
       ["İçe ve dışa aktarma"],
@@ -187,6 +364,15 @@ const TARGETS = {
 /** "Kart" is a way to pay beside the word it stands with, as it is alone (qa's own exception). */
 const allow = [...DEFAULT_ALLOW, /· Kart$/u, "Kart (TL)"];
 
+/** `QA_QUICK=1`: one size and theme, while the screens are being written. */
+const quick =
+  process.env["QA_QUICK"] === undefined
+    ? {}
+    : {
+        viewports: [{ width: 1280, height: 800 }],
+        themes: ["light" as const],
+      };
+
 test("QA gates", async () => {
   test.setTimeout(30 * 60_000);
   const { app, page } = await launchHost();
@@ -195,6 +381,7 @@ test("QA gates", async () => {
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
     routes: routes({ hasDialogs: true }),
+    ...quick,
   });
   const report = await runQa(page, qa, {
     out: join(import.meta.dirname, "../qa-report"),

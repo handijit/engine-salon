@@ -1,0 +1,267 @@
+import { useSettingsForm } from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
+import { WriteButton } from "@handijitcom/app-kit/react";
+import {
+  Field,
+  FormGrid,
+  FormGridItem,
+  Input,
+  PercentInput,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
+import type { ReactElement, ReactNode } from "react";
+
+import { NumberField } from "../number-field";
+
+/** A number of a setting: its key, its words and between what it stands. */
+type NumberSetting = {
+  readonly key: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly min: number;
+  readonly max: number;
+  readonly refusal: string;
+  readonly isPercent?: boolean;
+};
+
+const DISCOUNT: readonly NumberSetting[] = [
+  {
+    key: "billing.discountLimitPct",
+    label: "Nedensiz indirim sınırı",
+    hint: "Fişte bundan fazla indirim yapılınca nedeni sorulur.",
+    min: 0,
+    max: 10_000,
+    refusal: "0 ile 100 arasında bir oran yazın.",
+    isPercent: true,
+  },
+];
+const DEPOSIT: readonly NumberSetting[] = [
+  {
+    key: "calendar.depositNoShowLimit",
+    label: "Kaç kez gelmeyenden kapora istensin",
+    hint: "Bu sayıya gelen kişiye randevu verilirken kapora uyarısı çıkar.",
+    min: 1,
+    max: 100,
+    refusal: "1 ile 100 arasında bir sayı yazın.",
+  },
+];
+const PACKAGES: readonly NumberSetting[] = [
+  {
+    key: "calendar.cancelHours",
+    label: "İptal kaç saat önceden bildirilsin",
+    hint: "Paket sözleşmesinde yazar.",
+    min: 0,
+    max: 720,
+    refusal: "0 ile 720 arasında bir sayı yazın.",
+  },
+  {
+    key: "packages.refundDays",
+    label: "İade kaç günde ödensin",
+    hint: "Paket sözleşmesinde yazar.",
+    min: 1,
+    max: 14,
+    refusal: "1 ile 14 arasında bir sayı yazın.",
+  },
+  {
+    key: "packages.lateRatePct",
+    label: "Aylık gecikme faizi",
+    hint: "Taksitli sözleşmede yazar; 0 ise faiz istenmez.",
+    min: 0,
+    max: 10_000,
+    refusal: "0 ile 100 arasında bir oran yazın.",
+    isPercent: true,
+  },
+];
+
+/** A section of numbers; what else stands in it is under them. */
+const useNumberSettings = (
+  numbers: readonly NumberSetting[],
+  more: ReactNode = null
+): SettingsSectionState => {
+  const settings = useSettingsForm<Readonly<Record<string, number | null>>>({
+    keys: numbers.map(({ key }) => key),
+    read: (values) =>
+      Object.fromEntries(
+        numbers.map(({ key }) => [key, (values[key] ?? null) as number | null])
+      ),
+    write: (form) => form,
+    check: (form) =>
+      Object.fromEntries(
+        numbers.flatMap(({ key, min, max, refusal }) => {
+          const value = form[key] ?? null;
+          return value === null || value < min || value > max
+            ? [[key, refusal]]
+            : [];
+        })
+      ),
+  });
+  const { form, errors } = settings;
+  const change =
+    (key: string) =>
+    (value: number | null): void =>
+      settings.setForm({ ...form, [key]: value });
+  return {
+    isDirty: settings.isDirty,
+    isSaving: settings.isSaving,
+    onSave: settings.save,
+    content: (
+      <FormGrid>
+        {numbers.map(({ key, label, hint, isPercent }) => (
+          <FormGridItem key={key} span={6}>
+            {isPercent === true ? (
+              <Field label={label} hint={hint} error={errors[key]}>
+                {(props) => (
+                  <PercentInput
+                    {...props}
+                    value={form?.[key] ?? null}
+                    onChange={change(key)}
+                  />
+                )}
+              </Field>
+            ) : (
+              <NumberField
+                label={label}
+                hint={hint}
+                value={form?.[key] ?? null}
+                onChange={change(key)}
+                error={errors[key]}
+              />
+            )}
+          </FormGridItem>
+        ))}
+        {more !== null && <FormGridItem span={12}>{more}</FormGridItem>}
+      </FormGrid>
+    ),
+  };
+};
+
+/** Where the photos a client allowed are shown: the permission form names it. */
+const usePublishPlace = (more: ReactNode): SettingsSectionState => {
+  const KEY = "documents.publishPlace";
+  const settings = useSettingsForm<{ readonly place: string }>({
+    keys: [KEY],
+    read: (values) => ({ place: (values[KEY] ?? "") as string }),
+    write: ({ place }) => ({ [KEY]: place.trim() }),
+  });
+  return {
+    isDirty: settings.isDirty,
+    isSaving: settings.isSaving,
+    onSave: settings.save,
+    content: (
+      <FormGrid>
+        <FormGridItem span={12}>{more}</FormGridItem>
+        <FormGridItem span={12}>
+          <Field
+            label="Fotoğrafların paylaşıldığı yer"
+            hint="Fotoğraf izni formunda yazar: Instagram hesabınız, salonun vitrini."
+          >
+            {(props) => (
+              <Input
+                {...props}
+                value={settings.form?.place ?? ""}
+                onChange={(event) =>
+                  settings.setForm({ place: event.target.value })
+                }
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+    ),
+  };
+};
+
+type EventStep = { readonly title: string; readonly days: number | null };
+
+/** What is done before an event, and how many days before it: a new file starts with them. */
+const useEventSteps = (): SettingsSectionState => {
+  const KEY = "leads.eventSteps";
+  const settings = useSettingsForm<readonly EventStep[]>({
+    keys: [KEY],
+    read: (values) => (values[KEY] ?? []) as readonly EventStep[],
+    write: (steps) => ({
+      [KEY]: [...steps].sort((a, b) => (b.days as number) - (a.days as number)),
+    }),
+    check: (steps) =>
+      Object.fromEntries(
+        steps.flatMap(({ title, days }, index) => [
+          ...(title.trim() === ""
+            ? [[`title${String(index)}`, "Adımı yazın."]]
+            : []),
+          ...(days === null || days > 730
+            ? [[`days${String(index)}`, "0 ile 730 arasında yazın."]]
+            : []),
+        ])
+      ),
+  });
+  const steps = settings.form ?? [];
+  const change = (index: number, next: Partial<EventStep>): void =>
+    settings.setForm(
+      steps.map((step, at) => (at === index ? { ...step, ...next } : step))
+    );
+  const row = (step: EventStep, index: number): ReactElement[] => [
+    <FormGridItem key={`t${String(index)}`} span={6}>
+      <Field label="Adım" error={settings.errors[`title${String(index)}`]}>
+        {(props) => (
+          <Input
+            {...props}
+            value={step.title}
+            maxLength={120}
+            onChange={(event) => change(index, { title: event.target.value })}
+          />
+        )}
+      </Field>
+    </FormGridItem>,
+    <FormGridItem key={`d${String(index)}`} span={3}>
+      <NumberField
+        label="Kaç gün önce"
+        value={step.days}
+        onChange={(days) => change(index, { days })}
+        error={settings.errors[`days${String(index)}`]}
+      />
+    </FormGridItem>,
+    <FormGridItem key={`r${String(index)}`} span={3}>
+      <span className="salon-row-end">
+        <WriteButton
+          variant={UIVariant.GHOST}
+          size={UISize.SMALL}
+          onClick={() =>
+            settings.setForm(steps.filter((_step, at) => at !== index))
+          }
+        >
+          Kaldır
+        </WriteButton>
+      </span>
+    </FormGridItem>,
+  ];
+  return {
+    isDirty: settings.isDirty,
+    isSaving: settings.isSaving,
+    onSave: settings.save,
+    content: (
+      <FormGrid>
+        {steps.flatMap(row)}
+        <FormGridItem span={12}>
+          <WriteButton
+            variant={UIVariant.SECONDARY}
+            onClick={() =>
+              settings.setForm([...steps, { title: "", days: null }])
+            }
+          >
+            Adım ekle
+          </WriteButton>
+        </FormGridItem>
+      </FormGrid>
+    ),
+  };
+};
+
+export {
+  DEPOSIT,
+  DISCOUNT,
+  PACKAGES,
+  useEventSteps,
+  useNumberSettings,
+  usePublishPlace,
+};

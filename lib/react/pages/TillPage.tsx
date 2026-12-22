@@ -1,5 +1,10 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { ListPage, Reference, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  ListPage,
+  Reference,
+  useNavigation,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
   useEngine,
@@ -7,16 +12,33 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
-import { DataTable, formatMoney, StatusBadge } from "@handijitcom/ui";
+import {
+  DataTable,
+  formatMoney,
+  StatusBadge,
+  UISize,
+  UIVariant,
+} from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT, receiptBadge, useOpen } from "../kit";
+import { act, countText, LIST_LIMIT, receiptBadge, useOpen } from "../kit";
 import type { Page, ReceiptListRow } from "../kit";
 import type { Route, TillTab } from "../routes";
+import { useSalon } from "../context";
+import { whenText } from "../visit";
 
 type InvoiceRow = SalesInvoiceRow & { readonly client: string };
+
+/** A visit that is done and waits for its receipt (`billing.pending`). */
+type Waiting = {
+  readonly source: { readonly type: string; readonly id: string };
+  readonly client: string | null;
+  readonly name: string;
+  readonly text: string;
+  readonly since: string;
+};
 
 /** The columns of a list of receipts; a client's own visits leave their name out. */
 const useReceiptColumns = (
@@ -107,6 +129,7 @@ const TillPage = ({
 }): ReactElement => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
+  const { revision } = useSalon();
   const open = useOpen();
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
@@ -148,8 +171,27 @@ const TillPage = ({
             LIST_LIMIT,
             search
           ),
-    [tab, search]
+    [tab, search, revision]
   );
+  // The visits that are done and have no receipt yet.
+  const done = useLoad(
+    () => call<readonly Waiting[]>("billing.pending"),
+    [revision]
+  );
+  const wanted = search.toLocaleLowerCase("tr-TR");
+  const waiting =
+    tab === "pending"
+      ? (done.data ?? []).filter(({ name }) =>
+          name.toLocaleLowerCase("tr-TR").includes(wanted)
+        )
+      : [];
+  const toTill = (row: Waiting): void =>
+    void act(async () => {
+      const { id } = await call<{ id: string }>("billing.receipt.open", {
+        appointment: row.source.id,
+      });
+      navigation.navigate({ view: "receipt", id });
+    });
   const invoices = useLoad(
     () =>
       tab === "invoices"
@@ -175,7 +217,10 @@ const TillPage = ({
             {
               id: "pending",
               label: "Bekleyen fişler",
-              count: counts.data?.pending ?? null,
+              count:
+                counts.data === null || done.data === null
+                  ? null
+                  : counts.data.pending + done.data.length,
             },
             {
               id: "today",
@@ -219,7 +264,7 @@ const TillPage = ({
         isLoading={current.isLoading && current.data === null}
         error={current.error}
         onRetry={current.reload}
-        isEmpty={current.data?.rows.length === 0}
+        isEmpty={current.data?.rows.length === 0 && waiting.length === 0}
         isFiltered={search !== ""}
         onClearFilter={() => setSearch("")}
         empty={
@@ -250,15 +295,73 @@ const TillPage = ({
             columns={invoiceTable(open)}
           />
         ) : (
-          <DataTable<ReceiptListRow>
-            label="Fişler"
-            rows={list.data?.rows ?? []}
-            getRowKey={(row) => row.id}
-            onRowActivate={(row) =>
-              navigation.navigate({ view: "receipt", id: row.id })
-            }
-            columns={receiptColumns}
-          />
+          <>
+            {waiting.length > 0 && (
+              <DataTable<Waiting>
+                label="Biten randevular"
+                rows={waiting}
+                getRowKey={(row) => row.source.id}
+                onRowActivate={(row) =>
+                  navigation.navigate({
+                    view: "appointment",
+                    id: row.source.id,
+                  })
+                }
+                columns={[
+                  {
+                    key: "since",
+                    label: "Biten randevu",
+                    isAlwaysVisible: true,
+                    render: (row) => whenText(row.since),
+                  },
+                  {
+                    key: "client",
+                    label: term("client"),
+                    isAlwaysVisible: true,
+                    render: (row) => (
+                      <Reference
+                        text={row.name}
+                        onOpen={open("client", row.client)}
+                      />
+                    ),
+                  },
+                  {
+                    key: "text",
+                    label: term("service"),
+                    render: (row) => row.text,
+                  },
+                  {
+                    key: "actions",
+                    srLabel: "İşlemler",
+                    isAlwaysVisible: true,
+                    render: (row) => (
+                      <WriteButton
+                        variant={UIVariant.SECONDARY}
+                        size={UISize.XSMALL}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          toTill(row);
+                        }}
+                      >
+                        Fişini aç
+                      </WriteButton>
+                    ),
+                  },
+                ]}
+              />
+            )}
+            {(list.data?.rows.length !== 0 || waiting.length === 0) && (
+              <DataTable<ReceiptListRow>
+                label="Fişler"
+                rows={list.data?.rows ?? []}
+                getRowKey={(row) => row.id}
+                onRowActivate={(row) =>
+                  navigation.navigate({ view: "receipt", id: row.id })
+                }
+                columns={receiptColumns}
+              />
+            )}
+          </>
         )}
       </ListPage>
       {isAdding && <NewReceipt onClose={() => setAdding(false)} />}

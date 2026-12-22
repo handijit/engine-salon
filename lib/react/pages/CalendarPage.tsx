@@ -1,0 +1,435 @@
+import {
+  calendarDays,
+  ProgramRefusalError,
+  todayIso,
+} from "@handijitcom/app-kit";
+import type { CalendarRangeView } from "@handijitcom/app-kit";
+import {
+  CalendarBoard,
+  Page as Screen,
+  useNavigation,
+  useReadOnly,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import {
+  sayError,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
+import type { AppointmentStatus } from "@handijitcom/engine-salon";
+import {
+  Button,
+  Drawer,
+  SegmentedControl,
+  Select,
+  StatusBadge,
+  toast,
+  UIVariant,
+} from "@handijitcom/ui";
+import type {
+  CalendarEvent,
+  CalendarEventChange,
+} from "@handijitcom/ui/calendar";
+import type { ReactElement } from "react";
+import { useState } from "react";
+
+import { useSalon } from "../context";
+import { ReasonDialog } from "../dialogs/reason";
+import { RemindersDrawer } from "../dialogs/reminders";
+import type { Route } from "../routes";
+import {
+  minutesBetween,
+  shiftMinutes,
+  timeOf,
+  visitBadge,
+  whenText,
+} from "../visit";
+import type { VisitBadge } from "../visit";
+import { useVisit } from "../visit-view";
+
+type Block = {
+  readonly appointment: string;
+  readonly visitAt: string;
+  readonly resource: string;
+  readonly startsAt: string;
+  readonly endsAt: string;
+  readonly freeAt: string;
+  readonly status: AppointmentStatus;
+  readonly client: string | null;
+  readonly clientName: string;
+  readonly services: readonly string[];
+  readonly isLate: boolean;
+  readonly badges: readonly VisitBadge[];
+};
+/** `calendar.day`. */
+type Days = {
+  readonly columns: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly staff: string | null;
+  }[];
+  readonly blocks: readonly Block[];
+  readonly away: readonly {
+    readonly resource: string;
+    readonly startsAt: string;
+    readonly endsAt: string;
+  }[];
+  readonly opensAt: string | null;
+  readonly closesAt: string | null;
+  readonly closed: readonly string[];
+};
+type Axis = "staff" | "place";
+type Move = {
+  readonly appointment: string;
+  readonly startsAt: string;
+  readonly replace: { readonly from: string; readonly to: string } | null;
+};
+
+const EVERYONE = "";
+const OPENS = "09:00";
+const CLOSES = "20:00";
+const SLOT_MINUTES = 15;
+/** How many of a visit's marks its box holds. */
+const MARKS = 2;
+const TONES: Readonly<
+  Partial<Record<AppointmentStatus, CalendarEvent["tone"]>>
+> = {
+  planned: "primary",
+  confirmed: "primary",
+  arrived: "warning",
+  in_service: "info",
+  completed: "warning",
+  invoiced: "success",
+};
+const MOVABLE: readonly AppointmentStatus[] = [
+  "planned",
+  "confirmed",
+  "arrived",
+];
+
+const blockId = (block: Block, index: number): string =>
+  `${block.appointment}|${String(index)}`;
+
+/** A visit's box: who, what, and what must be known before they sit down. */
+const EventBox = ({
+  block,
+  hasTime,
+}: {
+  readonly block: Block;
+  readonly hasTime: boolean;
+}): ReactElement => (
+  <span className="salon-event">
+    <strong>
+      {hasTime
+        ? `${timeOf(block.startsAt)} ${block.clientName}`
+        : block.clientName}
+    </strong>
+    <span>{block.services.join(", ")}</span>
+    {(block.isLate ? [{ text: "Süresi doldu" }, ...block.badges] : block.badges)
+      .slice(0, MARKS)
+      .map(({ text }) => (
+        <span key={text} className="salon-event__mark" title={text}>
+          {text}
+        </span>
+      ))}
+  </span>
+);
+
+/** The quick look at a visit over the calendar: its next step without leaving the day. */
+const VisitDrawer = ({
+  id,
+  onClose,
+  onChanged,
+}: {
+  readonly id: string;
+  readonly onClose: () => void;
+  readonly onChanged: () => void;
+}): ReactElement => {
+  const navigation = useNavigation<Route>();
+  const { load, visit, nextStep, body, dialogs } = useVisit(id, onChanged);
+  const badge = visit === null ? null : visitBadge(visit.appointment.status);
+  return (
+    <>
+      <Drawer
+        isOpen
+        onClose={onClose}
+        size="lg"
+        title={visit?.appointment.client_name ?? "Randevu"}
+        testId="visit-drawer"
+        footer={
+          <div className="salon-actions">
+            <Button
+              variant={UIVariant.GHOST}
+              onClick={() => navigation.navigate({ view: "appointment", id })}
+            >
+              Randevuyu aç
+            </Button>
+            {nextStep !== null && (
+              <WriteButton
+                variant={UIVariant.PRIMARY}
+                isWrite={nextStep.isWrite === true}
+                onClick={nextStep.onClick}
+              >
+                {nextStep.label}
+              </WriteButton>
+            )}
+          </div>
+        }
+      >
+        {load.error !== null ? (
+          <p className="salon-note">{load.error}</p>
+        ) : (
+          visit !== null && (
+            <div className="salon-stack">
+              <p className="salon-visit-line">
+                {badge !== null && (
+                  <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+                )}
+                <span>
+                  {[
+                    whenText(
+                      `${visit.appointment.date}T${visit.appointment.time}`
+                    ),
+                    visit.appointment.services,
+                    visit.appointment.staff_names,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </span>
+              </p>
+              {body}
+            </div>
+          )
+        )}
+      </Drawer>
+      {dialogs}
+    </>
+  );
+};
+
+/** Takvim: the day by who works or by place and device, the week and the month of one or all. */
+const CalendarPage = ({ date }: { readonly date?: string }): ReactElement => {
+  const { call, print, term } = useEngine();
+  const { book, walkIn, revision } = useSalon();
+  const isReadOnly = useReadOnly() !== null;
+  const today = todayIso();
+  const [day, setDay] = useState(date ?? today);
+  const [view, setView] = useState<CalendarRangeView>("day");
+  const [axis, setAxis] = useState<Axis>("staff");
+  const [column, setColumn] = useState(EVERYONE);
+  const [opened, setOpened] = useState<string | null>(null);
+  const [blocked, setBlocked] = useState<{
+    readonly move: Move;
+    readonly why: string;
+  } | null>(null);
+  const [isReminding, setReminding] = useState(false);
+  const range = calendarDays(view, day, today);
+  const from = range[0]?.date ?? day;
+  const to = range.at(-1)?.date ?? day;
+  const load = useLoad(
+    () => call<Days>("calendar.day", { from, to, axis }),
+    [from, to, axis, revision]
+  );
+  const data = load.data;
+  const isDay = view === "day";
+  const columns = data?.columns ?? [];
+  const blocks = (data?.blocks ?? []).filter(
+    (block) => isDay || column === EVERYONE || block.resource === column
+  );
+  const events: CalendarEvent[] = [
+    ...blocks.map((block, index): CalendarEvent => ({
+      id: blockId(block, index),
+      title: `${block.clientName}, ${block.services.join(", ")}`,
+      start: block.startsAt,
+      end: block.endsAt,
+      ...(isDay ? { resourceId: block.resource } : {}),
+      tone: block.isLate ? "danger" : (TONES[block.status] ?? "neutral"),
+      isLocked: isReadOnly || !MOVABLE.includes(block.status),
+    })),
+    ...(isDay
+      ? (data?.away ?? []).map((away, index): CalendarEvent => ({
+          id: `away|${String(index)}`,
+          title: "Çalışmıyor",
+          start: away.startsAt,
+          end: away.endsAt,
+          resourceId: away.resource,
+          isBackground: true,
+        }))
+      : []),
+  ];
+  const blockOf = (id: string): Block | undefined =>
+    blocks.find((block, index) => blockId(block, index) === id);
+  const hours = blocks.flatMap(({ startsAt, endsAt }) => [
+    timeOf(startsAt),
+    timeOf(endsAt),
+  ]);
+  const move = async (asked: Move, override: string | null): Promise<void> => {
+    await call("calendar.appointment.move", { ...asked, override });
+    load.reload();
+  };
+  const onMove = (change: CalendarEventChange): void => {
+    const block = blockOf(change.id);
+    if (block === undefined) return;
+    const asked: Move = {
+      appointment: block.appointment,
+      startsAt: shiftMinutes(
+        block.visitAt,
+        minutesBetween(block.startsAt, change.start)
+      ),
+      replace:
+        change.resourceId === undefined || change.resourceId === block.resource
+          ? null
+          : { from: block.resource, to: change.resourceId },
+    };
+    move(asked, null).catch((cause: unknown) => {
+      load.reload();
+      if (cause instanceof ProgramRefusalError && cause.code === "CONFLICT")
+        setBlocked({ move: asked, why: cause.message });
+      else toast.error(sayError(cause));
+    });
+  };
+  return (
+    <>
+      <Screen
+        title="Takvim"
+        testId="calendar"
+        actions={
+          <>
+            {isDay && (
+              <Button
+                variant={UIVariant.SECONDARY}
+                onClick={() =>
+                  void print({
+                    output: "day-schedule",
+                    record: day,
+                    params: { by: axis === "staff" ? "staff" : "resource" },
+                  })
+                }
+              >
+                Günlük çizelgeyi yazdır
+              </Button>
+            )}
+            <Button
+              variant={UIVariant.SECONDARY}
+              onClick={() => setReminding(true)}
+            >
+              Hatırlatılacaklar
+            </Button>
+            <WriteButton
+              variant={UIVariant.SECONDARY}
+              onClick={() => walkIn({ onBooked: load.reload })}
+            >
+              Kapıdan gelen
+            </WriteButton>
+            <WriteButton
+              variant={UIVariant.PRIMARY}
+              onClick={() => book({ startsAt: day < today ? today : day })}
+            >
+              Randevu ver
+            </WriteButton>
+          </>
+        }
+        toolbar={
+          <>
+            <SegmentedControl<Axis>
+              label="Sütunlar"
+              options={[
+                { value: "staff", label: term("staff.plural") },
+                { value: "place", label: term("resource.plural") },
+              ]}
+              value={axis}
+              onChange={(next) => {
+                setAxis(next);
+                setColumn(EVERYONE);
+              }}
+            />
+            {!isDay && (
+              <Select<string>
+                label={axis === "staff" ? term("staff") : term("resource")}
+                options={[
+                  { value: EVERYONE, label: "Hepsi" },
+                  ...columns.map(({ id, name }) => ({
+                    value: id,
+                    label: name,
+                  })),
+                ]}
+                value={column}
+                onChange={setColumn}
+              />
+            )}
+          </>
+        }
+      >
+        <CalendarBoard
+          label="Randevular"
+          view={view}
+          onViewChange={setView}
+          date={day}
+          onDateChange={setDay}
+          today={today}
+          events={events}
+          {...(isDay
+            ? {
+                resources: columns.map(({ id, name }) => ({
+                  id,
+                  label: name,
+                })),
+              }
+            : { showConflicts: false })}
+          startTime={[data?.opensAt ?? OPENS, ...hours].sort()[0] ?? OPENS}
+          endTime={[data?.closesAt ?? CLOSES, ...hours].sort().at(-1) ?? CLOSES}
+          slotMinutes={SLOT_MINUTES}
+          isOff={(each) => data?.closed.includes(each) === true}
+          {...(isReadOnly
+            ? {}
+            : {
+                onEventChange: onMove,
+                onSlotSelect: (slot) =>
+                  book({
+                    startsAt: slot.start,
+                    staff:
+                      columns.find(({ id }) => id === slot.resourceId)?.staff ??
+                      null,
+                  }),
+              })}
+          onEventOpen={(id) => setOpened(blockOf(id)?.appointment ?? null)}
+          renderEvent={(event) => {
+            const block = blockOf(event.id);
+            return block === undefined ? (
+              event.title
+            ) : (
+              <EventBox block={block} hasTime={view === "month"} />
+            );
+          }}
+          isLoading={load.isLoading && data === null}
+          error={load.error}
+          onRetry={load.reload}
+          testId="calendar-board"
+        />
+      </Screen>
+      {opened !== null && (
+        <VisitDrawer
+          key={opened}
+          id={opened}
+          onClose={() => setOpened(null)}
+          onChanged={load.reload}
+        />
+      )}
+      {isReminding && <RemindersDrawer onClose={() => setReminding(false)} />}
+      {blocked !== null && (
+        <ReasonDialog
+          title="Yine de taşı"
+          description={blocked.why}
+          submitLabel="Yine de taşı"
+          onClose={() => setBlocked(null)}
+          onSubmit={async (reason) => {
+            await move(blocked.move, reason);
+            setBlocked(null);
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+export { CalendarPage };

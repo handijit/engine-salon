@@ -141,7 +141,15 @@ const DayEndWizard = (): ReactElement => {
                 text,
                 ...(action === "receipts"
                   ? { action: { label: "Bekleyen fişler", onClick: toTill } }
-                  : {}),
+                  : action === "appointments"
+                    ? {
+                        action: {
+                          label: "Takvimi aç",
+                          onClick: () =>
+                            navigation.navigate({ view: "calendar" }),
+                        },
+                      }
+                    : {}),
               })),
             };
           },

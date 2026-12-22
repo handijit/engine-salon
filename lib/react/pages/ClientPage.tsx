@@ -14,11 +14,11 @@ import {
 import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
-  sayError,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import { CLIENT_STATUSES, DEPOSIT_STATUSES } from "@handijitcom/engine-salon";
+import type { AppointmentStatus } from "@handijitcom/engine-salon";
 import {
   Alert,
   ConfirmDialog,
@@ -30,6 +30,7 @@ import {
   formatMoney,
   formatPhone,
   ReadOnlyValue,
+  Select,
   StatusBadge,
   toast,
   UISize,
@@ -39,12 +40,15 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { ClientCards } from "../cards";
 import { MergeDialog } from "../dialogs/client";
 import { CollectFor } from "../dialogs/collect";
 import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
+import { ProductField } from "../dialogs/product-field";
 import { ReasonDialog } from "../dialogs/reason";
-import { LIST_LIMIT, useOpen, useSave } from "../kit";
+import { ClientForms, ClientPhotos } from "../documents";
+import { act, LIST_LIMIT, useOpen, useSave, useStaff } from "../kit";
 import type {
   AccountNow,
   ClientRow,
@@ -52,9 +56,13 @@ import type {
   Page,
   ReceiptListRow,
 } from "../kit";
+import type { PackageRow } from "../package";
 import type { Deposit } from "../receipt";
 import type { Route } from "../routes";
-import { useSlots } from "../slots";
+import { useSalon } from "../context";
+import { visitBadge, whenText } from "../visit";
+import { AddFollowup } from "./FollowupsPage";
+import { usePackageColumns } from "./PackagesPage";
 import { NewReceipt, useReceiptColumns } from "./TillPage";
 
 type AlertRow = {
@@ -82,6 +90,28 @@ type Summary = {
   readonly preferredStaff: string | null;
   readonly account: AccountNow;
   readonly alerts: readonly AlertRow[];
+  /** What the later modules know of the client; none of theirs without the module. */
+  readonly visits?: readonly ComingVisit[];
+  readonly noShows?: number;
+  readonly needsDeposit?: boolean;
+  readonly advised?: readonly Advised[];
+};
+type ComingVisit = {
+  readonly id: string;
+  readonly startsAt: string;
+  readonly status: AppointmentStatus;
+  readonly services: string;
+  readonly staff: string | null;
+};
+/** A product the salon told the client to use at home. */
+type Advised = {
+  readonly id: string;
+  readonly name: string;
+  readonly product: string;
+  readonly on: string;
+  readonly status: "open" | "sold";
+  readonly renewOn: string | null;
+  readonly staff: string | null;
 };
 type StatementLine = Omit<StatementRow, "document"> & {
   readonly document: string;
@@ -139,6 +169,8 @@ type Dialog =
         | "merge"
         | "receipt"
         | "alert"
+        | "advise"
+        | "followup"
         | "remove";
     }
   | { readonly kind: "close-alert"; readonly alert: AlertRow }
@@ -156,13 +188,14 @@ const ClientPage = ({
 }): ReactElement => {
   const { call, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const slots = useSlots();
+  const { book, program, revision, slots } = useSalon();
+  const has = program.isModuleOn;
   const [dialog, setDialog] = useState<Dialog | null>(null);
   // What the tabs read again after an act.
   const [round, setRound] = useState(0);
   const load = useLoad(
     () => call<Summary>("party.client.summary", { client: id }),
-    [id, round]
+    [id, round, revision]
   );
   const summary = load.data;
   const client = summary?.client ?? null;
@@ -178,18 +211,28 @@ const ClientPage = ({
     close();
     setRound((value) => value + 1);
   };
-  const act = async (work: () => Promise<void>): Promise<void> => {
-    try {
-      await work();
-    } catch (cause) {
-      toast.error(sayError(cause));
-    }
-  };
   const newReceipt = {
     label: "Yeni fiş",
     onClick: () => setDialog({ kind: "receipt" }),
   };
   const owes = balance.balance > 0;
+  const collect = {
+    label: "Tahsil et",
+    onClick: () => setDialog({ kind: "collect" }),
+  };
+  const booking = {
+    label: "Randevu ver",
+    onClick: () => book({ client: named }),
+  };
+  // The account's own step on its tab; elsewhere the next visit.
+  const [first, ...others] =
+    owes && tab === "account"
+      ? [collect, ...(has("calendar") ? [booking] : []), newReceipt]
+      : [
+          ...(has("calendar") ? [booking] : []),
+          ...(owes ? [collect] : []),
+          newReceipt,
+        ];
   return (
     <>
       <RecordPage
@@ -212,23 +255,22 @@ const ClientPage = ({
           label: term("client.plural"),
           onClick: () => navigation.navigate({ view: "clients" }),
         }}
-        nextStep={
-          owes
-            ? {
-                label: "Tahsil et",
-                isWrite: true,
-                onClick: () => setDialog({ kind: "collect" }),
-              }
-            : { ...newReceipt, isWrite: true }
-        }
+        nextStep={{ ...(first as typeof newReceipt), isWrite: true }}
         actions={[
-          ...(owes
+          ...others.map(({ label, onClick }) => ({
+            id: label,
+            label,
+            isWrite: true,
+            onSelect: onClick,
+          })),
+          ...(has("packages")
             ? [
                 {
-                  id: "receipt",
-                  label: newReceipt.label,
+                  id: "sell",
+                  label: `${term("package")} sat`,
                   isWrite: true,
-                  onSelect: newReceipt.onClick,
+                  onSelect: () =>
+                    navigation.navigate({ view: "package-sell", client: id }),
                 },
               ]
             : []),
@@ -250,6 +292,26 @@ const ClientPage = ({
             isWrite: true,
             onSelect: () => setDialog({ kind: "deposit" }),
           },
+          ...(has("followups")
+            ? [
+                {
+                  id: "followup",
+                  label: "Takip ekle",
+                  isWrite: true,
+                  onSelect: () => setDialog({ kind: "followup" }),
+                },
+              ]
+            : []),
+          ...(has("stock")
+            ? [
+                {
+                  id: "advise",
+                  label: "Ürün öner",
+                  isWrite: true,
+                  onSelect: () => setDialog({ kind: "advise" }),
+                },
+              ]
+            : []),
           {
             id: "invoice",
             label: "Fatura bilgileri",
@@ -265,6 +327,7 @@ const ClientPage = ({
           {
             id: "remove",
             label: `${term("client.acc").charAt(0).toLocaleUpperCase("tr-TR")}${term("client.acc").slice(1)} sil`,
+            isWrite: true,
             isDanger: true,
             onSelect: () => setDialog({ kind: "remove" }),
           },
@@ -290,15 +353,56 @@ const ClientPage = ({
                   onCloseAlert={(alert) =>
                     setDialog({ kind: "close-alert", alert })
                   }
+                  onChanged={changed}
                 />
               ),
           },
           {
             id: "visits",
-            label: "Ziyaretler",
+            label: term("visit.plural"),
             frame: "cards",
             content: <VisitsTab key={round} client={id} />,
           },
+          ...(has("cards")
+            ? [
+                {
+                  id: "cards",
+                  label: term("card.plural"),
+                  frame: "cards" as const,
+                  content: <ClientCards client={id} />,
+                },
+              ]
+            : []),
+          ...(has("attachments")
+            ? [
+                {
+                  id: "photos",
+                  label: "Fotoğraflar",
+                  frame: "cards" as const,
+                  content: <ClientPhotos client={id} />,
+                },
+              ]
+            : []),
+          ...(has("documents")
+            ? [
+                {
+                  id: "forms",
+                  label: "Formlar",
+                  frame: "cards" as const,
+                  content: <ClientForms client={id} />,
+                },
+              ]
+            : []),
+          ...(has("packages")
+            ? [
+                {
+                  id: "packages",
+                  label: term("package.plural"),
+                  frame: "cards" as const,
+                  content: <PackagesTab client={id} />,
+                },
+              ]
+            : []),
           ...(slots.clientTabs ?? []).map(({ render, ...slot }) => ({
             ...slot,
             frame: "cards" as const,
@@ -367,6 +471,10 @@ const ClientPage = ({
           onClose={close}
           onSaved={changed}
         />
+      ) : dialog.kind === "advise" ? (
+        <AdviseDialog client={named} onClose={close} onSaved={changed} />
+      ) : dialog.kind === "followup" ? (
+        <AddFollowup client={named} onClose={close} onAdded={changed} />
       ) : dialog.kind === "payment" ? (
         <PaymentDialog
           movement={dialog.movement}
@@ -418,8 +526,8 @@ const ClientPage = ({
           description="Listeden kalkar; fişleri ve hesap hareketleri kayıtlarda durur."
           confirmLabel="Sil"
           onClose={close}
-          onConfirm={() =>
-            act(async () => {
+          onConfirm={async () => {
+            await act(async () => {
               const gone = await call<{ version: number }>(
                 "party.client:remove",
                 { id, version: client.version }
@@ -438,8 +546,8 @@ const ClientPage = ({
                     }),
                 },
               });
-            })
-          }
+            });
+          }}
         />
       )}
     </>
@@ -448,14 +556,26 @@ const ClientPage = ({
 
 /** Özet: the open alerts, what is owed and the card. */
 const SummaryTab = ({
-  summary: { client, alerts, preferredStaff },
+  summary: {
+    client,
+    alerts,
+    preferredStaff,
+    visits = [],
+    noShows = 0,
+    needsDeposit = false,
+    advised = [],
+  },
   balance,
   onCloseAlert,
+  onChanged,
 }: {
   readonly summary: Summary;
   readonly balance: Parameters<typeof AccountState>[0]["balance"];
   readonly onCloseAlert: (alert: AlertRow) => void;
+  readonly onChanged: () => void;
 }): ReactElement => {
+  const { call, lower, term } = useEngine();
+  const navigation = useNavigation<Route>();
   const open = useOpen();
   const statusLabel = CLIENT_STATUSES.find(
     ({ value }) => value === client.client_status
@@ -485,9 +605,110 @@ const SummaryTab = ({
           {alert.body}
         </Alert>
       ))}
+      {needsDeposit && (
+        <Alert tone="warning">
+          {`Bu ${lower("client")} için kapora isteyin${noShows > 0 ? `; ${String(noShows)} kez gelmedi` : ""}.`}
+        </Alert>
+      )}
       <ContentCard title="Güncel borç" testId="client-balance">
         <AccountState balance={balance} />
       </ContentCard>
+      {visits.length > 0 && (
+        <TableCard title="Gelecek randevular">
+          <DataTable<ComingVisit>
+            label="Gelecek randevular"
+            rows={[...visits]}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "appointment", id: row.id })
+            }
+            columns={[
+              {
+                key: "when",
+                label: "Gün ve saat",
+                isAlwaysVisible: true,
+                render: (row) => whenText(row.startsAt),
+              },
+              {
+                key: "what",
+                label: term("service"),
+                isAlwaysVisible: true,
+                render: (row) => row.services,
+              },
+              {
+                key: "staff",
+                label: term("staff"),
+                render: (row) => row.staff ?? "–",
+              },
+              {
+                key: "status",
+                label: "Durum",
+                render: (row) => {
+                  const { label, tone } = visitBadge(row.status);
+                  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+                },
+              },
+            ]}
+          />
+        </TableCard>
+      )}
+      {advised.length > 0 && (
+        <TableCard title="Önerilen ürünler">
+          <DataTable<Advised>
+            label="Önerilen ürünler"
+            rows={[...advised]}
+            getRowKey={(row) => row.id}
+            onRowActivate={(row) =>
+              navigation.navigate({ view: "product", id: row.product })
+            }
+            columns={[
+              {
+                key: "name",
+                label: term("product"),
+                isAlwaysVisible: true,
+                render: (row) => row.name,
+              },
+              {
+                key: "on",
+                label: "Önerildiği gün",
+                render: (row) => formatDay(row.on),
+              },
+              {
+                key: "state",
+                label: "Durum",
+                render: (row) =>
+                  row.status === "open"
+                    ? "Almadı"
+                    : row.renewOn === null
+                      ? "Aldı"
+                      : `Aldı, ${formatDay(row.renewOn)} yenilenir`,
+              },
+              {
+                key: "actions",
+                srLabel: "İşlemler",
+                isPrintHidden: true,
+                render: (row) => (
+                  <WriteButton
+                    variant={UIVariant.GHOST}
+                    size={UISize.XSMALL}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void act(async () => {
+                        await call("stock.recommend.dismiss", {
+                          recommendation: row.id,
+                        });
+                        onChanged();
+                      });
+                    }}
+                  >
+                    Kaldır
+                  </WriteButton>
+                ),
+              },
+            ]}
+          />
+        </TableCard>
+      )}
       <ContentCard title="Bilgiler">
         <FormGrid>
           <FormGridItem span={4}>
@@ -535,9 +756,124 @@ const SummaryTab = ({
   );
 };
 
+/** Ürün öner: what the client should use at home. */
+const AdviseDialog = ({
+  client,
+  onClose,
+  onSaved,
+}: {
+  readonly client: Named;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call, term } = useEngine();
+  const people = useStaff();
+  const [product, setProduct] = useState<Named | null>(null);
+  const [staff, setStaff] = useState("");
+  const save = useSave(["product"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`Ürün öner · ${client.name}`}
+      submitLabel="Kaydet"
+      isSubmitting={save.isSaving}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("stock.recommend", {
+            client: client.id,
+            product: product?.id ?? "",
+            staff: staff === "" ? null : staff,
+          })
+        );
+        if (!isDone) return;
+        toast.success(
+          "Öneri yazıldı; alınca yenileme günü kendiliğinden hesaplanır."
+        );
+        onSaved();
+      }}
+      size="compact"
+      testId="advise-dialog"
+    >
+      <FormGrid>
+        <FormGridItem span={12}>
+          <ProductField
+            value={product}
+            onChange={setProduct}
+            error={save.fieldError("product")}
+          />
+        </FormGridItem>
+        <FormGridItem span={12}>
+          <Field label="Öneren">
+            {({ id }) => (
+              <Select<string>
+                id={id}
+                label={term("staff")}
+                options={[
+                  { value: "", label: "Seçilmedi" },
+                  ...people.map((each) => ({
+                    value: each.id,
+                    label: each.name,
+                  })),
+                ]}
+                value={staff}
+                onChange={setStaff}
+              />
+            )}
+          </Field>
+        </FormGridItem>
+      </FormGrid>
+    </WriteFormDialog>
+  );
+};
+
+/** Paketler: what the client bought, those still used first. */
+const PackagesTab = ({ client }: { readonly client: string }): ReactElement => {
+  const { call, term, lower } = useEngine();
+  const navigation = useNavigation<Route>();
+  const { revision } = useSalon();
+  const columns = usePackageColumns(true);
+  const list = useLoad(
+    () =>
+      call<Page<PackageRow>>("packages.package:list", {
+        filters: { client: [client] },
+        limit: LIST_LIMIT,
+      }),
+    [client, revision]
+  );
+  return (
+    <TableCard
+      title={term("package.plural")}
+      toolbar={
+        <WriteButton
+          variant={UIVariant.SECONDARY}
+          size={UISize.SMALL}
+          onClick={() => navigation.navigate({ view: "package-sell", client })}
+        >
+          {`${term("package")} sat`}
+        </WriteButton>
+      }
+    >
+      <DataTable<PackageRow>
+        label={term("package.plural")}
+        rows={list.data?.rows ?? []}
+        getRowKey={(row) => row.id}
+        isLoading={list.isLoading}
+        error={list.error}
+        emptyMessage={`Henüz ${lower("package")} almadı.`}
+        onRowActivate={(row) =>
+          navigation.navigate({ view: "package", id: row.id })
+        }
+        columns={columns}
+      />
+    </TableCard>
+  );
+};
+
 /** Ziyaretler: the client's receipts, the newest first. */
 const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
-  const { call } = useEngine();
+  const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const columns = useReceiptColumns(true);
   const visits = useLoad(
@@ -549,9 +885,9 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
     [client]
   );
   return (
-    <TableCard title="Ziyaretler">
+    <TableCard title={term("visit.plural")}>
       <DataTable<ReceiptListRow>
-        label="Ziyaretler"
+        label={term("visit.plural")}
         rows={visits.data?.rows ?? []}
         getRowKey={(row) => row.id}
         isLoading={visits.isLoading}

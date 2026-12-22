@@ -2,12 +2,15 @@ import type { MenuItemId } from "@handijitcom/engine-salon";
 import type { ReactNode } from "react";
 import {
   BarChart,
+  Box2Heart,
   BoxSeam,
+  Calendar3,
   CashStack,
   Gear,
   House,
   People,
   PersonBadge,
+  TelephoneOutbound,
 } from "react-bootstrap-icons";
 
 import type { Route } from "./routes";
@@ -25,6 +28,12 @@ type MenuItem = {
 /** Every item of the sidebar; the program's menu names those it has, in its order. */
 const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
   today: { label: "Bugün", route: { view: "today" }, icon: <House /> },
+  calendar: {
+    label: "Takvim",
+    route: { view: "calendar" },
+    matches: ["appointment", "sign"],
+    icon: <Calendar3 />,
+  },
   till: {
     label: "Kasa",
     route: { view: "till" },
@@ -38,16 +47,30 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     matches: ["client"],
     icon: <People />,
   },
+  followups: {
+    label: "Takip",
+    route: { view: "followups" },
+    matches: ["lead"],
+    icon: <TelephoneOutbound />,
+  },
+  packages: {
+    label: "Paketler",
+    term: "package.plural",
+    route: { view: "packages" },
+    matches: ["package", "package-sell", "event-file"],
+    icon: <Box2Heart />,
+  },
   products: {
     label: "Ürün ve stok",
     route: { view: "products" },
+    matches: ["product", "goods"],
     icon: <BoxSeam />,
   },
   staff: {
     label: "Personel",
     term: "staff.plural",
     route: { view: "staff" },
-    matches: ["employee"],
+    matches: ["employee", "commission"],
     icon: <PersonBadge />,
   },
   reports: {

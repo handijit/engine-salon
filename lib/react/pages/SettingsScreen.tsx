@@ -10,37 +10,58 @@ import {
   useCompanySettings,
   useEngine,
   useMessageTextSettings,
-  useSettingsForm,
 } from "@handijitcom/app-kit/program-react";
-import { SettingsPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  SettingsPage,
+  useNavigation,
+  WriteButton,
+  WriteFormDialog,
+} from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
+  CARD_KINDS,
+  COMMISSION_KINDS,
+  FORM_KINDS,
   isImported,
   RESOURCE_KINDS,
   MESSAGE_TEXTS,
 } from "@handijitcom/engine-salon";
+import type { SalonModule } from "@handijitcom/engine-salon";
 import {
-  Field,
   FormGrid,
   FormGridItem,
-  PercentInput,
   formatMoney,
+  StatusBadge,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { FC, ReactElement } from "react";
+import { useState } from "react";
 
 import type { Route, SettingsSection } from "../routes";
+import { useSalon } from "../context";
+import { useSave } from "../kit";
+import { NumberField } from "../number-field";
+import { FollowupSettings } from "./followup-settings";
+import { useHoursSettings } from "./hours-settings";
 import { ServiceSettings } from "./service-settings";
+import {
+  DEPOSIT,
+  DISCOUNT,
+  PACKAGES,
+  useEventSteps,
+  useNumberSettings,
+  usePublishPlace,
+} from "./value-settings";
 
 type SettingsScreenProps = {
   readonly bridge: ProgramBridge;
   readonly section?: SettingsSection;
 };
 
-/** The salon's sample carries real-looking names: nothing marks them in the lists. */
-const SAMPLE_TEXTS = {
-  some: (rows: number): string => `${String(rows)} örnek kayıt var.`,
-};
+/** From this share of its limit on a device is said to be near its maintenance. */
+const COUNTER_WARNING = 0.9;
 
 const HAS_IMPORT = ALL_RECORDS.some(isImported);
 
@@ -48,6 +69,12 @@ type NamedRow = {
   readonly id: string;
   readonly name: string;
   readonly active?: boolean;
+};
+type PlaceRow = NamedRow & {
+  readonly kind: string;
+  readonly capacity: number;
+  readonly counter: number | null;
+  readonly counter_limit: number | null;
 };
 type ValueRow = {
   readonly id: string;
@@ -97,44 +124,228 @@ const ValueList = ({
   );
 };
 
-/** Kasa: how much may be taken off a receipt before its reason is asked. */
-const useTillSettings = (): {
-  content: ReactElement;
-  onSave: () => Promise<void>;
-  isDirty: boolean;
-  isSaving: boolean;
-} => {
-  const settings = useSettingsForm<{ readonly limit: number | null }>({
-    keys: ["billing.discountLimitPct"],
-    read: (values) => ({ limit: values["billing.discountLimitPct"] as number }),
-    write: ({ limit }) => ({ "billing.discountLimitPct": limit }),
-    check: ({ limit }): Record<string, string> =>
-      limit === null || limit > 10_000
-        ? { limit: "0 ile 100 arasında bir oran yazın." }
-        : {},
-  });
-  const { form } = settings;
-  return {
-    isDirty: settings.isDirty,
-    isSaving: settings.isSaving,
-    onSave: settings.save,
-    content: (
-      <Field
-        label="Nedensiz indirim sınırı"
-        hint="Fişte bundan fazla indirim yapılınca nedeni sorulur."
-        error={settings.errors["limit"]}
-      >
-        {(props) => (
-          <PercentInput
-            {...props}
-            value={form?.limit ?? null}
-            onChange={(limit) => settings.setForm({ limit })}
-          />
-        )}
-      </Field>
-    ),
-  };
+/** The counter of a device as its own screen shows it. */
+const CounterDialog = ({
+  device,
+  onClose,
+  onSaved,
+}: {
+  readonly device: PlaceRow;
+  readonly onClose: () => void;
+  readonly onSaved: () => void;
+}): ReactElement => {
+  const { call } = useEngine();
+  const [counter, setCounter] = useState<number | null>(device.counter);
+  const save = useSave(["counter"]);
+  return (
+    <WriteFormDialog
+      isOpen
+      onClose={onClose}
+      title={`Sayacı yaz · ${device.name}`}
+      submitLabel="Kaydet"
+      isSubmitting={save.isSaving}
+      error={save.error}
+      onSubmit={async () => {
+        const isDone = await save.run(() =>
+          call("resources.counter.post", {
+            resource: device.id,
+            counter: counter ?? -1,
+          })
+        );
+        if (isDone) onSaved();
+      }}
+      size="compact"
+      testId="counter-dialog"
+    >
+      <NumberField
+        label="Cihazın gösterdiği sayı"
+        hint="Başlık değiştiyse yeni başlığın sayısını yazın."
+        value={counter}
+        onChange={setCounter}
+        isRequired
+        error={save.fieldError("counter")}
+      />
+    </WriteFormDialog>
+  );
 };
+
+/** Yerler ve cihazlar: the places, and each device's counter against its maintenance. */
+const PlaceSettings = (): ReactElement => {
+  const { term } = useEngine();
+  const [device, setDevice] = useState<PlaceRow | null>(null);
+  const [round, setRound] = useState(0);
+  return (
+    <>
+      <RecordListSettings<PlaceRow>
+        key={round}
+        record="resource"
+        label={term("resource.plural")}
+        addLabel="Yer ya da cihaz ekle"
+        emptyMessage="Henüz koltuk, oda ya da cihaz yok."
+        columns={[
+          nameColumn,
+          {
+            key: "kind",
+            label: "Tür",
+            render: (row) =>
+              term(
+                RESOURCE_KINDS.find(({ value }) => value === row.kind)?.label
+                  .term ?? ""
+              ),
+          },
+          {
+            key: "capacity",
+            label: "Aynı anda",
+            isNumeric: true,
+            render: (row) => `${String(row.capacity)} kişi`,
+          },
+          {
+            key: "counter",
+            label: "Sayaç",
+            isNumeric: true,
+            render: (row) =>
+              row.counter === null ? (
+                "–"
+              ) : row.counter_limit !== null &&
+                row.counter >= row.counter_limit * COUNTER_WARNING ? (
+                <StatusBadge tone="warning">
+                  {`${row.counter.toLocaleString("tr-TR")}, bakım yaklaştı`}
+                </StatusBadge>
+              ) : (
+                row.counter.toLocaleString("tr-TR")
+              ),
+          },
+          used(),
+          {
+            key: "actions",
+            srLabel: "İşlemler",
+            render: (row) =>
+              row.kind !== "device" ? null : (
+                <WriteButton
+                  variant={UIVariant.SECONDARY}
+                  size={UISize.XSMALL}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setDevice(row);
+                  }}
+                >
+                  Sayacı yaz
+                </WriteButton>
+              ),
+          },
+        ]}
+      />
+      {device !== null && (
+        <CounterDialog
+          device={device}
+          onClose={() => setDevice(null)}
+          onSaved={() => {
+            setDevice(null);
+            setRound((value) => value + 1);
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+/** Paket şablonları: what the salon sells ready. */
+const PackageTemplates = (): ReactElement => (
+  <RecordListSettings<
+    NamedRow & { readonly sessions: number; readonly price: number }
+  >
+    record="package_template"
+    fields={[
+      "name",
+      "lines",
+      "price",
+      "validity_days",
+      "max_installments",
+      "active",
+    ]}
+    label="Paket şablonları"
+    addLabel="Paket şablonu ekle"
+    emptyMessage="Henüz paket şablonu yok."
+    columns={[
+      nameColumn,
+      {
+        key: "sessions",
+        label: "Seans",
+        isNumeric: true,
+        render: (row) => row.sessions,
+      },
+      {
+        key: "price",
+        label: "Fiyat",
+        isMoney: true,
+        render: (row) => formatMoney(row.price),
+      },
+    ]}
+  />
+);
+
+/** Kartlar ve formlar: what is written after a service, and what is signed before it. */
+const CardsAndForms = (): ReactElement => {
+  const { program } = useSalon();
+  return (
+    <div className="salon-stack">
+      {program.isModuleOn("cards") && (
+        <RecordListSettings<NamedRow & { readonly kind: string }>
+          record="card_template"
+          label="Kayıtlar"
+          addLabel="Kayıt türü ekle"
+          emptyMessage="Henüz kayıt türü yok."
+          columns={[
+            nameColumn,
+            {
+              key: "kind",
+              label: "Tür",
+              render: (row) =>
+                CARD_KINDS.find(({ value }) => value === row.kind)?.label ?? "",
+            },
+          ]}
+        />
+      )}
+      {program.isModuleOn("documents") && (
+        <RecordListSettings<NamedRow & { readonly kind: string }>
+          record="form"
+          fields={["name", "kind", "body", "fields", "services"]}
+          label="Formlar"
+          addLabel="Form ekle"
+          emptyMessage="Henüz form yok."
+          columns={[
+            nameColumn,
+            {
+              key: "kind",
+              label: "Tür",
+              render: (row) =>
+                FORM_KINDS.find(({ value }) => value === row.kind)?.label ?? "",
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+};
+
+/** What of a list is chosen where, by its module. */
+const LISTS: readonly {
+  readonly record: string;
+  readonly term: string;
+  readonly module: SalonModule;
+}[] = [
+  { record: "service_group", term: "serviceGroup", module: "catalog" },
+  { record: "source_channel", term: "sourceChannel", module: "party" },
+  { record: "staff_role", term: "staffRole", module: "staff" },
+  { record: "alert_kind", term: "alertKind", module: "party" },
+  { record: "eligibility_tag", term: "eligibilityTag", module: "resources" },
+  { record: "cancel_reason", term: "cancelReason", module: "calendar" },
+  { record: "postpone_reason", term: "postponeReason", module: "calendar" },
+  { record: "photo_angle", term: "photoAngle", module: "attachments" },
+  { record: "objection", term: "objection", module: "leads" },
+  { record: "lost_reason", term: "lostReason", module: "leads" },
+  { record: "event_kind", term: "eventKind", module: "leads" },
+];
 
 /** Ayarlar (TASARIM section 3): app-kit's sections, the engine's own above Yedekleme. */
 const SettingsScreen: FC<SettingsScreenProps> = ({
@@ -144,44 +355,34 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const navigation = useNavigation<Route>();
   const company = useCompanySettings();
   const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
-  const till = useTillSettings();
   const { term, lower } = useEngine();
+  const { program } = useSalon();
+  const has = program.isModuleOn;
+  const till = useNumberSettings(
+    has("calendar") ? [...DISCOUNT, ...DEPOSIT] : DISCOUNT
+  );
+  const packages = useNumberSettings(PACKAGES, <PackageTemplates />);
+  const cards = usePublishPlace(<CardsAndForms />);
+  const events = useEventSteps();
+  const hours = useHoursSettings();
   return (
     <SettingsPage<SettingsSection>
       sections={[
         { id: "company", label: "Firma", ...company },
+        ...(has("calendar")
+          ? [
+              {
+                id: "hours" as const,
+                label: "Çalışma saatleri",
+                description: "Takvim ve uygun saatler bu saatlere göre çıkar.",
+                ...hours,
+              },
+            ]
+          : []),
         {
           id: "places",
           label: term("resource.plural"),
-          content: (
-            <RecordListSettings<
-              NamedRow & { readonly kind: string; readonly capacity: number }
-            >
-              record="resource"
-              label={term("resource.plural")}
-              addLabel="Yer ya da cihaz ekle"
-              emptyMessage="Henüz koltuk, oda ya da cihaz yok."
-              columns={[
-                nameColumn,
-                {
-                  key: "kind",
-                  label: "Tür",
-                  render: (row) =>
-                    term(
-                      RESOURCE_KINDS.find(({ value }) => value === row.kind)
-                        ?.label.term ?? ""
-                    ),
-                },
-                {
-                  key: "capacity",
-                  label: "Aynı anda",
-                  isNumeric: true,
-                  render: (row) => `${String(row.capacity)} kişi`,
-                },
-                used(),
-              ]}
-            />
-          ),
+          content: <PlaceSettings />,
         },
         {
           id: "services",
@@ -256,44 +457,17 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             />
           ),
         },
-        {
-          id: "packages",
-          label: "Paket şablonları",
-          description: "Sattığınız paketler: içindeki seanslar ve fiyatı.",
-          content: (
-            <RecordListSettings<
-              NamedRow & { readonly sessions: number; readonly price: number }
-            >
-              record="package_template"
-              fields={[
-                "name",
-                "lines",
-                "price",
-                "validity_days",
-                "max_installments",
-                "active",
-              ]}
-              label="Paket şablonları"
-              addLabel="Paket şablonu ekle"
-              emptyMessage="Henüz paket şablonu yok."
-              columns={[
-                nameColumn,
-                {
-                  key: "sessions",
-                  label: "Seans",
-                  isNumeric: true,
-                  render: (row) => row.sessions,
-                },
-                {
-                  key: "price",
-                  label: "Fiyat",
-                  isMoney: true,
-                  render: (row) => formatMoney(row.price),
-                },
-              ]}
-            />
-          ),
-        },
+        ...(has("packages")
+          ? [
+              {
+                id: "packages" as const,
+                label: "Paket şablonları",
+                description:
+                  "Sattığınız paketler: içindeki seanslar, fiyatı ve sözleşmede yazanlar.",
+                ...packages,
+              },
+            ]
+          : []),
         {
           id: "skills",
           label: term("skill.plural"),
@@ -312,24 +486,94 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
           id: "lists",
           label: "Listeler",
           description:
-            "Formlarda seçilen gruplar, geliş kanalları, görevler ve uyarı türleri.",
+            "Formlarda seçilen gruplar, geliş kanalları, görevler ve nedenler.",
           content: (
             <FormGrid>
-              <FormGridItem span={12}>
-                <ValueList record="service_group" term="serviceGroup" />
-              </FormGridItem>
-              <FormGridItem span={12}>
-                <ValueList record="source_channel" term="sourceChannel" />
-              </FormGridItem>
-              <FormGridItem span={12}>
-                <ValueList record="staff_role" term="staffRole" />
-              </FormGridItem>
-              <FormGridItem span={12}>
-                <ValueList record="alert_kind" term="alertKind" />
-              </FormGridItem>
+              {LISTS.filter(({ module }) => has(module)).map((list) => (
+                <FormGridItem key={list.record} span={12}>
+                  <ValueList record={list.record} term={list.term} />
+                </FormGridItem>
+              ))}
             </FormGrid>
           ),
         },
+        ...(has("commission")
+          ? [
+              {
+                id: "commission" as const,
+                label: "Prim kuralları",
+                description:
+                  "Bir işe birden çok kural uyarsa en dar kapsamlı olan sayılır.",
+                content: (
+                  <RecordListSettings<
+                    NamedRow & {
+                      readonly applies_to: string;
+                      readonly method: string;
+                      readonly rate: number | null;
+                      readonly amount: number | null;
+                    }
+                  >
+                    record="commission_rule"
+                    label="Prim kuralları"
+                    addLabel="Prim kuralı ekle"
+                    emptyMessage="Henüz prim kuralı yok."
+                    columns={[
+                      nameColumn,
+                      {
+                        key: "applies",
+                        label: "Neyden",
+                        render: (row) =>
+                          COMMISSION_KINDS.find(
+                            ({ value }) => value === row.applies_to
+                          )?.label ?? "",
+                      },
+                      {
+                        key: "rate",
+                        label: "Prim",
+                        isNumeric: true,
+                        render: (row) =>
+                          row.method === "percent"
+                            ? `%${((row.rate ?? 0) / 100).toLocaleString("tr-TR")}`
+                            : formatMoney(row.amount ?? 0),
+                      },
+                      used(),
+                    ]}
+                  />
+                ),
+              },
+            ]
+          : []),
+        ...(has("cards") || has("documents")
+          ? [
+              {
+                id: "cards" as const,
+                label: "Kartlar ve formlar",
+                description:
+                  "Hizmetten sonra yazılanlar ve öncesinde imzalatılanlar.",
+                ...cards,
+              },
+            ]
+          : []),
+        ...(has("followups")
+          ? [
+              {
+                id: "followups" as const,
+                label: "Takip kuralları",
+                description: "Kimin ne zaman aranacaklara düşeceği.",
+                content: <FollowupSettings />,
+              },
+            ]
+          : []),
+        ...(has("leads")
+          ? [
+              {
+                id: "events" as const,
+                label: `${term("eventFile")} adımları`,
+                description: "Yeni dosya bu adımlarla açılır.",
+                ...events,
+              },
+            ]
+          : []),
         { id: "till", label: "Kasa", ...till },
         ...(MESSAGE_TEXTS.length === 0
           ? []
@@ -357,7 +601,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
         {
           id: "sample",
           label: "Örnek veri",
-          content: <SampleSettings texts={SAMPLE_TEXTS} />,
+          content: <SampleSettings />,
         },
         {
           id: "backup",
