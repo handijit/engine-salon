@@ -227,3 +227,96 @@ test("the found card is only taken into the merge, which waits for its button", 
   await expect(page.getByText("İki kayıt birleştirildi.")).toBeVisible();
   await app.close();
 });
+
+test("what a card keeps is asked for and read again", async () => {
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(8_000);
+  await passFirstStart(page, { company: "Işıl Kuaför", isSample: true });
+  const pick = async (
+    label: string | RegExp,
+    option: string
+  ): Promise<void> => {
+    await dialog(page).getByLabel(label).first().click();
+    await page.getByRole("option", { name: option, exact: true }).click();
+  };
+  // Typed as by hand: what Playwright fills in the moment a dialog opens can be lost.
+  const type = async (label: RegExp, text: string): Promise<void> => {
+    await dialog(page).getByLabel(label).click();
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.type(text);
+  };
+  const save = async (): Promise<void> => {
+    await button(dialog(page), "Kaydet").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+  };
+
+  await test.step("a skin's type is written", async () => {
+    await menu(page, "Yer ve cihazlar");
+    await tab(page, /^Cilt tipleri/);
+    await button(page, "Yeni cilt tipi").first().click();
+    await fillDialog(page, { Ad: "Tip II" }, "Kaydet");
+    await expect(row(page, "Tip II")).toBeVisible();
+  });
+
+  await test.step("a client's earlier debt, its way of contact and its skin's type", async () => {
+    await menu(page, "Müşteriler");
+    await button(page, "Yeni müşteri").first().click();
+    await fillDialog(
+      page,
+      { Ad: "Nehir Tunalı", Telefon: "0533 902 11 47", "Önceki borcu": "500" },
+      "Kaydet"
+    );
+    await expect(page.getByText("500,00 TL borçlu").first()).toBeVisible();
+    await more(page, "Düzenle");
+    await expect(dialog(page).getByLabel(/^Önceki borcu/)).toHaveValue(
+      "500,00"
+    );
+    await type(/^Önceki borcu/, "350");
+    await pick(/^Tercih kanalı/, "WhatsApp");
+    await pick(/^Cilt tipi/, "Tip II");
+    await save();
+    await expect(page.getByText("350,00 TL borçlu").first()).toBeVisible();
+    await expect(page.getByText("WhatsApp", { exact: true })).toBeVisible();
+    await expect(page.getByText("Tip II", { exact: true })).toBeVisible();
+    await more(page, "Düzenle");
+    const box = dialog(page);
+    await expect(box.getByLabel(/^Önceki borcu/)).toHaveValue("350,00");
+    await expect(box.getByLabel(/^Tercih kanalı/)).toContainText("WhatsApp");
+    await expect(box.getByLabel(/^Cilt tipi/)).toContainText("Tip II");
+    await button(box, "Vazgeç").click();
+  });
+
+  await test.step("what was said at a consultation", async () => {
+    await menu(page, "Takip");
+    await tab(page, /^Başvurular/);
+    await openRow(page, /Merve Kılıç/);
+    const said = page.getByRole("row", { name: /Fiyat/ }).first();
+    await said.click();
+    await type(/^Not/, "Maaşından sonra arayacak");
+    await type(/^Verilen fiyat/, "5300");
+    await save();
+    // The list is read again: a row clicked before that is the old one.
+    await expect(said).toContainText("5.300,00 TL");
+    await said.click();
+    await expect(dialog(page).getByLabel(/^Not/)).toHaveValue(
+      "Maaşından sonra arayacak"
+    );
+    await button(dialog(page), "Vazgeç").click();
+  });
+
+  await test.step("the paper of who does the work", async () => {
+    await menu(page, "Personel");
+    await openRow(page, /Usta/);
+    await more(page, "Düzenle");
+    await type(/^Belgesi/, "Ustalık belgesi 2019/114");
+    await save();
+    await tab(page, /^Bilgiler/);
+    await expect(page.getByText("Ustalık belgesi 2019/114")).toBeVisible();
+    await more(page, "Düzenle");
+    await expect(dialog(page).getByLabel(/^Belgesi/)).toHaveValue(
+      "Ustalık belgesi 2019/114"
+    );
+    await button(dialog(page), "Vazgeç").click();
+  });
+  await app.close();
+});

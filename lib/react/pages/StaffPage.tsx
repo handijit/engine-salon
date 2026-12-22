@@ -72,6 +72,7 @@ type EmployeeRow = {
   readonly rent_period: string | null;
   readonly hired_on: string | null;
   readonly left_on: string | null;
+  readonly certificate: string | null;
   readonly note: string | null;
   readonly active: boolean;
 };
@@ -83,6 +84,7 @@ const CARD_FIELDS = [
   "primary_role",
   "roles",
   "gender",
+  "certificate",
   "hired_on",
   "note",
 ] as const;
@@ -521,6 +523,14 @@ const Employee = ({
                           }
                         />
                       </FormGridItem>
+                      {person.certificate !== null && (
+                        <FormGridItem span={12}>
+                          <ReadOnlyValue
+                            label="Belgesi"
+                            value={person.certificate}
+                          />
+                        </FormGridItem>
+                      )}
                       <FormGridItem span={12}>
                         <ReadOnlyValue label="Not" value={person.note} />
                       </FormGridItem>

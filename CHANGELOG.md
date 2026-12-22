@@ -29,6 +29,8 @@ All notable changes to this package are documented here. The format follows
   the first screen, daily at 06:00 and with the sample, so that no screen shows yesterday's numbers.
 - A client's Ziyaretler lists the days the card counts (`calendar.visits`), and below them the receipts.
 - A product's card carries the price of its last standing delivery.
+- Every field a record keeps is asked for (`__tests__/fields.test.ts`): a client's earlier debt, way of contact
+  and skin type, a person's paper, a consultation's note, whose work an old card is.
 - `host/tests/layout.e2e.ts` finds a cut value in a dialog of lines and half a line in the calendar.
-- Requires @handijitcom/app-kit ^8.6.0, @handijitcom/engine-kit ^2.15.2, @handijitcom/domain-party
-  ^1.12.0 and @handijitcom/ui ^4.20.0.
+- Requires @handijitcom/app-kit ^8.6.1, @handijitcom/engine-kit ^2.15.2, @handijitcom/domain-party
+  ^1.12.0 and @handijitcom/ui ^4.21.0.

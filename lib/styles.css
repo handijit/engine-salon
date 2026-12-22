@@ -86,7 +86,8 @@
   width: 100%;
   height: 100%;
   overflow: hidden;
-  line-height: 1.3;
+  /* Two lines in a visit of 25 minutes. */
+  line-height: 1.2;
 }
 
 .salon-event > * {
@@ -95,18 +96,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* The shortest box has one line, the time's: the name stands beside it. */
-@container (height < 2.1rem) {
-  .salon-event,
-  .salon-event > :first-child {
-    display: inline;
-  }
-
-  .salon-event > :not(:first-child) {
-    display: none;
-  }
 }
 
 .salon-event__mark {

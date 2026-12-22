@@ -118,16 +118,8 @@ const blockId = (block: Block, index: number): string =>
   `${block.appointment}|${String(index)}`;
 
 /** A visit's box: who, what, and what must be known before they sit down. */
-const EventBox = ({
-  block,
-  hasTime,
-}: {
-  readonly block: Block;
-  readonly hasTime: boolean;
-}): ReactElement => {
-  const name = hasTime
-    ? `${timeOf(block.startsAt)} ${block.clientName}`
-    : block.clientName;
+const EventBox = ({ block }: { readonly block: Block }): ReactElement => {
+  const at = timeOf(block.startsAt);
   const services = block.services.join(", ");
   const marks = [
     ...(block.isLate ? ["Süresi doldu"] : []),
@@ -135,8 +127,15 @@ const EventBox = ({
   ];
   return (
     // A short visit draws the lines that fit; all of them are on its hint and in its drawer.
-    <span className="salon-event" title={[name, services, ...marks].join("\n")}>
-      <strong>{name}</strong>
+    <span
+      className="salon-event"
+      title={[
+        `${at}–${timeOf(block.endsAt)} ${block.clientName}`,
+        services,
+        ...marks,
+      ].join("\n")}
+    >
+      <strong>{`${at} ${block.clientName}`}</strong>
       <span>{services}</span>
       {marks.slice(0, MARKS).map((text) => (
         <span key={text} className="salon-event__mark">
@@ -352,6 +351,8 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
       title: `${block.clientName}, ${block.services.join(", ")}`,
       start: block.startsAt,
       end: block.endsAt,
+      // The box writes it beside the name: a short visit has room for its service.
+      isTimeInBody: true,
       ...(isDay ? { resourceId: block.resource } : {}),
       tone: block.isLate ? "danger" : (TONES[block.status] ?? "neutral"),
       isLocked: isReadOnly || !MOVABLE.includes(block.status),
@@ -513,7 +514,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
             return block === undefined ? (
               event.title
             ) : (
-              <EventBox block={block} hasTime={view === "month"} />
+              <EventBox block={block} />
             );
           }}
           isLoading={load.isLoading && data === null}

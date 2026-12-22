@@ -90,6 +90,7 @@ const CONSULTATION_FIELDS = [
   "recommended",
   "quote",
   "objection",
+  "note",
   "result",
   "return_on",
 ] as const;

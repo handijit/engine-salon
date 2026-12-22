@@ -19,7 +19,11 @@ import {
   useFormSave,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import { CLIENT_STATUSES, DEPOSIT_STATUSES } from "@handijitcom/engine-salon";
+import {
+  CLIENT,
+  CLIENT_STATUSES,
+  DEPOSIT_STATUSES,
+} from "@handijitcom/engine-salon";
 import type { AppointmentStatus } from "@handijitcom/engine-salon";
 import {
   Alert,
@@ -49,7 +53,7 @@ import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
 import { ProductField } from "../dialogs/product-field";
 import { ClientForms, ClientPhotos } from "../documents";
-import { act, LIST_LIMIT, useOpen, useStaff } from "../kit";
+import { act, LIST_LIMIT, useOpen, useStaff, useValues } from "../kit";
 import type {
   AccountNow,
   ClientRow,
@@ -86,6 +90,8 @@ type Debt = {
 type Summary = {
   readonly client: ClientRow & {
     readonly preferred_staff: string | null;
+    readonly preferred_channel: string | null;
+    readonly skin_type: string | null;
     readonly tax_number: string | null;
   };
   readonly preferredStaff: string | null;
@@ -128,9 +134,12 @@ const CARD_FIELDS = [
   "birth_date",
   "source_channel",
   "campaign_code",
+  "preferred_channel",
   "preferred_staff",
+  "skin_type",
   "client_status",
   "deposit_required",
+  "opening_balance",
   "warning_note",
 ] as const;
 /** What an invoice's e-document needs of the client, in its own dialog. */
@@ -432,7 +441,12 @@ const ClientPage = ({
         <ProgramRecordDialog
           record="client"
           row={client}
-          fields={CARD_FIELDS}
+          // Only a business whose devices are matched with it asks for the skin's type.
+          fields={
+            program.shows("skinTypes")
+              ? CARD_FIELDS
+              : CARD_FIELDS.filter((field) => field !== "skin_type")
+          }
           title={client.name}
           onClose={close}
           onSaved={changed}
@@ -556,6 +570,16 @@ const ClientPage = ({
   );
 };
 
+const CHANNEL = CLIENT.fields["preferred_channel"];
+/** The way of contact a client prefers, in words. */
+const channelLabel = (channel: string | null): string | null => {
+  const found =
+    CHANNEL?.kind === "choice"
+      ? CHANNEL.options.find(({ value }) => value === channel)
+      : undefined;
+  return typeof found?.label === "string" ? found.label : null;
+};
+
 /** Özet: the open alerts, what is owed and the card. */
 const SummaryTab = ({
   summary: {
@@ -579,6 +603,8 @@ const SummaryTab = ({
   const { call, lower, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
+  const { program } = useSalon();
+  const skinTypes = useValues("core.eligibility-tag");
   const statusLabel = CLIENT_STATUSES.find(
     ({ value }) => value === client.client_status
   )?.label;
@@ -748,6 +774,23 @@ const SummaryTab = ({
               }
             />
           </FormGridItem>
+          <FormGridItem span={4}>
+            <ReadOnlyValue
+              label="Tercih kanalı"
+              value={channelLabel(client.preferred_channel)}
+            />
+          </FormGridItem>
+          {program.shows("skinTypes") && (
+            <FormGridItem span={4}>
+              <ReadOnlyValue
+                label={term("eligibilityTag")}
+                value={
+                  skinTypes.find(({ id }) => id === client.skin_type)?.label ??
+                  null
+                }
+              />
+            </FormGridItem>
+          )}
           <FormGridItem span={4}>
             <ReadOnlyValue
               label="Ziyaret"

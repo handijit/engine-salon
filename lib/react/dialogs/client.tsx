@@ -24,7 +24,7 @@ const NEW_FIELDS = [
   "gender",
   "birth_date",
   "source_channel",
-  "preferred_staff",
+  "opening_balance",
   "warning_note",
 ] as const;
 

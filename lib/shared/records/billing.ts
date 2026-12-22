@@ -125,7 +125,9 @@ const INVOICE = defineRecord({
   channel: "billing.invoice",
   terms: { one: "invoice", many: "invoice.plural" },
   fields: {
-    ...omit(documentFields(), "account"),
+    // Made whole from the receipt: what stays unpaid is the receipt's debt with its own day, and
+    // nobody writes a note on it.
+    ...omit(documentFields(), "account", "due_date", "note"),
     client: {
       kind: "ref",
       label: { term: "client" },

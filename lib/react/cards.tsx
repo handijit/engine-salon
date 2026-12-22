@@ -241,7 +241,7 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
       {isAddingOld && template !== null && (
         <ProgramRecordDialog
           record="card"
-          fields={["card_on", "summary"]}
+          fields={["card_on", "staff", "summary"]}
           initial={{ client, template }}
           title={`Eski kayıt · ${kind?.name ?? ""}`}
           onClose={() => setAddingOld(false)}

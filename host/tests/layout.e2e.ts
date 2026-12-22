@@ -89,6 +89,14 @@ test("nothing written is cut", async () => {
       })
     );
     expect(half).toEqual([]);
+    // A visit of 25 minutes says whose it is and what is done.
+    const short = page.locator(".salon-event", { hasText: "11:05 Ayşe" });
+    const box = (await short.boundingBox())!;
+    const service = (await short.getByText("Kök boya").boundingBox())!;
+    expect(service.x).toBeLessThan(box.x + box.width);
+    expect(service.y + service.height).toBeLessThanOrEqual(
+      box.y + box.height + 1
+    );
     // What is not drawn is on the hint.
     await expect(
       page.locator('.salon-event[title*="Son: Enerji"]').first()
