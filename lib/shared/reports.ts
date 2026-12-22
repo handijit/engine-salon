@@ -2,12 +2,22 @@ import { debtorsReport } from "@handijitcom/domain-party";
 import { cashDayReport } from "@handijitcom/domain-treasury";
 import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
-type Term = (key: string) => string;
+import { hours, missed, occupancy } from "./reports/calendar";
+import { followups, leads, packages } from "./reports/care";
+import { groupFilter, staffFilter } from "./reports/common";
+import type { Term } from "./reports/common";
+import { materials, performance, profit, stock } from "./reports/work";
 
 /** Raporlar's headings: the modules that have reports, in order. */
 const REPORT_GROUPS: readonly ReportGroup[] = Object.freeze([
   { id: "billing", label: "Kasa ve satış" },
   { id: "party", label: "Müşteriler" },
+  { id: "calendar", label: "Randevular" },
+  { id: "packages", label: "Paketler" },
+  { id: "followups", label: "Takip" },
+  { id: "leads", label: "Başvurular" },
+  { id: "staff", label: "Personel" },
+  { id: "stock", label: "Stok ve kârlılık" },
   { id: "resources", label: "Cihazlar" },
 ]);
 
@@ -24,7 +34,7 @@ const sales = (term: Term): ReportDefinition => ({
       CASE l.line_kind WHEN 'product' THEN 'product' WHEN 'package_sale' THEN 'package'
         ELSE 'service' END AS kind,
       n.description AS name, COALESCE(g.label, '') AS service_group,
-      COALESCE(w.name, '') AS performer, COALESCE(h.label, '') AS source_channel,
+      COALESCE(w.name, '') AS performer, e.id AS performer_id, v.group_code AS group_code, COALESCE(h.label, '') AS source_channel,
       COALESCE(s.campaign_code, '') AS campaign,
       CASE r.kind WHEN 'refund' THEN -n.quantity ELSE n.quantity END AS quantity,
       CASE r.kind WHEN 'refund' THEN -n.vat_amount ELSE n.vat_amount END AS vat,
@@ -44,6 +54,7 @@ const sales = (term: Term): ReportDefinition => ({
       AND h.list_id = (SELECT id FROM salon_value_list WHERE code = 'source_channel' AND deleted_at IS NULL)
     WHERE l.deleted_at IS NULL`,
   rowKey: "id",
+  fields: ["performer_id", "group_code"],
   columns: [
     { key: "date", label: "Tarih", kind: "date", sort: true },
     { key: "number", label: term("receipt"), kind: "code" },
@@ -63,6 +74,17 @@ const sales = (term: Term): ReportDefinition => ({
       type: "dateRange",
       column: "date",
       default: "month",
+    },
+    staffFilter(term, "performer_id"),
+    groupFilter(term, "group_code"),
+  ],
+  groupings: [
+    { key: "name", label: "Hizmet ve ürüne göre", columns: ["name"] },
+    { key: "service_group", label: "Gruba göre", columns: ["service_group"] },
+    {
+      key: "source_channel",
+      label: "Geliş kanalına göre",
+      columns: ["source_channel", "campaign"],
     },
   ],
   sort: { key: "date", direction: "desc" },
@@ -146,6 +168,16 @@ const salonReports = (term: Term): readonly ReportDefinition[] => [
     group: "party",
     partyLabel: term("client"),
   }),
+  occupancy(term),
+  hours,
+  missed(term),
+  packages(term),
+  followups(term),
+  leads(term),
+  performance(term),
+  profit(term),
+  materials(term),
+  stock(term),
   deviceCounters(term),
 ];
 

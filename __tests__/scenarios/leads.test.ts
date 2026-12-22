@@ -265,12 +265,15 @@ describe("an event file (S12)", () => {
       isDone: true,
     });
     expect(get("leads.event", file.id)["next_step_on"]).toBe("2027-01-21");
-    const paid = call<{ deposit: string }>("billing.deposit.take", {
+    const paid = call<{ deposit: string; id: string }>("billing.deposit.take", {
       client: bride.id,
       target: { type: "salon.event_file", id: file.id },
       amount: tl(3000),
       method: "cash",
     });
+    expect(text(print("payment", paid.id).html)).toContain(
+      "toplam bedelden düşülür. Cayma parası değildir."
+    );
     expect(get("leads.event", file.id)).toMatchObject({
       paid: tl(3000),
       remaining: tl(9000),

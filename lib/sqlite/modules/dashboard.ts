@@ -30,6 +30,21 @@ const dashboardModule = ({
     isModuleOn: program.isModuleOn,
     today: clock.today,
     now: clock.now,
+    choices: {
+      staff: () =>
+        db.raw
+          .prepare(
+            "SELECT id AS value, name AS label FROM employee_staff WHERE deleted_at IS NULL ORDER BY name_sort, id"
+          )
+          .all() as { value: string; label: string }[],
+      service_group: () =>
+        db.raw
+          .prepare(
+            `SELECT i.code AS value, i.label AS label FROM salon_value_item i JOIN salon_value_list l ON l.id = i.list_id
+             WHERE l.code = 'service_group' AND i.deleted_at IS NULL ORDER BY i.sort_order, i.id`
+          )
+          .all() as { value: string; label: string }[],
+    },
   });
   outputs.register(reportOutput(reports));
   const { raw } = db;

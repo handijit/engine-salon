@@ -30,6 +30,10 @@ import type { ClientAccount } from "./account";
 import type { Receipts } from "./receipts";
 import type { SalonWorld } from "./world";
 
+/** What a deposit is by law (metinler/ortak.md section 3): said on its receipt. */
+const DEPOSIT_SENTENCE =
+  "Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.";
+
 /** The engine's printed outputs (engine document section 6.2): the data; the look is the packages'. */
 const registerOutputs = (
   world: SalonWorld,
@@ -206,8 +210,20 @@ const registerOutputs = (
     },
     title: (movementId) =>
       `${OUTPUT_NAMES["payment"] as string} ${treasury.receiptData(movementId as never).number}`,
-    data: (movementId, company) =>
-      receiptPrintData(treasury.receiptData(movementId as never), { company }),
+    data: (movementId, company) => {
+      const row = treasury.receiptData(movementId as never);
+      return receiptPrintData(
+        row.movementKind === "down_payment"
+          ? {
+              ...row,
+              description: [row.description, DEPOSIT_SENTENCE]
+                .filter(Boolean)
+                .join(" "),
+            }
+          : row,
+        { company }
+      );
+    },
     frozen: () => true,
     live: (movementId) =>
       receiptLiveData(treasury.receiptData(movementId as never)),

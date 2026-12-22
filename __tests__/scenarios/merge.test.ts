@@ -22,6 +22,7 @@ const EXEMPT = {
   "salon_client_alert.source_id": "the card or the visit the alert came from",
   "salon_deposit.target_id": "the appointment or the file it is taken for",
   "salon_receipt_line.source_id": "the appointment or the package it is of",
+  "salon_visit_rhythm.last_id": "the visit the rhythm is counted from",
   "scheduling_allocation.owner_id": "the appointment that takes the slot",
   "stock_reservation.source_id": DOCUMENT,
   "treasury_account.owner_id": "a staff member's own till",
