@@ -74,7 +74,8 @@ const RECEIPT = defineRecord({
       readOnly: true,
     },
   },
-  title: "number",
+  // Its number is given at the close: until then it is known by whose it is.
+  title: "client_name",
   rules: (row) =>
     row.client === null && String(row.walk_in_name ?? "").trim() === ""
       ? [{ field: "client", message: "Müşteri seçin ya da adını yazın." }]

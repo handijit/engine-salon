@@ -168,7 +168,7 @@ const EMPLOYEE = defineRecord({
   import: {
     key: "name",
     headers: {
-      name: ["personel", "çalışan", "ad soyad"],
+      name: ["ad", "personel", "çalışan", "ad soyad"],
       primary_role: ["görev", "unvan"],
       phone: ["telefon", "cep"],
       hired_on: ["işe giriş", "başlama tarihi"],

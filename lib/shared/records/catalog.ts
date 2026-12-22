@@ -278,7 +278,7 @@ const SERVICE = defineRecord({
   import: {
     key: "name",
     headers: {
-      name: ["hizmet", "hizmet adı", "işlem"],
+      name: ["ad", "hizmet", "hizmet adı", "işlem"],
       sale_price: ["fiyat", "tutar", "ücret"],
       vat_rate: ["kdv"],
       service_group: ["kategori", "hizmet grubu"],
@@ -528,7 +528,7 @@ const PRODUCT = defineRecord({
   import: {
     key: "barcode",
     headers: {
-      name: ["ürün", "ürün adı", "stok adı"],
+      name: ["ad", "ürün", "ürün adı", "stok adı"],
       barcode: ["barkod", "barkod no"],
       sale_price: ["fiyat", "satış fiyatı"],
       purchase_price: ["alış", "alış fiyatı", "maliyet"],

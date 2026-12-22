@@ -138,7 +138,7 @@ const CLIENT = defineRecord({
   import: {
     duplicates: ["phone"],
     headers: {
-      name: ["müşteri", "müşteri adı", "ad soyad", "isim"],
+      name: ["ad", "müşteri", "müşteri adı", "ad soyad", "isim"],
       phone: ["telefon", "cep", "cep telefonu", "gsm"],
       birth_date: ["doğum günü", "doğum tarihi"],
       opening_balance: ["borç", "bakiye", "veresiye", "önceki borcu"],

@@ -101,9 +101,9 @@ const LEAD = defineRecord({
     // The same telephone is the same person, whichever form they filled.
     key: "phone",
     headers: {
-      name: ["ad soyad", "isim", "full name", "full_name"],
+      name: ["ad", "ad soyad", "isim", "full name", "full_name"],
       phone: ["telefon", "cep", "phone number", "phone_number"],
-      source_channel: ["kaynak", "platform", "kanal"],
+      source_channel: ["kaynak", "geliş", "platform", "kanal"],
       campaign: ["kampanya", "campaign name", "campaign_name"],
       note: ["not", "mesaj"],
     },

@@ -211,7 +211,7 @@ const BookingDialog = ({
       submitLabel={isConflict ? "Yine de kaydet" : "Randevuyu kaydet"}
       isSubmitting={save.isSaving}
       isDirty={!isNothing(picked) && ask.items === undefined}
-      error={save.error}
+      error={save.code === "CONFLICT" ? null : save.error}
       onSubmit={async () => {
         if (startsAt === null) {
           setAsked(true);
@@ -354,7 +354,13 @@ const BookingDialog = ({
             <Field
               label="Yine de verme nedeni"
               isRequired
-              error={save.fieldError("override")}
+              // What stands against it is said here, where the focus goes: it is below the hours.
+              error={
+                save.fieldError("override") ??
+                (save.code === "CONFLICT"
+                  ? (save.error ?? undefined)
+                  : undefined)
+              }
             >
               {(props) => (
                 <Textarea

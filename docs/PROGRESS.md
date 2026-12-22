@@ -8,7 +8,9 @@ Deleted when the engine is ready for its first release. The contract is program-
 Every module of the contract's section 2: records, invariants, operations, outputs, reports and
 screens; every table of section 3.1 is in the first migration. The scenarios S01–S20 are unit tests
 (`__tests__/scenarios`; S16 with `VOLUME=1`), the tasks U1–U10 and Z1–Z9 are host tests with their
-clicks (`host/tests/budgets.e2e.ts`).
+clicks (`host/tests/budgets.e2e.ts`), and the scenarios a user walks through screens are host tests too:
+S03, S04, S09, S11, S19, S20 (`scenarios.e2e.ts`), S10 (`tasks.e2e.ts`), S14 (`backup.e2e.ts`), S15 (all of
+these but S14 run without internet), S18's read-only program (`shell.e2e.ts`).
 
 ## How the modules meet (`lib/sqlite/hooks.ts`)
 
@@ -23,8 +25,8 @@ clicks (`host/tests/budgets.e2e.ts`).
 
 ## Open
 
-- An import that names one telephone twice in the same file adds both: engine-kit's import has no
-  way to skip a row for another row of the file.
+- An import that names one telephone twice in the same file writes nothing until those rows are taken out:
+  engine-kit's import has no way to skip them.
 
 ## Pitfalls
 

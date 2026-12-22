@@ -161,15 +161,51 @@ test("a salon's day from the first start to the day end", async () => {
     await menu(page, "Müşteriler");
     await expect(page.getByText("1 müşteri", { exact: true })).toBeVisible();
   });
-  await test.step("the day is closed at the count", async () => {
+
+  await test.step("an open receipt keeps the day open (S10)", async () => {
+    await openRow(page, /Ayşe Yılmaz/);
+    await newReceipt(page);
+    await addLine(page, "Saç kesimi");
     await menu(page, "Kasa");
     await tab(page, /^Gün sonu/);
-    // 200 and 150 in cash and the second client's 450; the debt's collection was taken back.
-    await expect(page.getByText("800,00 TL").first()).toBeVisible();
-    await page.getByRole("textbox", { name: /Sayılan tutar/ }).fill("800");
+    await expect(page.getByText(/1 açık fiş var/)).toBeVisible();
+    await button(page, "Bekleyen fişler").click();
+    await openRow(page, /Ayşe Yılmaz/);
+    await button(page, "Ödemeyi al").click();
+    await button(dialog(page), "Ödemeyi al").click();
+    await expect(
+      page.getByText("Ödendi", { exact: true }).first()
+    ).toBeVisible();
+  });
+
+  await test.step("the day is closed fifty short, and changes no more", async () => {
+    await menu(page, "Kasa");
+    await tab(page, /^Gün sonu/);
+    // 200 and 150 in cash and two of 450; the debt's collection was taken back.
+    await expect(page.getByText("1.250,00 TL").first()).toBeVisible();
+    await page.getByRole("textbox", { name: /Sayılan tutar/ }).fill("1200");
     await button(page, "İleri").click();
+    await expect(page.getByText("Eksik 50,00 TL").first()).toBeVisible();
+    await button(page, "Kasayı kapat").click();
+    await expect(
+      page.getByText("Farkın nedenini yazın.").first()
+    ).toBeVisible();
+    await page.getByLabel(/^Fark nedeni/).fill("Para üstü yanlış verildi");
     await button(page, "Kasayı kapat").click();
     await expect(page.getByText(/kapatıldı|kapandı/).first()).toBeVisible();
+    await menu(page, "Müşteriler");
+    await openRow(page, /Ayşe Yılmaz/);
+    await tab(page, /^Ziyaretler/);
+    await row(page, /450,00 TL/)
+      .getByRole("cell")
+      .first()
+      .click();
+    await page.getByText("Ödendi", { exact: true }).first().waitFor();
+    await button(page, "Diğer işlemler").click();
+    await expect(page.getByRole("menuitem").first()).toBeVisible();
+    await expect(
+      page.getByRole("menuitem", { name: /Geri al|Sil/ })
+    ).toHaveCount(0);
   });
   await app.close();
 });
