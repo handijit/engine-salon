@@ -101,7 +101,7 @@ test("nothing written is cut", async () => {
     const lists: readonly (readonly [string, RegExp, RegExp])[] = [
       ["Müşteriler", /^Kartlar/, /Renk kartı/],
       ["Müşteriler", /^Kartlar/, /Lazer ayarı/],
-      ["Müşteriler", /^Formlar/, /Cilt bakımı bilgilendirmesi/],
+      ["Müşteriler", /^Formlar/, /Sağlık soruları/],
       ["Paketler", /^Şablonlar/, /8 seans lazer/],
       ["Hizmetler", /^Hizmet setleri/, /Bakım günü/],
       ["Hizmetler", /^Kurallar/, /Lazer aralığı/],

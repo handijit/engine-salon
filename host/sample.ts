@@ -146,11 +146,15 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
   add("documents.form", {
     name: "Cilt bakımı bilgilendirmesi",
     kind: "info_consent",
+    services: [{ service: facial.id, scope: "first_session", required: true }],
+  });
+  add("documents.form", {
+    name: "Sağlık soruları",
+    kind: "health_declaration",
     fields: [
       { label: "Bilinen alerjiniz", kind: "text", required: true },
       { label: "Kullandığınız ilaç", kind: "text", required: false },
     ],
-    services: [{ service: facial.id, scope: "first_session", required: true }],
   });
   add("documents.form", {
     name: "Fotoğraf izni",
