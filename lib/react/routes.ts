@@ -28,7 +28,7 @@ type ClientsTab = "clients" | "debtors";
 type PackagesTab =
   "packages" | "events" | "installments" | "frozen" | "finished";
 type ProductsTab = "products" | "used" | "to-order" | "goods" | "count";
-type StaffTab = "people" | "left" | "commission";
+type StaffTab = "people" | "left";
 
 /** Every screen of the program: one route per screen, a record's page carries its id. */
 type Route =
@@ -70,6 +70,7 @@ type Route =
   | { readonly view: "goods"; readonly id?: string }
   | { readonly view: "staff"; readonly tab?: StaffTab }
   | { readonly view: "commission"; readonly month?: string }
+  | { readonly view: "commission-periods" }
   | {
       readonly view: "employee";
       readonly id: string;

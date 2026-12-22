@@ -9,7 +9,7 @@ type MessageText = {
 };
 
 /** What a text about an appointment fills. */
-const VISIT = ["müşteri", "tarih", "saat", "hizmet", "firma", "telefon"];
+const VISIT = ["tarih", "saat", "hizmet"];
 
 /**
  * The program's ready texts (ORTAK section 13: the program sends nothing, the user presses Send
@@ -38,13 +38,13 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
     kind: "sessionsLeft",
     label: "Kalan seans",
     setting: "messaging.text.sessionsLeft",
-    marks: ["müşteri", "paket", "kalan", "tarih", "firma", "telefon"],
+    marks: ["paket", "kalan", "tarih"],
   },
   {
     kind: "invite",
     label: "Randevu daveti",
     setting: "messaging.text.invite",
-    marks: ["müşteri", "hizmet", "firma", "telefon"],
+    marks: ["hizmet"],
   },
 ]);
 

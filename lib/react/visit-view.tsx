@@ -423,7 +423,8 @@ const VisitBody = ({
               label: "Durum",
               render: (row) => {
                 const isDue =
-                  row.timerDueAt !== null && Date.parse(row.timerDueAt) <= visit.readAt;
+                  row.timerDueAt !== null &&
+                  Date.parse(row.timerDueAt) <= visit.readAt;
                 const { label, tone } = isDue
                   ? ({ label: "Süresi doldu", tone: "danger" } as const)
                   : STEP_STATES[row.status];

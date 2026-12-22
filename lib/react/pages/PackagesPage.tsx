@@ -87,6 +87,12 @@ const usePackageColumns = (
   const { term } = useEngine();
   const open = useOpen();
   return [
+    {
+      key: "name",
+      label: term("package"),
+      isAlwaysVisible: true,
+      render: (row) => row.name,
+    },
     ...(isOfClient
       ? []
       : [
@@ -102,12 +108,6 @@ const usePackageColumns = (
             ),
           },
         ]),
-    {
-      key: "name",
-      label: term("package"),
-      isAlwaysVisible: isOfClient,
-      render: (row) => row.name,
-    },
     {
       key: "left",
       label: "Kalan seans",

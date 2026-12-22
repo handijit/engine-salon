@@ -30,7 +30,7 @@ import { AppointmentPage } from "./pages/AppointmentPage";
 import { CalendarPage } from "./pages/CalendarPage";
 import { ClientPage } from "./pages/ClientPage";
 import { ClientsPage } from "./pages/ClientsPage";
-import { CommissionPage } from "./pages/CommissionPage";
+import { CommissionPage, CommissionPeriodsPage } from "./pages/CommissionPage";
 import { DayEndPage, DayEndsPage } from "./pages/DayEndPage";
 import { EventFilePage } from "./pages/EventFilePage";
 import { FollowupsPage } from "./pages/FollowupsPage";
@@ -317,6 +317,8 @@ const SalonProgram: FC<SalonProgramProps> = ({
         return <StaffPage key={imports} {...omit(route, "view")} />;
       case "commission":
         return <CommissionPage {...omit(route, "view")} />;
+      case "commission-periods":
+        return <CommissionPeriodsPage />;
       case "employee":
         return <EmployeePage key={route.id} {...omit(route, "view")} />;
       case "reports":

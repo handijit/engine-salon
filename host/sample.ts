@@ -367,9 +367,20 @@ export const SAMPLE: SampleScript = (call, { today, on }) => {
         venue: "Kordon Davet",
         trial_on: daysFrom(today, 20),
         amount: kurus(12_000),
+        deposit: kurus(3_000),
         people: [
-          { name: "Selin Arslan", role: "Gelin", service: bridal.id },
-          { name: "Nurten Arslan", role: "Anne", service: blow.id },
+          {
+            name: "Selin Arslan",
+            role: "Gelin",
+            service: bridal.id,
+            time: "12:00",
+          },
+          {
+            name: "Nurten Arslan",
+            role: "Anne",
+            service: blow.id,
+            time: "11:00",
+          },
         ],
       });
       call("followups.add", {

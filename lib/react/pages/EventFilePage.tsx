@@ -176,7 +176,9 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
             ? addPeople
             : isPlannable && planned.length === 0
               ? planStep
-              : null;
+              : planned.length === 0
+                ? addPeople
+                : null;
   const actions: RecordAction[] =
     event === null
       ? []

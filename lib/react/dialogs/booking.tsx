@@ -154,6 +154,8 @@ const BookingDialog = ({
         : null
   );
   const [reason, setReason] = useState("");
+  // Tried without an hour: what is missing is said on its field.
+  const [isAsked, setAsked] = useState(false);
   const save = useSave(["client", "items", "startsAt", "override"]);
   const chosenStaff = staff === ANYONE ? null : staff;
   // One person for all: a service's own person is kept only while nobody is chosen here.
@@ -210,13 +212,11 @@ const BookingDialog = ({
       isSubmitting={save.isSaving}
       isDirty={!isNothing(picked) && ask.items === undefined}
       error={save.error}
-      {...(startsAt === null
-        ? {
-            isSubmitDisabled: true,
-            submitDisabledReason: "Saati seçin.",
-          }
-        : {})}
       onSubmit={async () => {
+        if (startsAt === null) {
+          setAsked(true);
+          return;
+        }
         let booked: { id: string; needsDeposit: boolean } | null = null;
         const isDone = await save.run(async () => {
           booked = await call("calendar.appointment.book", {
@@ -266,7 +266,10 @@ const BookingDialog = ({
           <ServicePicker
             value={picked}
             onChange={setPicked}
-            error={save.fieldError("items")}
+            error={
+              save.fieldError("items") ??
+              (isAsked && isNothing(picked) ? "Hizmeti seçin." : undefined)
+            }
           />
         </FormGridItem>
         <FormGridItem span={6}>
@@ -322,7 +325,14 @@ const BookingDialog = ({
           </Field>
         </FormGridItem>
         <FormGridItem span={4}>
-          <Field label="Saat" isRequired error={save.fieldError("startsAt")}>
+          <Field
+            label="Saat"
+            isRequired
+            error={
+              save.fieldError("startsAt") ??
+              (isAsked && startsAt === null ? "Saati seçin." : undefined)
+            }
+          >
             {(props) => (
               <Input
                 {...props}

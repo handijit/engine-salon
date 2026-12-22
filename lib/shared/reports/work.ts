@@ -129,7 +129,7 @@ const materials = (term: Term): ReportDefinition => ({
   group: "stock",
   title: "Kullanılan malzeme",
   description:
-    "Hizmetlerde kullanılan ürünler; kart yazılınca ya da fiş kapanınca düşer.",
+    "Hizmetlerde kullanılan ürünler; uygulama yazılınca ya da fiş kapanınca düşer.",
   keywords: "sarf malzeme kullanım maliyet stok",
   source: `SELECT u.id AS id, report_day(u.created_at) AS date, q.name AS product,
       COALESCE(w.name, '') AS service, COALESCE(s.name, '') AS client_name,

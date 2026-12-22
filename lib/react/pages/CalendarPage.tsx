@@ -157,7 +157,7 @@ const VisitDrawer = ({
         title={visit?.appointment.client_name ?? "Randevu"}
         testId="visit-drawer"
         footer={
-          <div className="salon-actions">
+          <div className="salon-actions salon-actions--end">
             <Button
               variant={UIVariant.GHOST}
               onClick={() => navigation.navigate({ view: "appointment", id })}

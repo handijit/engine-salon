@@ -56,6 +56,10 @@ const DAYS = [
   "Cumartesi",
   "Pazar",
 ].map((label, index) => ({ day: String(index + 1), label }));
+const PARTS = [
+  { part: "start", label: "Açılış" },
+  { part: "end", label: "Kapanış" },
+] as const;
 const USUAL = { start: "09:00", end: "19:00" };
 
 /** Çalışma saatleri: the week the calendar is drawn by, and the days the salon is closed. */
@@ -66,10 +70,13 @@ const useHoursSettings = (): SettingsSectionState => {
   const [isSaving, setSaving] = useState(false);
   const [isAdding, setAdding] = useState(false);
   const hours = typed ?? load.data?.hours ?? [];
-  const change = (day: string, next: Omit<DayHours, "day"> | null): void =>
+  const change = (
+    day: string,
+    next: Pick<DayHours, "start" | "end"> | null
+  ): void =>
     setTyped([
       ...hours.filter((row) => row.day !== day),
-      ...(next === null ? [] : [{ day, ...next }]),
+      ...(next === null ? [] : [{ day, start: next.start, end: next.end }]),
     ]);
   const onSave = async (): Promise<void> => {
     setSaving(true);
@@ -97,36 +104,49 @@ const useHoursSettings = (): SettingsSectionState => {
         onRetry={load.reload}
       >
         <FormGrid>
-          {DAYS.map(({ day, label }) => {
-            const own = hours.find((row) => row.day === day);
-            return [
-              <FormGridItem key={`${day}-on`} span={4}>
-                <Checkbox
-                  label={label}
-                  checked={own !== undefined}
-                  onChange={(event) =>
-                    change(day, event.target.checked ? USUAL : null)
-                  }
-                />
-              </FormGridItem>,
-              ...(["start", "end"] as const).map((part) => (
-                <FormGridItem key={`${day}-${part}`} span={4}>
-                  <Input
-                    type="time"
-                    aria-label={`${label} ${part === "start" ? "açılış" : "kapanış"}`}
-                    disabled={own === undefined}
-                    value={own?.[part] ?? ""}
-                    onChange={(event) =>
-                      change(day, {
-                        ...(own ?? USUAL),
-                        [part]: event.target.value,
-                      })
-                    }
-                  />
-                </FormGridItem>
-              )),
-            ];
-          })}
+          <FormGridItem span={12}>
+            <DataTable<(typeof DAYS)[number]>
+              label="Çalışma saatleri"
+              rows={DAYS}
+              getRowKey={({ day }) => day}
+              columns={[
+                {
+                  key: "day",
+                  label: "Açık günler",
+                  isAlwaysVisible: true,
+                  render: ({ day, label }) => (
+                    <Checkbox
+                      label={label}
+                      checked={hours.some((row) => row.day === day)}
+                      onChange={(event) =>
+                        change(day, event.target.checked ? USUAL : null)
+                      }
+                    />
+                  ),
+                },
+                ...PARTS.map(({ part, label: heading }) => ({
+                  key: part,
+                  label: heading,
+                  isAlwaysVisible: true,
+                  render: ({ day, label }: (typeof DAYS)[number]) => {
+                    const own = hours.find((row) => row.day === day);
+                    return own === undefined ? (
+                      "Kapalı"
+                    ) : (
+                      <Input
+                        type="time"
+                        aria-label={`${label}, ${heading}`}
+                        value={own[part]}
+                        onChange={(event) =>
+                          change(day, { ...own, [part]: event.target.value })
+                        }
+                      />
+                    );
+                  },
+                })),
+              ]}
+            />
+          </FormGridItem>
           <FormGridItem span={12}>
             <TableCard
               title="Kapalı günler"

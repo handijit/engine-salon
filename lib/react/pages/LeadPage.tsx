@@ -284,21 +284,19 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                           value={interests.join(", ") || null}
                         />
                       </FormGridItem>
-                      <FormGridItem span={4}>
-                        <ReadOnlyValue
-                          label={term("client")}
-                          value={
-                            lead.client === null ? (
-                              "Henüz kayıtlı değil"
-                            ) : (
+                      {lead.client !== null && (
+                        <FormGridItem span={4}>
+                          <ReadOnlyValue
+                            label={term("client")}
+                            value={
                               <Reference
                                 text={lead.name}
                                 onOpen={open("client", lead.client)}
                               />
-                            )
-                          }
-                        />
-                      </FormGridItem>
+                            }
+                          />
+                        </FormGridItem>
+                      )}
                       {lead.lost_reason !== null && (
                         <FormGridItem span={12}>
                           <ReadOnlyValue

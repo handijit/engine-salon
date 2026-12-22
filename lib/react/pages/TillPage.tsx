@@ -295,7 +295,7 @@ const TillPage = ({
             columns={invoiceTable(open)}
           />
         ) : (
-          <>
+          <div className="salon-stack">
             {waiting.length > 0 && (
               <DataTable<Waiting>
                 label="Biten randevular"
@@ -361,7 +361,7 @@ const TillPage = ({
                 columns={receiptColumns}
               />
             )}
-          </>
+          </div>
         )}
       </ListPage>
       {isAdding && <NewReceipt onClose={() => setAdding(false)} />}

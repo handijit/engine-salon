@@ -286,7 +286,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Personel",
       open: { menu: "Personel" },
-      tabs: ["Çalışanlar", "Ayrılanlar", "Prim dönemleri"],
+      tabs: ["Çalışanlar", "Ayrılanlar"],
       dialogs: [dialog("Yeni çalışan")],
     },
     {
@@ -310,8 +310,21 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Ayın primi",
       open: async (page: QaPage) => {
         await menu(asPage(page), "Personel");
-        await tab(asPage(page), /^Prim dönemleri/);
-        await click(asPage(page), "Ayın primini hesapla");
+        await click(asPage(page), "Diğer işlemler");
+        await asPage(page)
+          .getByRole("menuitem", { name: "Prim dönemleri" })
+          .click();
+        if (hasDialogs) await click(asPage(page), "Ayın primini hesapla");
+      },
+    },
+    {
+      name: "Prim dönemleri",
+      open: async (page: QaPage) => {
+        await menu(asPage(page), "Personel");
+        await click(asPage(page), "Diğer işlemler");
+        await asPage(page)
+          .getByRole("menuitem", { name: "Prim dönemleri" })
+          .click();
       },
     },
     { name: "Raporlar", open: { menu: "Raporlar" } },
@@ -340,7 +353,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       ["Yetkinlikler", "Yetkinlik ekle"],
       ["Listeler", "Hizmet grubu ekle"],
       ["Prim kuralları", "Prim kuralı ekle"],
-      ["Kartlar ve formlar", "Kayıt türü ekle", "Form ekle"],
+      ["Kartlar ve formlar", "Kart ekle", "Form ekle"],
       ["Takip kuralları"],
       ["Organizasyon dosyası adımları"],
       ["Kasa"],
@@ -361,8 +374,19 @@ const TARGETS = {
   "Vadesi geçen 1 Listeyi gör →": "Müşteriler",
 };
 
-/** "Kart" is a way to pay beside the word it stands with, as it is alone (qa's own exception). */
-const allow = [...DEFAULT_ALLOW, /· Kart$/u, "Kart (TL)"];
+/**
+ * "Kart" is a way to pay beside the word it stands with, as it is alone (qa's own exception); and
+ * what is written after a service is called a card in this trade (ux/salon.md section 5).
+ */
+const allow = [
+  ...DEFAULT_ALLOW,
+  /· Kart$/u,
+  "Kart (TL)",
+  "Kartlar",
+  "Kartlar ve formlar",
+  "Kart ekle",
+  "Renk kartı",
+];
 
 /** `QA_QUICK=1`: one size and theme, while the screens are being written. */
 const quick =
@@ -376,6 +400,7 @@ const quick =
 test("QA gates", async () => {
   test.setTimeout(30 * 60_000);
   const { app, page } = await launchHost();
+  page.setDefaultTimeout(15_000);
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },

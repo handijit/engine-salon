@@ -2,15 +2,18 @@ import { useSettingsForm } from "@handijitcom/app-kit/program-react";
 import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
 import { WriteButton } from "@handijitcom/app-kit/react";
 import {
+  Alert,
+  DataTable,
   Field,
   FormGrid,
   FormGridItem,
   Input,
   PercentInput,
+  ScaledInput,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
-import type { ReactElement, ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import { NumberField } from "../number-field";
 
@@ -200,48 +203,77 @@ const useEventSteps = (): SettingsSectionState => {
     settings.setForm(
       steps.map((step, at) => (at === index ? { ...step, ...next } : step))
     );
-  const row = (step: EventStep, index: number): ReactElement[] => [
-    <FormGridItem key={`t${String(index)}`} span={6}>
-      <Field label="Adım" error={settings.errors[`title${String(index)}`]}>
-        {(props) => (
-          <Input
-            {...props}
-            value={step.title}
-            maxLength={120}
-            onChange={(event) => change(index, { title: event.target.value })}
-          />
-        )}
-      </Field>
-    </FormGridItem>,
-    <FormGridItem key={`d${String(index)}`} span={3}>
-      <NumberField
-        label="Kaç gün önce"
-        value={step.days}
-        onChange={(days) => change(index, { days })}
-        error={settings.errors[`days${String(index)}`]}
-      />
-    </FormGridItem>,
-    <FormGridItem key={`r${String(index)}`} span={3}>
-      <span className="salon-row-end">
-        <WriteButton
-          variant={UIVariant.GHOST}
-          size={UISize.SMALL}
-          onClick={() =>
-            settings.setForm(steps.filter((_step, at) => at !== index))
-          }
-        >
-          Kaldır
-        </WriteButton>
-      </span>
-    </FormGridItem>,
-  ];
   return {
     isDirty: settings.isDirty,
     isSaving: settings.isSaving,
     onSave: settings.save,
     content: (
       <FormGrid>
-        {steps.flatMap(row)}
+        <FormGridItem span={12}>
+          <DataTable<{ readonly step: EventStep; readonly index: number }>
+            label="Adımlar"
+            rows={steps.map((step, index) => ({ step, index }))}
+            getRowKey={({ index }) => String(index)}
+            emptyMessage="Adım yazılmadı; yeni dosya boş açılır."
+            columns={[
+              {
+                key: "title",
+                label: "Adım",
+                isAlwaysVisible: true,
+                render: ({ step, index }) => (
+                  <Input
+                    aria-label={`${String(index + 1)}. adım`}
+                    value={step.title}
+                    maxLength={120}
+                    aria-invalid={`title${String(index)}` in settings.errors}
+                    onChange={(event) =>
+                      change(index, { title: event.target.value })
+                    }
+                  />
+                ),
+              },
+              {
+                key: "days",
+                label: "Kaç gün önce",
+                isAlwaysVisible: true,
+                render: ({ step, index }) => (
+                  <ScaledInput
+                    aria-label={`${String(index + 1)}. adım kaç gün önce`}
+                    scaleDigits={0}
+                    value={step.days}
+                    aria-invalid={`days${String(index)}` in settings.errors}
+                    onChange={(days) => change(index, { days })}
+                  />
+                ),
+              },
+              {
+                key: "actions",
+                srLabel: "İşlemler",
+                isAlwaysVisible: true,
+                render: ({ index }) => (
+                  <WriteButton
+                    variant={UIVariant.GHOST}
+                    size={UISize.XSMALL}
+                    onClick={() =>
+                      settings.setForm(
+                        steps.filter((_step, at) => at !== index)
+                      )
+                    }
+                  >
+                    Kaldır
+                  </WriteButton>
+                ),
+              },
+            ]}
+          />
+        </FormGridItem>
+        {Object.keys(settings.errors).length > 0 && (
+          <FormGridItem span={12}>
+            <Alert tone="danger">
+              Her adımın adını ve 0 ile 730 arasında gününü yazın.
+            </Alert>
+          </FormGridItem>
+        )}
         <FormGridItem span={12}>
           <WriteButton
             variant={UIVariant.SECONDARY}

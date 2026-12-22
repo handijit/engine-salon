@@ -292,9 +292,9 @@ const CardsAndForms = (): ReactElement => {
       {program.isModuleOn("cards") && (
         <RecordListSettings<NamedRow & { readonly kind: string }>
           record="card_template"
-          label="Kayıtlar"
-          addLabel="Kayıt türü ekle"
-          emptyMessage="Henüz kayıt türü yok."
+          label="Kartlar"
+          addLabel="Kart ekle"
+          emptyMessage="Henüz kart yok."
           columns={[
             nameColumn,
             {

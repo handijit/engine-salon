@@ -11,6 +11,11 @@
 @import "@handijitcom/domain-dynamic-form/styles.css";
 @import "@handijitcom/domain-reminder/styles.css";
 
+/* An hour of the calendar: a visit of half an hour shows its time, its client and its service. */
+:root {
+  --ui-calendar-hour-height: 7rem;
+}
+
 /* The receipt's search box takes its card's toolbar: names and prices are long. */
 .salon-add-line {
   width: min(100%, 420px);
@@ -38,11 +43,9 @@
   margin: 0;
 }
 
-/* A button of a form's line, on the line of its fields and not of their labels. */
-.salon-row-end {
-  display: flex;
-  align-items: end;
-  height: 100%;
+.salon-actions--end {
+  justify-content: end;
+  width: 100%;
 }
 
 /* What was chosen in a form, a line each with its own controls. */

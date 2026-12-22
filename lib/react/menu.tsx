@@ -70,7 +70,7 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     label: "Personel",
     term: "staff.plural",
     route: { view: "staff" },
-    matches: ["employee", "commission"],
+    matches: ["employee", "commission", "commission-periods"],
     icon: <PersonBadge />,
   },
   reports: {

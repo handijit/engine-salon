@@ -13,10 +13,7 @@ import {
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
-import {
-  CommissionPeriodsCard,
-  CommissionTab,
-} from "@handijitcom/domain-commission/react";
+import { CommissionTab } from "@handijitcom/domain-commission/react";
 import {
   StaffAccountTab,
   StaffAdjustDialog,
@@ -157,16 +154,29 @@ const StaffPage = ({
     label: `Yeni ${lower("staff")}`,
     onClick: () => setAdding(true),
   };
-  const compute = {
-    label: "Ayın primini hesapla",
-    onClick: () => navigation.navigate({ view: "commission" }),
-  };
-  const isCommission = tab === "commission";
   return (
     <>
       <ListPage
         title={term("staff.plural")}
-        primaryAction={isCommission ? compute : newOne}
+        primaryAction={newOne}
+        moreActions={
+          program.isModuleOn("commission")
+            ? [
+                {
+                  id: "compute",
+                  label: "Ayın primini hesapla",
+                  isWrite: true,
+                  onSelect: () => navigation.navigate({ view: "commission" }),
+                },
+                {
+                  id: "periods",
+                  label: "Prim dönemleri",
+                  onSelect: () =>
+                    navigation.navigate({ view: "commission-periods" }),
+                },
+              ]
+            : []
+        }
         tabs={{
           items: [
             {
@@ -179,9 +189,6 @@ const StaffPage = ({
               label: "Ayrılanlar",
               count: counts.data?.[1].total ?? null,
             },
-            ...(program.isModuleOn("commission")
-              ? [{ id: "commission", label: "Prim dönemleri" }]
-              : []),
           ],
           activeId: tab,
           onChange: (id) =>
@@ -189,20 +196,14 @@ const StaffPage = ({
         }}
         search={{
           value: search,
-          onChange: (text) => {
-            setSearch(text);
-            if (isCommission)
-              navigation.replace({ view: "staff", tab: "people" });
-          },
+          onChange: setSearch,
           placeholder: "Ad",
         }}
-        {...(isCommission
-          ? {}
-          : { footer: { count: countText(list.data, "kişi") } })}
+        footer={{ count: countText(list.data, "kişi") }}
         isLoading={list.isLoading && list.data === null}
         error={list.error}
         onRetry={list.reload}
-        isEmpty={!isCommission && list.data?.rows.length === 0}
+        isEmpty={list.data?.rows.length === 0}
         isFiltered={search !== ""}
         onClearFilter={() => setSearch("")}
         empty={
@@ -217,61 +218,48 @@ const StaffPage = ({
         }
         testId="staff"
       >
-        {isCommission ? (
-          <Personnel>
-            <CommissionPeriodsCard
-              onOpen={({ startsOn }) =>
-                navigation.navigate({
-                  view: "commission",
-                  month: startsOn.slice(0, 7),
-                })
-              }
-            />
-          </Personnel>
-        ) : (
-          <DataTable<EmployeeRow>
-            label={term("staff.plural")}
-            rows={list.data?.rows ?? []}
-            getRowKey={(row) => row.id}
-            onRowActivate={(row) =>
-              navigation.navigate({ view: "employee", id: row.id })
-            }
-            columns={[
-              {
-                key: "name",
-                label: "Ad",
-                isAlwaysVisible: true,
-                render: (row) => row.name,
-              },
-              {
-                key: "role",
-                label: term("staffRole"),
-                render: (row) => roleOf(row.primary_role),
-              },
-              {
-                key: "phone",
-                label: "Telefon",
-                render: (row) =>
-                  row.phone === null ? "–" : formatPhone(row.phone),
-              },
-              {
-                key: "earning",
-                label: "Kazanç",
-                render: (row) => labelOf(EARNING_MODELS, row.earning_model),
-              },
-              {
-                key: "remaining",
-                label: "Kalan alacağı",
-                isNumeric: true,
-                render: (row) =>
-                  remainingText(
-                    owed.data?.rows.find(({ id }) => id === row.id)
-                      ?.remaining ?? 0
-                  ),
-              },
-            ]}
-          />
-        )}
+        <DataTable<EmployeeRow>
+          label={term("staff.plural")}
+          rows={list.data?.rows ?? []}
+          getRowKey={(row) => row.id}
+          onRowActivate={(row) =>
+            navigation.navigate({ view: "employee", id: row.id })
+          }
+          columns={[
+            {
+              key: "name",
+              label: "Ad",
+              isAlwaysVisible: true,
+              render: (row) => row.name,
+            },
+            {
+              key: "role",
+              label: term("staffRole"),
+              render: (row) => roleOf(row.primary_role),
+            },
+            {
+              key: "phone",
+              label: "Telefon",
+              render: (row) =>
+                row.phone === null ? "–" : formatPhone(row.phone),
+            },
+            {
+              key: "earning",
+              label: "Kazanç",
+              render: (row) => labelOf(EARNING_MODELS, row.earning_model),
+            },
+            {
+              key: "remaining",
+              label: "Kalan alacağı",
+              isNumeric: true,
+              render: (row) =>
+                remainingText(
+                  owed.data?.rows.find(({ id }) => id === row.id)?.remaining ??
+                    0
+                ),
+            },
+          ]}
+        />
       </ListPage>
       {isAdding && (
         <ProgramRecordDialog
@@ -396,7 +384,7 @@ const Employee = ({
             : [
                 {
                   id: "print",
-                  label: "Hesabı yazdır",
+                  label: "Hesap dökümünü yazdır",
                   onSelect: () =>
                     void print({
                       output: "staff-statement",

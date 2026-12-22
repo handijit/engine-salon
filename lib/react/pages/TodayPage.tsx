@@ -288,7 +288,7 @@ const TodayPage = (): ReactElement => {
           ? {}
           : {
               aside: (
-                <div className="salon-stack">
+                <>
                   {chores.length > 0 && (
                     <TableCard title="Bugün yapılacaklar">
                       <DataTable<Chore>
@@ -340,7 +340,7 @@ const TodayPage = (): ReactElement => {
                       />
                     </TableCard>
                   )}
-                </div>
+                </>
               ),
             })}
         tiles={[

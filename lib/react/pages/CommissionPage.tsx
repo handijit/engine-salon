@@ -1,5 +1,8 @@
-import { useNavigation } from "@handijitcom/app-kit/react";
-import { CommissionPeriodWizard } from "@handijitcom/domain-commission/react";
+import { Page, useNavigation, WriteButton } from "@handijitcom/app-kit/react";
+import {
+  CommissionPeriodsCard,
+  CommissionPeriodWizard,
+} from "@handijitcom/domain-commission/react";
 import type { ReactElement } from "react";
 
 import { Personnel } from "../personnel";
@@ -16,12 +19,38 @@ const CommissionPage = ({
     <Personnel>
       <CommissionPeriodWizard
         {...(month === undefined ? {} : { month })}
-        onClose={() =>
-          navigation.navigate({ view: "staff", tab: "commission" })
-        }
+        onClose={() => navigation.navigate({ view: "commission-periods" })}
       />
     </Personnel>
   );
 };
 
-export { CommissionPage };
+/** Prim dönemleri: the months whose prim was counted, the latest first. */
+const CommissionPeriodsPage = (): ReactElement => {
+  const navigation = useNavigation<Route>();
+  return (
+    <Page
+      title="Prim dönemleri"
+      actions={
+        <WriteButton
+          onClick={() => navigation.navigate({ view: "commission" })}
+        >
+          Ayın primini hesapla
+        </WriteButton>
+      }
+    >
+      <Personnel>
+        <CommissionPeriodsCard
+          onOpen={({ startsOn }) =>
+            navigation.navigate({
+              view: "commission",
+              month: startsOn.slice(0, 7),
+            })
+          }
+        />
+      </Personnel>
+    </Page>
+  );
+};
+
+export { CommissionPage, CommissionPeriodsPage };
