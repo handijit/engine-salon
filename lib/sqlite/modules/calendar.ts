@@ -185,6 +185,8 @@ const calendarModule = (
   type BoardRow = {
     readonly step: string;
     readonly appointment: string;
+    /** When the whole visit starts: a block that is moved moves the visit by as much. */
+    readonly visitAt: string;
     readonly resource: string;
     readonly startsAt: string;
     readonly endsAt: string;
@@ -199,12 +201,13 @@ const calendarModule = (
   /** The steps of the days by who or what they are on, one block for those that follow on. */
   const blocks = (from: string, to: string) => {
     const rows = all<BoardRow>(
-      `SELECT p.id AS step, a.id AS appointment, h.resource_id AS resource,
+      `SELECT p.id AS step, a.id AS appointment, s.starts_at AS visitAt, h.resource_id AS resource,
          p.starts_local AS startsAt, p.ends_local AS endsAt, h.ends_at AS freeAt,
          p.status AS stepStatus, p.timer_due_at AS timerDueAt, a.status AS status,
          a.client_id AS client, ${NAME} AS clientName, q.name AS service
        FROM salon_appointment_step p
        JOIN salon_appointment a ON a.id = p.appointment_id AND a.deleted_at IS NULL
+       JOIN scheduling_appointment s ON s.id = a.scheduling_appointment_id
        JOIN product_product q ON q.id = p.service_id
        JOIN scheduling_plan n ON n.owner_type = '${SALON_RECORD_TYPES.step}' AND n.owner_id = p.id
          AND n.deleted_at IS NULL
@@ -317,6 +320,10 @@ const calendarModule = (
       .get(appointmentId) as { id: string } | undefined;
     return {
       appointment: row,
+      phone: (own.client_id === null
+        ? null
+        : (world.record("client").get(own.client_id)?.["phone"] ?? null)) as
+        string | null,
       overrideReason: own.override_reason === "" ? null : own.override_reason,
       closeReason:
         (
@@ -361,6 +368,26 @@ const calendarModule = (
           return { id: resourceId, name, kind };
         }),
       })),
+      /** What it was booked with, for Randevu ver to open with. */
+      items: appointments
+        .itemsOf(appointmentId)
+        .map(({ service, attribute, staff, minutes }) => {
+          const region = lists.find("attribute", attribute);
+          return {
+            service,
+            name: world.record("service").get(service)?.["name"] as string,
+            attribute: region?.id ?? null,
+            region: region?.label ?? null,
+            staff,
+            minutes,
+          };
+        }),
+      hasInfoNote: appointments
+        .itemsOf(appointmentId)
+        .some(
+          ({ service }) =>
+            (world.record("service").get(service)?.["care"] ?? null) !== null
+        ),
       missing: hooks.startGuards.flatMap((source) => source(appointmentId)),
       badges: badgesOf(appointmentId),
       needsDeposit:

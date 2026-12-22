@@ -35,14 +35,25 @@ const attachmentsModule = ({
           const documents = attachments.listDocuments({
             entity: { type: SALON_RECORD_TYPES.client, id: client },
           });
-          return pairByAngle(documents, {
-            before: "before",
-            after: "after",
-          }).map((pair) => ({
-            ...pair,
-            label:
-              lists.find("photo_angle", pair.angle ?? "")?.label ?? "Açısız",
-          }));
+          return {
+            pairs: pairByAngle(documents, {
+              before: "before",
+              after: "after",
+            }).map((pair) => ({
+              ...pair,
+              label:
+                lists.find("photo_angle", pair.angle ?? "")?.label ?? "Açısız",
+            })),
+            // What a new photo may be taken from: the files keep the codes.
+            angles: data.db
+              .prepare(
+                `SELECT i.code AS code, i.label AS label FROM salon_value_item i
+                 JOIN salon_value_list l ON l.id = i.list_id
+                 WHERE l.code = 'photo_angle' AND i.active = 1 AND i.deleted_at IS NULL
+                 ORDER BY i.sort_order, i.id`
+              )
+              .all(),
+          };
         },
       }),
     }),

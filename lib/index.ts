@@ -1,3 +1,4 @@
+export { SALON_BRIDGE_CHANNELS } from "./shared/bridge";
 export {
   SALON_CHANNELS,
   SALON_JOB_CHANNELS,
@@ -40,8 +41,10 @@ export { OUTPUT_NAMES } from "./shared/outputs";
 export { defineSalonProgram, MENU_ITEMS } from "./shared/program";
 export type {
   MenuItemId,
+  PrimaryAction,
   SalonProgramDefinition,
   SalonProgramSpec,
+  SalonSetup,
 } from "./shared/program";
 export { omit } from "./shared/omit";
 export {

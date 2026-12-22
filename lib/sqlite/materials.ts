@@ -379,7 +379,11 @@ const createMaterials = (world: SalonWorld): Materials => {
         new Map(
           movements.map(({ movementId, source }) => [
             movementId,
-            { label: STOCK_SOURCES[source.type] ?? "Elle giriş" },
+            {
+              label: STOCK_SOURCES[source.type] ?? "Elle giriş",
+              type: source.type,
+              id: source.id,
+            },
           ])
         ),
     }),

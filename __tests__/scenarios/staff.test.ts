@@ -179,14 +179,14 @@ describe("places and devices", () => {
     });
     expect(laser).toMatchObject({ counter: 0, room: room.id, active: true });
     expect(room["counter"]).toBeNull();
-    const post = (resource: string, shots: number) =>
-      salon.call("resources.counter.post", { resource, shots });
+    const post = (resource: string, counter: number) =>
+      salon.call("resources.counter.post", { resource, counter });
     expect(post(laser.id, 850)).toEqual({
       counter: 850,
       limit: 1_000,
       isNearLimit: false,
     });
-    expect(post(laser.id, 60)).toMatchObject({
+    expect(post(laser.id, 910)).toMatchObject({
       counter: 910,
       isNearLimit: true,
     });
@@ -196,10 +196,10 @@ describe("places and devices", () => {
       isNearLimit: false,
     });
     expect(
-      salon.refusal("resources.counter.post", { resource: room.id, shots: 1 })
+      salon.refusal("resources.counter.post", { resource: room.id, counter: 1 })
     ).toBe("NOT_FOUND");
     expect(
-      salon.refusal("resources.counter.post", { resource: "yok", shots: 1 })
+      salon.refusal("resources.counter.post", { resource: "yok", counter: 1 })
     ).toBe("NOT_FOUND");
     const report = salon.call<unknown>("dashboard.report.page", {
       id: "device-counters",

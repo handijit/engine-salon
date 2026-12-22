@@ -336,6 +336,7 @@ const packagesModule = (
         input: z.object({ package: id }),
         run: ({ package: packageId }) => {
           const row = packages.need(packageId);
+          const receipt = packages.receiptOf(packageId);
           return {
             package: record.get(packageId),
             lines: refundOf(packageId).lines,
@@ -344,7 +345,23 @@ const packagesModule = (
             cashPrice: row.cash_price,
             downPayment: row.down_payment,
             seller: row.seller_staff_id,
-            receipt: packages.receiptOf(packageId),
+            sellerName:
+              row.seller_staff_id === null
+                ? null
+                : (
+                    services.employee.staff.get(
+                      row.seller_staff_id as never
+                    ) as { name: string }
+                  ).name,
+            receipt,
+            /** Its sale is not paid yet: the money is taken on the receipt. */
+            isUnpaid:
+              receipt !== null &&
+              (
+                db
+                  .prepare("SELECT status FROM salon_receipt WHERE id = ?")
+                  .get(receipt) as { status: string }
+              ).status === "open",
             freezes: freezesOf(packageId)
               .filter(({ status }) => status !== "cancelled")
               .map((freeze) => ({

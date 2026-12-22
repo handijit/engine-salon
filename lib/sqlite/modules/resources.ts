@@ -1,7 +1,12 @@
 import type { ObjectId } from "@handijitcom/domain-asset";
 import { createSequences } from "@handijitcom/data/sqlite";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
-import { RESOURCE, salonError } from "@handijitcom/engine-salon";
+import { SCHEDULING_RECORD_TYPES } from "@handijitcom/domain-scheduling";
+import {
+  RESOURCE,
+  SALON_RECORD_TYPES,
+  salonError,
+} from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -126,7 +131,38 @@ const resourceRecord = ({
 
 /** `resources`: the places and devices, and the devices' counters. */
 const resourcesModule = (world: SalonWorld): OperationTable => {
-  const { bridge, lists, operations, services } = world;
+  const { bridge, data, hooks, lists, operations, services } = world;
+  const { meters } = services.assets;
+  const show = (device: ObjectId, value: number): number => {
+    const reading = meters.post({ objectId: device, value });
+    // Below the last one: a card taken back, or a new head that starts from nothing.
+    if (!reading.trusted) meters.confirm(reading.id);
+    return value;
+  };
+  /** The shots a card says, on the counter of the device its visit held. */
+  const count = (cardId: string, sign: 1 | -1): void => {
+    const row = data.db
+      .prepare(
+        `SELECT c.shots AS shots, f.asset_object_id AS device FROM salon_card c
+         JOIN salon_appointment_step p ON p.appointment_id = c.appointment_id AND p.deleted_at IS NULL
+         LEFT JOIN salon_service_card w ON w.service_id = p.service_id
+           AND w.template_id = c.template_id AND w.deleted_at IS NULL
+         JOIN scheduling_plan n ON n.owner_type = '${SALON_RECORD_TYPES.step}' AND n.owner_id = p.id
+         JOIN scheduling_allocation h ON h.owner_type = '${SCHEDULING_RECORD_TYPES.plan}' AND h.owner_id = n.id
+         JOIN salon_resource_profile f ON f.resource_id = h.resource_id AND f.asset_object_id IS NOT NULL
+         WHERE c.id = ? AND c.shots > 0 ORDER BY w.id IS NULL, p.seq LIMIT 1`
+      )
+      .get(cardId) as { shots: number; device: ObjectId } | undefined;
+    if (row === undefined) return;
+    const now = meters.last(row.device)?.value ?? 0;
+    show(row.device, Math.max(0, now + sign * row.shots));
+  };
+  hooks.events.on("salon.card.saved", ({ cardId }) => {
+    count(cardId, 1);
+  });
+  hooks.events.on("salon.card.removed", ({ cardId }) => {
+    count(cardId, -1);
+  });
   return {
     ...bridge(
       RESOURCE,
@@ -136,23 +172,14 @@ const resourcesModule = (world: SalonWorld): OperationTable => {
       "resources.counter.post": operation({
         input: z.object({
           resource: id,
-          shots: z
-            .number()
-            .int()
-            .min(1, "Atış sayısını yazın.")
-            .max(10_000_000),
-          source: z.object({ type: z.string(), id }).nullable().default(null),
+          counter: z.number().int().min(0).max(1_000_000_000),
         }),
         write: true,
-        run: ({ resource, shots, source }) => {
+        run: ({ resource, counter }) => {
           const row = world.record(RESOURCE.id).get(resource);
           if (row === null || row["kind"] !== "device")
             throw salonError("NOT_FOUND", "Cihaz bulunamadı.");
-          const { value } = services.assets.meters.post({
-            objectId: row["asset"] as ObjectId,
-            value: (row["counter"] as number) + shots,
-            source,
-          });
+          const value = show(row["asset"] as ObjectId, counter);
           const limit = row["counter_limit"] as number | null;
           return {
             counter: value,

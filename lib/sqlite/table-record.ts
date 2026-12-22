@@ -78,7 +78,7 @@ const tableRecord = (
     saved = () => undefined,
     canRemove = () => undefined,
   }: TableRecordSpec
-): Required<Omit<RecordService, "undoInsert">> => {
+): Required<Omit<RecordService, "find" | "undoInsert">> => {
   const store = createStore(data, SALON_TABLE[table]);
   const from = `${ENGINE.prefix}${table} t ${joins}`;
   const columns =

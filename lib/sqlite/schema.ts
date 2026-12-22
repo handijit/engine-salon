@@ -622,6 +622,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       summary: text,
       copied_from_id: optionalRef("salon_card"),
       change_reason: text,
+      shots: whole("$ >= 0", 0),
     },
     search: ["summary"],
     index: [["client_id", "template_id", "card_on"], ["appointment_id"]],

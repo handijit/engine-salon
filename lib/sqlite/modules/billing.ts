@@ -33,6 +33,7 @@ import { day, id, kurus, nothing, reason } from "../input";
 import { PAY_METHODS } from "../receipts";
 import type { LineRow, ReceiptRow, Receipts } from "../receipts";
 import { tableRecord } from "../table-record";
+import type { Packages } from "../packages";
 import type { SalonWorld } from "../world";
 
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
@@ -123,7 +124,11 @@ const receiptRecord = (
 /** `billing`: the receipts, the clients' payments and deposits, the invoices and the day end. */
 const billingModule = (
   world: SalonWorld,
-  { account, receipts }: { account: ClientAccount; receipts: Receipts }
+  {
+    account,
+    packages,
+    receipts,
+  }: { account: ClientAccount; packages: Packages; receipts: Receipts }
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, outputs, services } = world;
   const { documents, employee, invoices, party, plan, treasury } = services;
@@ -243,6 +248,16 @@ const billingModule = (
     date: treasury.getMovement(deposit["treasury_movement_id"] as never).date,
   });
 
+  const soldPackage = (packageId: string) => {
+    const row = packages.need(packageId);
+    return {
+      id: packageId,
+      name: row.name,
+      downPayment: row.installment_count === 0 ? null : row.down_payment,
+      firstDue: row.first_due_on,
+    };
+  };
+
   const detail = (receiptId: string) => {
     const receipt = receipts.need(receiptId);
     const document = receipts.documentOf(receipt);
@@ -259,8 +274,29 @@ const billingModule = (
       receipts.linesOf(receiptId).map((line) => [line.document_line_id, line])
     );
     const invoice = invoiceOf(receipt);
+    const sold = receipts.packageOf(receiptId);
+    /** The package's line this service could be paid with. */
+    const usableFor = (line: LineRow) =>
+      receipt.status === "open" &&
+      receipt.client_id !== null &&
+      line.line_kind === "service" &&
+      line.coverage === "paid"
+        ? (packages
+            .usable(
+              receipt.client_id,
+              line.source_id as string,
+              line.attribute_code
+            )
+            .map(({ id: packageLine, packageName, left: sessions }) => ({
+              id: packageLine,
+              packageName,
+              left: sessions,
+            }))[0] ?? null)
+        : null;
     return {
       receipt: row,
+      /** The package this receipt sells, with what was agreed to be paid now. */
+      package: sold === null ? null : soldPackage(sold),
       reason: document.note,
       lines: document.lines.map((line) => {
         const own = byDocumentLine.get(line.id) as LineRow;
@@ -275,6 +311,7 @@ const billingModule = (
           gross: line.grossAmount,
           total: line.lineTotal,
           coverage: own.coverage,
+          usable: usableFor(own),
           performer: own.performer_staff_id,
           performerName: staffName(own.performer_staff_id),
           seller: own.seller_staff_id,

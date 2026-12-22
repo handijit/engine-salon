@@ -92,6 +92,9 @@ type Cards = {
   }[];
 };
 
+/** One, in the scale a number is kept in. */
+const WHOLE = 10_000;
+
 /** A stored card with its materials read. */
 const asCard = (row: Readonly<Record<string, unknown>>): CardRow =>
   ({
@@ -105,6 +108,23 @@ const plain = (
   Object.fromEntries(
     Object.entries(answers).map(([code, { value }]) => [code, value])
   );
+
+/** A number whose unit is this counts on the counter of the visit's device. */
+const SHOTS_UNIT = "atış";
+
+/** How many shots a card says were given. */
+const shotsOf = (
+  fields: readonly Field[],
+  answers: Readonly<Record<string, Answer>>
+): number =>
+  fields.reduce((sum, field) => {
+    const value = answers[field.code]?.value;
+    return field.kind === "number" &&
+      field.unit.toLocaleLowerCase("tr-TR") === SHOTS_UNIT &&
+      typeof value === "number"
+      ? sum + Math.max(0, Math.round(value / WHOLE))
+      : sum;
+  }, 0);
 
 const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
   const { clock, data, hooks, lists } = world;
@@ -264,6 +284,7 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
       materials_json: materials,
       summary: summaryOf(revision.fields, answers, materials),
       change_reason: input.reason,
+      shots: shotsOf(revision.fields, answers),
     };
     if (kept !== null)
       hooks.events.emit({ type: "salon.card.removed", cardId: kept.id });

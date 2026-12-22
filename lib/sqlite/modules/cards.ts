@@ -193,14 +193,23 @@ const cardsModule = (
           z.object({ client: id, template: id, attribute }),
           z.object({ card: id }),
         ]),
-        run: (asked) =>
-          "card" in asked
-            ? cards.edit(asked.card)
-            : cards.start({
-                client: asked.client,
-                template: asked.template,
-                attribute: codeOf(asked.attribute),
-              }),
+        run: (asked) => {
+          if (!("card" in asked))
+            return cards.start({
+              client: asked.client,
+              template: asked.template,
+              attribute: codeOf(asked.attribute),
+            });
+          const { card, ...opened } = cards.edit(asked.card);
+          return {
+            ...opened,
+            card: {
+              ...card,
+              attribute:
+                lists.find("attribute", card.attribute_code)?.id ?? null,
+            },
+          };
+        },
       }),
       "cards.card.write": operation({
         input: z.object({

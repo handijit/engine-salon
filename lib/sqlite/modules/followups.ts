@@ -8,9 +8,14 @@ import {
   MANUAL_FOLLOWUP,
   SALON_RECORD_TYPES,
   salonError,
+  SERVICE,
 } from "@handijitcom/engine-salon";
 import { formatDay } from "@handijitcom/app-kit";
-import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
+import {
+  operation,
+  operationTable,
+  searchClause,
+} from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { formatPhone } from "@handijitcom/tr";
 import { z } from "zod";
@@ -42,12 +47,20 @@ type Row = {
   readonly variant: string;
 };
 
+/** What a row of Takip opens Randevu ver with; the region as the tables keep it. */
+type Booking = {
+  readonly service: string | null;
+  readonly attribute: string | null;
+  readonly staff: string | null;
+  readonly startsAt: string | null;
+};
+
 /** `followups`: whom to call and why, the results of the calls and the measures of the kinds. */
 const followupsModule = (
   world: SalonWorld,
   { service, scan }: Followups
 ): OperationTable => {
-  const { clock, data, hooks, operations, outputs, record } = world;
+  const { clock, data, hooks, lists, operations, outputs, record } = world;
   const { db } = data;
   const FROM = `FROM reminder_followup f
     LEFT JOIN party_account k ON f.subject_type = '${ACCOUNT_SUBJECT}' AND k.id = f.subject_id
@@ -62,8 +75,8 @@ const followupsModule = (
     f.anchor_type AS anchorType, f.anchor_id AS anchorId, f.variant AS variant`;
 
   /** What Randevu ver opens with: what was done last, or the time that came free. */
-  const bookingOf = (row: Row) => {
-    const none = {
+  const bookingOf = (row: Row): Booking => {
+    const none: Booking = {
       service: null,
       attribute: null,
       staff: null,
@@ -71,7 +84,11 @@ const followupsModule = (
     };
     if (row.kind === "interval_due" || row.kind === "touch_up") {
       const [service, attribute] = row.variant.split("|");
-      return { ...none, service, attribute: attribute || null };
+      return {
+        ...none,
+        service: service ?? null,
+        attribute: attribute || null,
+      };
     }
     if (row.kind === "gap_offer")
       return {
@@ -95,11 +112,28 @@ const followupsModule = (
       };
     return none;
   };
+  /** The service and the region with their names: they stand on Randevu ver as chosen. */
+  const named = (booking: ReturnType<typeof bookingOf>) => ({
+    ...booking,
+    serviceName:
+      booking.service === null
+        ? null
+        : (record(SERVICE.id).get(booking.service)?.["name"] ?? null),
+    region:
+      booking.attribute === null
+        ? null
+        : (lists.find("attribute", booking.attribute)?.label ?? null),
+    // The calendar takes the region by its row of the list.
+    attribute:
+      booking.attribute === null
+        ? null
+        : (lists.find("attribute", booking.attribute)?.id ?? null),
+  });
   const viewOf = (row: Row) => ({
     ...row,
     kindLabel: followupKindLabel(row.kind),
     isLate: row.nextOn < clock.today(),
-    booking: bookingOf(row),
+    booking: named(bookingOf(row)),
   });
   const countDue = (): Record<string, number> =>
     Object.fromEntries(
@@ -173,10 +207,12 @@ const followupsModule = (
         view: z.enum(["due", "later", "done"]).default("due"),
         staff: id.nullable().default(null),
         client: id.nullable().default(null),
+        search: z.string().default(""),
         limit: z.number().int().min(1).max(200).default(50),
         offset: z.number().int().min(0).default(0),
       }),
-      run: ({ kinds, view, staff, client, limit, offset }) => {
+      run: ({ kinds, view, staff, client, search, limit, offset }) => {
+        const found = searchClause("c.search", search);
         const where = [
           view === "done"
             ? `f.status NOT IN (${LIVE})`
@@ -186,6 +222,7 @@ const followupsModule = (
             : ["f.trigger_code IN (SELECT value FROM json_each(@kinds))"]),
           ...(staff === null ? [] : ["f.assignee_staff_id = @staff"]),
           ...(client === null ? [] : ["s.id = @client"]),
+          ...(found.sql === "" ? [] : [found.sql]),
         ].join(" AND ");
         const params = {
           ...(view === "done" ? {} : { today: clock.today() }),
@@ -195,7 +232,7 @@ const followupsModule = (
         };
         const { total } = db
           .prepare(`SELECT COUNT(*) AS total ${FROM} AND ${where}`)
-          .get(params as never) as { total: number };
+          .get(params as never, ...found.params) as { total: number };
         return {
           rows: (
             db
@@ -204,7 +241,7 @@ const followupsModule = (
                  ORDER BY ${view === "done" ? "f.closed_at DESC" : "f.next_on, c.name_sort"}, f.id
                  LIMIT ${String(limit)} OFFSET ${String(offset)}`
               )
-              .all(params as never) as Row[]
+              .all(params as never, ...found.params) as Row[]
           ).map(viewOf),
           total,
           counts: countDue(),

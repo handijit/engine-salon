@@ -135,6 +135,9 @@ const FROM: Readonly<Record<string, readonly AppointmentStatus[]>> = {
   ],
 };
 
+const servicesOf = (items: readonly PlanItem[]): string =>
+  JSON.stringify(items.map(({ service, attribute }) => [service, attribute]));
+
 /** "2 hafta" or "10 gün". */
 const span = (days: number): string =>
   days % 7 === 0 ? `${String(days / 7)} hafta` : `${String(days)} gün`;
@@ -420,10 +423,16 @@ const createAppointments = (world: SalonWorld): Appointments => {
       startsAt,
       endsAt: endOf(startsAt, laid),
     };
+    // A visit that keeps its services stays the set's or the event's it was booked with.
+    const isSameWork =
+      previous !== null &&
+      servicesOf(itemsOf(previous.id)) === servicesOf(items);
     const groupId =
       group ??
       (set === null
-        ? null
+        ? isSameWork
+          ? previous.group_id
+          : null
         : (groups.insert({
             kind: "service_set",
             set_id: set,
