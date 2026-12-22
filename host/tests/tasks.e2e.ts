@@ -173,3 +173,21 @@ test("a salon's day from the first start to the day end", async () => {
   });
   await app.close();
 });
+
+test("the found card is only taken into the merge, which waits for its button", async () => {
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(8_000);
+  await passFirstStart(page, { company: "Işıl Kuaför", isSample: true });
+  await menu(page, "Müşteriler");
+  await openRow(page, /Selin Arslan.*0536/);
+  await more(page, "Aynı kişiyi birleştir");
+  const box = dialog(page);
+  await box.getByRole("button", { name: "Bunu kullan: Selin Arslan" }).click();
+  await expect(
+    box.getByRole("combobox", { name: /Birleştirilecek kayıt/ })
+  ).toContainText("Selin Arslan");
+  await expect(page.getByText("İki kayıt birleştirildi.")).toHaveCount(0);
+  await button(box, "Birleştir").click();
+  await expect(page.getByText("İki kayıt birleştirildi.")).toBeVisible();
+  await app.close();
+});
