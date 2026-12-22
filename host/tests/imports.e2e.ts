@@ -31,18 +31,18 @@ const KINDS: readonly Kind[] = [
     seen: "Aylin Doğru",
   },
   {
-    name: "Hizmetler",
-    header: ["Hizmet adı", "Grup", "Fiyat", "KDV", "Süre"],
-    row: ["Bukle fön", "Saç", "450,00", "20", "40"],
-    at: ["Hizmetler"],
-    seen: "Bukle fön",
-  },
-  {
     name: "Ürünler",
     header: ["Ürün adı", "Barkod", "Satış fiyatı", "Stok"],
     row: ["Bukle kremi 200 ml", "8690000000012", "380,00", "6"],
     at: ["Ürün ve stok"],
     seen: "Bukle kremi 200 ml",
+  },
+  {
+    name: "Hizmetler",
+    header: ["Hizmet adı", "Grup", "Fiyat", "KDV", "Süre"],
+    row: ["Bukle fön", "Saç", "450,00", "20", "40"],
+    at: ["Hizmetler"],
+    seen: "Bukle fön",
   },
   {
     name: "Personel",
@@ -52,11 +52,12 @@ const KINDS: readonly Kind[] = [
     seen: "Tülay Er",
   },
   {
-    name: "Başvurular",
-    header: ["Ad", "Telefon", "Geliş"],
-    row: ["Sevgi Ak", "0532 555 10 03", "Instagram"],
-    at: ["Takip", /^Başvurular/],
-    seen: "Sevgi Ak",
+    name: "Kartlar",
+    header: ["Müşteri", "Tarih", "Kart", "Formül"],
+    row: ["Fatma Şahin", "03.02.2026", "Renk kartı", "6.0 30 gr, %6 oksidan"],
+    at: ["Müşteriler"],
+    client: "Fatma Şahin",
+    seen: "6.0 30 gr, %6 oksidan",
   },
   {
     name: "Paketler",
@@ -66,12 +67,11 @@ const KINDS: readonly Kind[] = [
     seen: "Eski manikür paketi",
   },
   {
-    name: "Kartlar",
-    header: ["Müşteri", "Tarih", "Kart", "Formül"],
-    row: ["Fatma Şahin", "03.02.2026", "Renk kartı", "6.0 30 gr, %6 oksidan"],
-    at: ["Müşteriler"],
-    client: "Fatma Şahin",
-    seen: "6.0 30 gr, %6 oksidan",
+    name: "Başvurular",
+    header: ["Ad", "Telefon", "Geliş"],
+    row: ["Sevgi Ak", "0532 555 10 03", "Instagram"],
+    at: ["Takip", /^Başvurular/],
+    seen: "Sevgi Ak",
   },
 ];
 
@@ -113,6 +113,10 @@ for (const type of ["csv", "xlsx"] as const)
         await answerDialogs(app, { open: file, save: file });
         await settings(page, "İçe ve dışa aktarma");
         await button(page, "İçe aktarmayı başlat").click();
+        // Every kind offered is tried here, so each has a screen of the program that shows it.
+        await expect(page.getByRole("radio")).toHaveText(
+          KINDS.map((kind) => kind.name)
+        );
         await page.getByRole("radio", { name, exact: true }).click();
         await button(page, "Dosya seç").click();
         await button(page, "İleri").click();
@@ -132,6 +136,8 @@ for (const type of ["csv", "xlsx"] as const)
         await expect(page.getByText(seen).first()).toBeVisible();
         await button(page, "Geri al").click();
         await said(page, /İçe aktarma geri alındı/);
+        // The screen in front lets it go by itself, and it is not there on coming back either.
+        await expect(page.getByText(seen)).toHaveCount(0);
         await look();
         await expect(page.getByText(seen)).toHaveCount(0);
       });

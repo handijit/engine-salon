@@ -6,6 +6,20 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-23
+
+### Fixed
+
+- An import taken back leaves every screen at once: the screen in front is loaded again, whichever
+  it is (a client's open cards kept showing the card that was gone).
+- A business whose menu has no packages (a barber's) is not offered to bring packages in: no screen
+  of it would show them.
+
+### Changed
+
+- Built on app-kit 8.10, engine-kit 2.21, data 2.17, electron 2.6, domain-attachment 1.12,
+  domain-dynamic-form 1.6 and domain-commercial-document 2.17.
+
 ## [1.0.0] - 2026-12-23
 
 ### Added

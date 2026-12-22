@@ -13,11 +13,16 @@ import {
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
-import { ALL_RECORDS, omit, SETUP_SETTING } from "@handijitcom/engine-salon";
+import {
+  ALL_RECORDS,
+  omit,
+  PACKAGE,
+  SETUP_SETTING,
+} from "@handijitcom/engine-salon";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
 import { SETTINGS_CHANNELS } from "@handijitcom/engine-kit";
 import { toast } from "@handijitcom/ui";
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import type { FC, ReactElement, ReactNode } from "react";
 
 import { SalonContext } from "./context";
@@ -232,6 +237,16 @@ const SalonShell = ({
   );
 };
 
+/** The screens that hold what was not saved yet: an import taken back does not empty them. */
+const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
+  "import",
+  "settings",
+  "sign",
+  "package-sell",
+  "goods",
+  "day-end",
+]);
+
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const SalonProgram: FC<SalonProgramProps> = ({
   program: base,
@@ -265,6 +280,14 @@ const SalonProgram: FC<SalonProgramProps> = ({
       }),
     [program]
   );
+  // What no screen of this business shows is not brought in from a spreadsheet either.
+  const records = useMemo(
+    () =>
+      program.shows("packages")
+        ? ALL_RECORDS
+        : ALL_RECORDS.filter(({ id }) => id !== PACKAGE.id),
+    [program]
+  );
   const tours = useMemo(
     () => [...toursOf(program), ...(slots.tours ?? [])],
     [program, slots]
@@ -294,7 +317,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
   const screenOf = (route: Route): ReactNode => {
     switch (route.view) {
       case "today":
-        return <TodayPage key={imports} />;
+        return <TodayPage />;
       case "calendar":
         return <CalendarPage {...omit(route, "view")} />;
       case "appointment":
@@ -312,15 +335,15 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "day-ends":
         return <DayEndsPage />;
       case "clients":
-        return <ClientsPage key={imports} {...omit(route, "view")} />;
+        return <ClientsPage {...omit(route, "view")} />;
       case "client":
         return <ClientPage key={route.id} {...omit(route, "view")} />;
       case "followups":
-        return <FollowupsPage key={imports} {...omit(route, "view")} />;
+        return <FollowupsPage {...omit(route, "view")} />;
       case "lead":
         return <LeadPage key={route.id} id={route.id} />;
       case "packages":
-        return <PackagesPage key={imports} {...omit(route, "view")} />;
+        return <PackagesPage {...omit(route, "view")} />;
       case "package":
         return <PackagePage key={route.id} id={route.id} />;
       case "package-sell":
@@ -328,13 +351,13 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "event-file":
         return <EventFilePage key={route.id} id={route.id} />;
       case "products":
-        return <ProductsPage key={imports} {...omit(route, "view")} />;
+        return <ProductsPage {...omit(route, "view")} />;
       case "product":
         return <ProductPage key={route.id} id={route.id} />;
       case "goods":
         return <GoodsPage {...omit(route, "view")} />;
       case "staff":
-        return <StaffPage key={imports} {...omit(route, "view")} />;
+        return <StaffPage {...omit(route, "view")} />;
       case "commission":
         return <CommissionPage {...omit(route, "view")} />;
       case "commission-periods":
@@ -342,7 +365,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "employee":
         return <EmployeePage key={route.id} {...omit(route, "view")} />;
       case "services":
-        return <ServicesPage key={imports} {...omit(route, "view")} />;
+        return <ServicesPage {...omit(route, "view")} />;
       case "places":
         return <PlacesPage {...omit(route, "view")} />;
       case "reports":
@@ -413,7 +436,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
         <EngineProvider
           profile={program}
           terms={program.lookup}
-          records={ALL_RECORDS}
+          records={records}
         >
           {chosen === null ? (
             <Setup onRead={setChosen} />
@@ -426,7 +449,9 @@ const SalonProgram: FC<SalonProgramProps> = ({
                 command={command}
                 onCommandDone={() => setCommand(null)}
               >
-                {screenOf(route)}
+                <Fragment key={HALF_FILLED.has(route.view) ? "kept" : imports}>
+                  {screenOf(route)}
+                </Fragment>
               </SalonShell>
             </DayStart>
           )}
