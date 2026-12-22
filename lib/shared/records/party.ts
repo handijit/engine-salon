@@ -35,6 +35,11 @@ const card = omit(
 const CLIENT_FIELDS: FieldMap = {
   ...card,
   phone: { ...card.phone, required: true } as FieldMap[string],
+  // Beside "Geliş kanalı", domain-party's "Tercih kanalı" does not say of what.
+  preferred_channel: {
+    ...card.preferred_channel,
+    label: "İletişim tercihi",
+  } as FieldMap[string],
   client_no: {
     kind: "text",
     label: { term: "client.no" },
@@ -142,6 +147,7 @@ const CLIENT = defineRecord({
       phone: ["telefon", "cep", "cep telefonu", "gsm"],
       birth_date: ["doğum günü", "doğum tarihi"],
       opening_balance: ["borç", "bakiye", "veresiye", "önceki borcu"],
+      preferred_channel: ["iletişim tercihi", "tercih kanalı"],
       warning_note: ["not", "uyarı"],
     },
   },

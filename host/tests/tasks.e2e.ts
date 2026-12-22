@@ -271,7 +271,7 @@ test("what a card keeps is asked for and read again", async () => {
       "500,00"
     );
     await type(/^Önceki borcu/, "350");
-    await pick(/^Tercih kanalı/, "WhatsApp");
+    await pick(/^İletişim tercihi/, "WhatsApp");
     await pick(/^Cilt tipi/, "Tip II");
     await save();
     await expect(page.getByText("350,00 TL borçlu").first()).toBeVisible();
@@ -280,9 +280,22 @@ test("what a card keeps is asked for and read again", async () => {
     await more(page, "Düzenle");
     const box = dialog(page);
     await expect(box.getByLabel(/^Önceki borcu/)).toHaveValue("350,00");
-    await expect(box.getByLabel(/^Tercih kanalı/)).toContainText("WhatsApp");
+    await expect(box.getByLabel(/^İletişim tercihi/)).toContainText("WhatsApp");
     await expect(box.getByLabel(/^Cilt tipi/)).toContainText("Tip II");
     await button(box, "Vazgeç").click();
+  });
+
+  await test.step("whose work an old card is", async () => {
+    await tab(page, /^Kartlar/);
+    await button(page, "Eski kaydı ekle").first().click();
+    await dialog(page)
+      .getByLabel(/^Tarih/)
+      .fill("2026-11-03");
+    await pick(/^Çalışan/, "Elif Demir");
+    await type(/^Özet/, "7.1, 30 gram");
+    await save();
+    await expect(row(page, /7\.1, 30 gram/)).toContainText("Elif Demir");
+    await expect(row(page, /7\.1, 30 gram/)).toContainText("03.11.2026");
   });
 
   await test.step("what was said at a consultation", async () => {

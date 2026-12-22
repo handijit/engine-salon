@@ -776,7 +776,7 @@ const SummaryTab = ({
           </FormGridItem>
           <FormGridItem span={4}>
             <ReadOnlyValue
-              label="Tercih kanalı"
+              label="İletişim tercihi"
               value={channelLabel(client.preferred_channel)}
             />
           </FormGridItem>
