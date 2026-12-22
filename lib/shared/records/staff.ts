@@ -245,6 +245,14 @@ const RESOURCE = defineRecord({
       display: "name",
       table: "scheduling_resource",
     },
+    tags: {
+      kind: "ref-list",
+      label: "Uygun cilt tipleri",
+      record: "eligibility_tag",
+      display: "label",
+      table: "salon_value_item",
+      help: "Boş bırakılırsa herkese uygundur.",
+    },
     counter_limit: {
       kind: "integer",
       label: "Bakım sınırı (atış)",
@@ -265,6 +273,14 @@ const RESOURCE = defineRecord({
                 {
                   field: "counter_limit",
                   message: "Bakım sınırı yalnız cihazda olur.",
+                },
+              ]),
+          ...((row.tags as readonly string[]).length === 0
+            ? []
+            : [
+                {
+                  field: "tags",
+                  message: "Uygun cilt tipleri yalnız cihazda olur.",
                 },
               ]),
           ...(row.room === null

@@ -223,6 +223,11 @@ const SERVICE = defineRecord({
       table: "employee_skill",
       help: "Bu hizmeti yalnız bu yetkinliği olanlar yapar.",
     },
+    adults_only: {
+      kind: "boolean",
+      label: "18 yaş altına yapılmaz",
+      default: false,
+    },
     active,
   },
   title: "name",

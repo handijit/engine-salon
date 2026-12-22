@@ -235,6 +235,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       skill_id: optionalRef("employee_skill"),
       interval_rule_id: optionalRef("salon_interval_rule"),
       attribute_list_code: text,
+      adults_only: flag(),
       color_role: text,
       sort_order: whole("$ >= 0", 0),
     },
@@ -251,8 +252,6 @@ const TABLES: Readonly<Record<string, Table>> = {
       staff_required: flag(true),
       default_role_code: text,
       commission_share_pct: scaled("pct2", "$ BETWEEN 0 AND 10000"),
-      holds_client: flag(true),
-      holds_chair: flag(true),
     },
     unique: [["service_id", "seq"]],
     checks: ["kind <> 'wait' OR staff_required = 0"],
@@ -505,6 +504,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       postpone_reason_code: text,
       return_on: optionalDay,
       override_reason: text,
+      reminded_at: optionalInstant,
     },
     unique: [["scheduling_appointment_id"]],
     index: [["client_id", "status"], ["status"], ["group_id"]],
@@ -520,11 +520,10 @@ const TABLES: Readonly<Record<string, Table>> = {
       staff_id: optionalRef("employee_staff"),
       starts_local: wallTime,
       ends_local: wallTime,
-      status: choice(["planned", "started", "done", "skipped"]),
+      status: choice(["planned", "started", "done"]),
       actual_start_at: optionalInstant,
       actual_end_at: optionalInstant,
       timer_due_at: optionalInstant,
-      timer_alerted_at: optionalInstant,
     },
     unique: [["appointment_id", "seq"]],
     index: [["staff_id", "starts_local"], ["starts_local"]],
@@ -757,6 +756,8 @@ const TABLES: Readonly<Record<string, Table>> = {
       receipt_id: ref("salon_receipt"),
       line_kind: choice(["service_step", "service", "product", "package_sale"]),
       ...linked("source"),
+      attribute_code: text,
+      appointment_step_id: optionalRef("salon_appointment_step"),
       performer_staff_id: optionalRef("employee_staff"),
       seller_staff_id: optionalRef("employee_staff"),
       coverage: choice(["paid", "package"]),
@@ -764,7 +765,11 @@ const TABLES: Readonly<Record<string, Table>> = {
       material_cost: scaled("kurus"),
     },
     unique: [["document_line_id"]],
-    index: [["receipt_id"], ["source_type", "source_id"]],
+    index: [
+      ["receipt_id"],
+      ["source_type", "source_id"],
+      ["appointment_step_id"],
+    ],
   },
   tip: {
     class: "ledger",
@@ -1024,10 +1029,37 @@ type SalonTableName =
   | "device_permit"
   | "earning_model"
   | "resource_profile"
+  | "form_template"
+  | "service_form"
+  | "signing"
+  | "photo"
+  | "appointment"
+  | "appointment_step"
+  | "booking_group"
+  | "postponement"
+  | "no_show"
+  | "client_stats"
+  | "card_template"
+  | "service_card"
+  | "card"
+  | "package"
+  | "package_line"
+  | "package_state"
+  | "session_use"
+  | "material_use"
+  | "product_recommendation"
   | "receipt"
   | "receipt_line"
   | "tip"
-  | "deposit";
+  | "deposit"
+  | "commission_split"
+  | "rent_charge"
+  | "lead"
+  | "consultation"
+  | "event_file"
+  | "event_person"
+  | "visit_rhythm"
+  | "gap_offer";
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const SALON_TABLES: readonly TableDefinition[] = Object.freeze(

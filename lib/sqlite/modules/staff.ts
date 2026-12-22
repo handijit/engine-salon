@@ -32,6 +32,7 @@ type ModelRow = {
 const MENTIONS = [
   "SELECT 1 FROM salon_receipt_line WHERE deleted_at IS NULL AND ? IN (performer_staff_id, seller_staff_id)",
   "SELECT 1 FROM salon_tip WHERE deleted_at IS NULL AND staff_id = ?",
+  "SELECT 1 FROM salon_appointment_step WHERE deleted_at IS NULL AND staff_id = ?",
   "SELECT 1 FROM salon_client_staff WHERE deleted_at IS NULL AND staff_id = ?",
 ];
 

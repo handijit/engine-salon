@@ -183,6 +183,13 @@ const createServices = (
       (party.accounts.get(accountId as AccountId) as Account).contactId
     ) as Contact;
 
+  const capacityOf = ({ id }: { readonly id: string }): number =>
+    (
+      data.db
+        .prepare("SELECT capacity FROM salon_resource_profile WHERE id = ?")
+        .get(id) as { capacity: number }
+    ).capacity;
+
   const treasury = createTreasuryService(facts, {
     ledger: () => party.ledger,
     onEvent,
@@ -215,12 +222,14 @@ const createServices = (
     isContactInUse: (contactId) =>
       data.db
         .prepare(
-          `SELECT 1 FROM salon_receipt r JOIN salon_client s ON s.id = r.client_id
-           WHERE s.contact_id = ? AND r.deleted_at IS NULL`
+          `SELECT 1 FROM salon_client s WHERE s.contact_id = ? AND (
+             EXISTS (SELECT 1 FROM salon_receipt r WHERE r.client_id = s.id AND r.deleted_at IS NULL)
+             OR EXISTS (SELECT 1 FROM salon_appointment a WHERE a.client_id = s.id AND a.deleted_at IS NULL)
+             OR EXISTS (SELECT 1 FROM salon_package k WHERE k.client_id = s.id AND k.deleted_at IS NULL))`
         )
         .get(contactId) === undefined
         ? null
-        : "Fişi olan kayıt silinmez; durumunu Pasif yapın.",
+        : "Randevusu, paketi ya da fişi olan kayıt silinmez; durumunu Pasif yapın.",
     onContactMerge: mergeClients,
     onAccountMerge: (from, to) => {
       moveCard(ACCOUNT_SUBJECT, from, to);
@@ -243,7 +252,8 @@ const createServices = (
   const scheduling = createSchedulingService(data, {
     onEvent,
     resources: Object.fromEntries(
-      RESOURCE_KINDS.map(({ value }) => [value, {}])
+      // How many clients a place takes at once is its profile's to say.
+      RESOURCE_KINDS.map(({ value }) => [value, { capacity: capacityOf }])
     ),
   });
   const employee = createEmployeeService(data, {

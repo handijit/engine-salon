@@ -1,4 +1,4 @@
-import { addDays, daysBetween } from "@handijitcom/date";
+import { daysBetween } from "@handijitcom/date";
 import { uniqueKey } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { ProductId } from "@handijitcom/domain-product";
@@ -133,6 +133,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           interval_rule: row["interval_rule_id"],
           skill: row["skill_id"],
           is_regional: row["attribute_list_code"] !== "",
+          adults_only: row["adults_only"] === 1,
           duration: steps.reduce((sum, step) => sum + step.minutes, 0),
           steps,
           needs: all<NeedRow>(
@@ -171,6 +172,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           interval_rule_id: value("interval_rule"),
           skill_id: value("skill"),
           attribute_list_code: value("is_regional") === true ? "attribute" : "",
+          adults_only: value("adults_only"),
         };
         if (card === null) store.insert({ id: serviceId, ...row });
         else
@@ -587,61 +589,9 @@ const packageRecord = (world: SalonWorld): RecordService => {
   });
 };
 
-/** A step of a service as the calendar will lay it out. */
-type PlannedStep = {
-  readonly service: string;
-  readonly step: string;
-  readonly name: string;
-  readonly kind: string;
-  readonly minutes: number;
-  readonly needsStaff: boolean;
-  readonly role: string | null;
-};
-
 /** `catalog`: services with their steps, sets, session intervals, products and packages. */
 const catalogModule = (world: SalonWorld): OperationTable => {
-  const { bridge, clock, data, lists, operations } = world;
-  const { db } = data;
-
-  /**
-   * The steps of a service in order. A region's own time is the time of its first step at work;
-   * the waits and the finish stay.
-   */
-  const planOf = (serviceId: string, attributeId: string | null) => {
-    const minutes =
-      attributeId === null
-        ? null
-        : (world.record("attribute").get(attributeId)?.["minutes"] as
-            number | null);
-    const steps = db
-      .prepare(
-        `SELECT service_id AS service, id AS step, name, kind, duration_min AS minutes,
-           staff_required AS needsStaff, NULLIF(default_role_code, '') AS role
-         FROM salon_service_step WHERE service_id = ? AND deleted_at IS NULL ORDER BY seq`
-      )
-      .all(serviceId) as (Omit<PlannedStep, "needsStaff"> & {
-      needsStaff: number;
-    })[];
-    const first = steps.findIndex((step) => step.kind === "apply");
-    return steps.map((step, index): PlannedStep => ({
-      ...step,
-      needsStaff: step.needsStaff === 1,
-      minutes:
-        index === first && typeof minutes === "number" ? minutes : step.minutes,
-    }));
-  };
-
-  /** The interval of a service and region: the rule named by the service, else the closest. */
-  const ruleOf = (serviceId: string, attribute: string) =>
-    db
-      .prepare(
-        `SELECT r.id AS id, r.default_wait_days AS days FROM salon_interval_rule r
-         LEFT JOIN salon_service s ON s.interval_rule_id = r.id AND s.id = ?1
-         WHERE r.deleted_at IS NULL AND (s.id IS NOT NULL OR r.service_id = ?1)
-           AND r.attribute_code IN ('', ?2)
-         ORDER BY r.attribute_code = '', s.id IS NULL, r.created_at LIMIT 1`
-      )
-      .get(serviceId, attribute) as { id: string; days: number } | undefined;
+  const { bridge, clock, lists, operations, steps } = world;
 
   return {
     ...bridge(PRODUCT, productCards(world)),
@@ -674,12 +624,15 @@ const catalogModule = (world: SalonWorld): OperationTable => {
             .min(1),
         }),
         run: ({ items }) => {
-          const steps = items.flatMap(({ service, attribute }) =>
-            planOf(service, attribute)
+          const planned = items.flatMap(({ service, attribute }) =>
+            steps.planOf(
+              service,
+              attribute === null ? "" : lists.codeOf(attribute)
+            )
           );
           return {
-            steps,
-            minutes: steps.reduce((sum, step) => sum + step.minutes, 0),
+            steps: planned,
+            minutes: planned.reduce((sum, step) => sum + step.minutes, 0),
           };
         },
       }),
@@ -690,50 +643,16 @@ const catalogModule = (world: SalonWorld): OperationTable => {
           attribute: id.nullable().default(null),
         }),
         run: ({ client, service, attribute }) => {
-          const code = attribute === null ? "" : lists.codeOf(attribute);
-          const done = db
-            .prepare(
-              `SELECT COUNT(DISTINCT p.appointment_id) AS sessions,
-                 MAX(substr(p.starts_local, 1, 10)) AS lastOn
-               FROM salon_appointment_step p JOIN salon_appointment a ON a.id = p.appointment_id
-               WHERE a.client_id = ? AND p.service_id = ? AND p.attribute_code = ?
-                 AND p.status = 'done' AND p.deleted_at IS NULL AND a.deleted_at IS NULL`
-            )
-            .get(client, service, code) as {
-            sessions: number;
-            lastOn: string | null;
-          };
-          const session = done.sessions + 1;
-          const rule = ruleOf(service, code);
-          const step =
-            rule === undefined
-              ? undefined
-              : (db
-                  .prepare(
-                    `SELECT wait_days AS days FROM salon_interval_step
-                     WHERE rule_id = ? AND deleted_at IS NULL AND from_seq <= ?2
-                       AND (to_seq IS NULL OR to_seq >= ?2)`
-                  )
-                  .get(rule.id, done.sessions) as { days: number } | undefined);
-          const days =
-            step?.days ??
-            rule?.days ??
-            (createStore(data, SALON_TABLE.service).require(service)[
-              "recommended_interval_days"
-            ] as number | null);
-          if (done.lastOn === null || days === null)
-            return {
-              session,
-              lastOn: done.lastOn,
-              dueOn: null,
-              daysLeft: null,
-            };
-          const dueOn = addDays(done.lastOn, days);
+          const { session, lastOn, dueOn } = steps.dueOf({
+            client,
+            service,
+            attribute: attribute === null ? "" : lists.codeOf(attribute),
+          });
           return {
             session,
-            lastOn: done.lastOn,
+            lastOn,
             dueOn,
-            daysLeft: daysBetween(clock.today(), dueOn),
+            daysLeft: dueOn === null ? null : daysBetween(clock.today(), dueOn),
           };
         },
       }),
@@ -741,5 +660,4 @@ const catalogModule = (world: SalonWorld): OperationTable => {
   };
 };
 
-export type { PlannedStep };
 export { catalogModule };

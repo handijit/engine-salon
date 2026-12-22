@@ -36,6 +36,7 @@ export {
   SERVICE_RECORDS,
 } from "./shared/records";
 export * from "./shared/records/billing";
+export * from "./shared/records/calendar";
 export * from "./shared/records/catalog";
 export * from "./shared/records/party";
 export * from "./shared/records/staff";

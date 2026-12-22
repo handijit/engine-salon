@@ -30,6 +30,8 @@ import type { SalonHooks } from "./hooks";
 import { createLists } from "./lists";
 import type { Lists } from "./lists";
 import { SETTING_TABLE } from "./schema";
+import { createServiceSteps } from "./service-steps";
+import type { ServiceSteps } from "./service-steps";
 import { createServices } from "./services";
 import type { SalonServices } from "./services";
 
@@ -53,6 +55,7 @@ type SalonWorld = EngineWorld & {
   /** What the later modules and the sector add to the earlier ones. */
   readonly hooks: SalonHooks;
   readonly lists: Lists;
+  readonly steps: ServiceSteps;
   /**
    * A record's channels over the service that keeps it, known from then on to the records that
    * refer to it.
@@ -83,6 +86,7 @@ const createWorld = (
     transaction,
   };
   const clock = createCompanyClock(data);
+  const lists = createLists(data);
   return {
     ...engine,
     program,
@@ -104,7 +108,8 @@ const createWorld = (
       client: program.term("client"),
       clientOf: program.term("client.gen"),
     }),
-    lists: createLists(data),
+    lists,
+    steps: createServiceSteps({ data, lists }),
     bridge: (definition, service) => {
       records.set(definition.id, service);
       return serviceRecordOps(definition, service, {

@@ -10,6 +10,21 @@ type SalonEvent =
       readonly receiptId: string;
       readonly refundId: string;
     }
+  /** An appointment is done: its sessions and materials are used. */
+  | {
+      readonly type: "salon.appointment.completed";
+      readonly appointmentId: string;
+    }
+  /** It is not done after all: what it used comes back. */
+  | {
+      readonly type: "salon.appointment.reopened";
+      readonly appointmentId: string;
+    }
+  /** Its time came free (cancelled, postponed): others may be offered it. */
+  | {
+      readonly type: "salon.appointment.freed";
+      readonly appointmentId: string;
+    }
   /** A tip became a person's: their account follows (`amount` below zero: taken back). */
   | {
       readonly type: "salon.tip.posted";
@@ -48,6 +63,30 @@ type PendingReceipt = {
   readonly since: string;
 };
 
+/** Whom and what a time is looked for (`salon.slot.eligibility`). */
+type SlotBooking = {
+  readonly client: string | null;
+  /** The client's own tags (their skin type), from what their cards say. */
+  readonly tags: ReadonlySet<string>;
+  readonly services: readonly string[];
+};
+
+/** A small mark on an appointment of the calendar (`salon.appointment.badges`). */
+type AppointmentBadge = {
+  /** `alert`, `card`, `sessions`, `form`. */
+  readonly kind: string;
+  readonly text: string;
+  readonly tone: "info" | "warning" | "danger" | "neutral";
+};
+
+/** What is missing before an appointment starts (`salon.appointment.startGuards`). */
+type StartGuard = {
+  /** `alert`: the client's alert nobody read; `form`: a form nobody signed. */
+  readonly kind: string;
+  readonly id: string;
+  readonly text: string;
+};
+
 /** What keeps the day from being closed, with how many there are of it. */
 type SessionBlocker = {
   /** What the wizard opens (`receipts`, `appointments`). */
@@ -74,6 +113,17 @@ type SalonHooks = {
   readonly clientSummary: ((
     clientId: string
   ) => Readonly<Record<string, unknown>>)[];
+  /** The tags of a client the devices are matched with, from the cards. */
+  readonly clientTags: ((clientId: string) => readonly string[])[];
+  /** `salon.slot.eligibility`: a sector's own rule over people and places. */
+  readonly slotEligibility: ((
+    booking: SlotBooking,
+    at: { readonly startsAt: string; readonly resources: readonly string[] }
+  ) => readonly { readonly resourceId: string; readonly reason: string }[])[];
+  readonly badges: ((appointmentId: string) => readonly AppointmentBadge[])[];
+  readonly startGuards: ((appointmentId: string) => readonly StartGuard[])[];
+  /** More of Bugün, by key. */
+  readonly today: (() => Readonly<Record<string, unknown>>)[];
   /** Work that is done and has no receipt yet, for Kasa › Bekleyen fişler. */
   readonly pendingReceipts: (() => readonly PendingReceipt[])[];
   readonly sessionBlockers: ((day: string) => readonly SessionBlocker[])[];
@@ -91,12 +141,20 @@ const createHooks = (events: EventBus): SalonHooks => ({
   events: events as unknown as EventBus<SalonEvent>,
   alertSources: [],
   clientSummary: [],
+  clientTags: [],
+  slotEligibility: [],
+  badges: [],
+  startGuards: [],
+  today: [],
   pendingReceipts: [],
   sessionBlockers: [],
   staffWork: [],
 });
 
 export type {
+  AppointmentBadge,
+  SlotBooking,
+  StartGuard,
   ClientAlert,
   ClientKeys,
   PendingReceipt,

@@ -21,6 +21,29 @@ const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
   ],
   source_channel: [
     "SELECT 1 FROM party_contact WHERE deleted_at IS NULL AND source = ?",
+    "SELECT 1 FROM salon_appointment WHERE deleted_at IS NULL AND source_channel_code = ?",
+    "SELECT 1 FROM salon_lead WHERE deleted_at IS NULL AND source_channel_code = ?",
+  ],
+  cancel_reason: [
+    "SELECT 1 FROM salon_appointment WHERE deleted_at IS NULL AND cancel_reason_code = ?",
+  ],
+  postpone_reason: [
+    "SELECT 1 FROM salon_appointment WHERE deleted_at IS NULL AND postpone_reason_code = ?",
+  ],
+  eligibility_tag: [
+    "SELECT 1 FROM salon_resource_profile p WHERE p.deleted_at IS NULL AND EXISTS (SELECT 1 FROM json_each(p.eligibility_tags_json) t WHERE t.value = ?)",
+  ],
+  photo_angle: [
+    "SELECT 1 FROM salon_photo WHERE deleted_at IS NULL AND angle_code = ?",
+  ],
+  objection: [
+    "SELECT 1 FROM salon_consultation WHERE deleted_at IS NULL AND objection_code = ?",
+  ],
+  lost_reason: [
+    "SELECT 1 FROM salon_lead WHERE deleted_at IS NULL AND lost_reason_code = ?",
+  ],
+  event_kind: [
+    "SELECT 1 FROM salon_event_file WHERE deleted_at IS NULL AND kind_code = ?",
   ],
   staff_role: [
     "SELECT 1 FROM salon_staff_profile p WHERE p.deleted_at IS NULL AND (p.primary_role_code = ?1 OR EXISTS (SELECT 1 FROM json_each(p.roles_json) r WHERE r.value = ?1))",
@@ -33,6 +56,8 @@ const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
     "SELECT 1 FROM salon_service_price WHERE deleted_at IS NULL AND attribute_code = ?",
     "SELECT 1 FROM salon_interval_rule WHERE deleted_at IS NULL AND attribute_code = ?",
     "SELECT 1 FROM salon_package_template_line WHERE deleted_at IS NULL AND attribute_code = ?",
+    "SELECT 1 FROM salon_package_line WHERE deleted_at IS NULL AND attribute_code = ?",
+    "SELECT 1 FROM salon_appointment_step WHERE deleted_at IS NULL AND attribute_code = ?",
   ],
 };
 

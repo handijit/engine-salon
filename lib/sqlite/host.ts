@@ -9,8 +9,10 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { createClientAccount } from "./account";
+import { createAppointments } from "./appointments";
 import { SALON_MIGRATION_CHAIN } from "./chain";
 import { billingModule } from "./modules/billing";
+import { calendarModule } from "./modules/calendar";
 import { catalogModule } from "./modules/catalog";
 import { coreModule } from "./modules/core";
 import { dashboardModule } from "./modules/dashboard";
@@ -69,6 +71,7 @@ const createSalonDataHost = ({
       });
       const account = createClientAccount(world);
       const receipts = createReceipts(world, account);
+      const appointments = createAppointments(world);
       registerOutputs(world, { account, receipts });
       const operations = {
         ...coreModule(world),
@@ -76,6 +79,7 @@ const createSalonDataHost = ({
         ...catalogModule(world),
         ...staffModule(world),
         ...resourcesModule(world),
+        ...calendarModule(world, appointments),
         ...billingModule(world, { account, receipts }),
         ...shellModule(world),
         ...dashboardModule(world),

@@ -23,6 +23,7 @@ import {
 
 import type { ClientAccount } from "./account";
 import { SALON_TABLE } from "./schema";
+import { refreshStats } from "./stats";
 import type { SalonWorld } from "./world";
 
 /** How a customer pays (ORTAK section 17): the till, the card reader, the one bank. */
@@ -35,6 +36,7 @@ type ReceiptRow = {
   readonly version: number;
   readonly document_id: string;
   readonly client_id: string | null;
+  readonly appointment_id: string | null;
   readonly walk_in_name: string;
   readonly kind: "sale" | "refund";
   readonly refund_of_id: string | null;
@@ -539,25 +541,6 @@ const createReceipts = (
       sourceId: source.id,
     });
 
-  /** A client's first and last visit and how many there were, from their closed receipts. */
-  const refreshStats = (clientId: string): void => {
-    data.db
-      .prepare(
-        `INSERT INTO salon_client_stats (client_id, first_visit_on, last_visit_on, visit_count,
-           no_show_count, last_service_ids_json)
-         SELECT ?1, MIN(d.date), MAX(d.date), COUNT(DISTINCT d.date), 0, '[]'
-         FROM salon_receipt r JOIN commercialdocument_document d ON d.id = r.document_id
-         WHERE r.client_id = ?1 AND r.kind = 'sale' AND r.status = 'closed' AND r.deleted_at IS NULL
-         ON CONFLICT (client_id) DO UPDATE SET first_visit_on = excluded.first_visit_on,
-           last_visit_on = excluded.last_visit_on, visit_count = excluded.visit_count`
-      )
-      .run(clientId);
-  };
-
-  hooks.events.on("salon.client.merged", ({ to }) => {
-    refreshStats(to.clientId);
-  });
-
   const discountLimit = (): number => settings.read(DISCOUNT_LIMIT) as number;
   const isOverDiscountLimit = ({ lines: rows, totals }: CommercialDocument) => {
     const gross = rows.reduce((sum, line) => sum + line.grossAmount, 0);
@@ -665,7 +648,7 @@ const createReceipts = (
           amount,
         });
     }
-    if (receipt.client_id !== null) refreshStats(receipt.client_id);
+    if (receipt.client_id !== null) refreshStats(world, receipt.client_id);
     hooks.events.emit({ type: "salon.receipt.closed", receiptId: receipt.id });
     // What the client is given is kept as it is now, printed today or years later.
     outputs.render({ output: "receipt", record: receipt.id });

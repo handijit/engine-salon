@@ -35,6 +35,42 @@ const SEEDS = {
     { code: "other", label: "Diğer" },
   ],
   attribute: [],
+  eligibility_tag: [],
+  cancel_reason: [
+    { code: "client_request", label: "Müşteri istedi" },
+    { code: "staff_absent", label: "Çalışan gelemedi" },
+    { code: "other", label: "Diğer" },
+  ],
+  postpone_reason: [
+    { code: "client_request", label: "Müşteri istedi" },
+    { code: "health", label: "Sağlık nedeniyle" },
+    { code: "other", label: "Diğer" },
+  ],
+  photo_angle: [
+    { code: "front", label: "Ön" },
+    { code: "left", label: "Sol yan" },
+    { code: "right", label: "Sağ yan" },
+    { code: "back", label: "Arka" },
+    { code: "close", label: "Yakın" },
+  ],
+  objection: [
+    { code: "price", label: "Fiyat" },
+    { code: "time", label: "Süre" },
+    { code: "result", label: "Sonuç kaygısı" },
+    { code: "other", label: "Diğer" },
+  ],
+  lost_reason: [
+    { code: "price", label: "Fiyatı uymadı" },
+    { code: "no_answer", label: "Ulaşılamadı" },
+    { code: "elsewhere", label: "Başka yere gitti" },
+    { code: "other", label: "Diğer" },
+  ],
+  event_kind: [
+    { code: "wedding", label: "Gelin" },
+    { code: "engagement", label: "Nişan" },
+    { code: "henna", label: "Kına" },
+    { code: "special", label: "Özel gün" },
+  ],
 } satisfies Readonly<Record<string, readonly ValueSeed[]>>;
 
 /** A value list of `salon_value_list` by its code. */
@@ -54,6 +90,13 @@ const TERM_OF: Readonly<Record<ValueListCode, string>> = {
   staff_role: "staffRole",
   alert_kind: "alertKind",
   attribute: "attribute",
+  eligibility_tag: "eligibilityTag",
+  cancel_reason: "cancelReason",
+  postpone_reason: "postponeReason",
+  photo_angle: "photoAngle",
+  objection: "objection",
+  lost_reason: "lostReason",
+  event_kind: "eventKind",
 };
 const MODULE_OF: Readonly<Record<ValueListCode, string>> = {
   service_group: "catalog",
@@ -61,6 +104,13 @@ const MODULE_OF: Readonly<Record<ValueListCode, string>> = {
   staff_role: "staff",
   alert_kind: "party",
   attribute: "catalog",
+  eligibility_tag: "resources",
+  cancel_reason: "calendar",
+  postpone_reason: "calendar",
+  photo_angle: "attachments",
+  objection: "leads",
+  lost_reason: "leads",
+  event_kind: "leads",
 };
 
 const listRecord = (list: ValueListCode): RecordDefinition =>

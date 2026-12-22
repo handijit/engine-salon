@@ -64,6 +64,7 @@ const dashboardModule = ({
             .reduce((sum, row) => sum + row.amount, 0),
           receipts: { ...closed },
           receivables: party.ledger.receivables({ today }),
+          ...Object.assign({}, ...hooks.today.map((more) => more())),
           pending: hooks.pendingReceipts.flatMap((source) => source()),
         };
       },

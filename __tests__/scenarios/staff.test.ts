@@ -100,7 +100,10 @@ describe("a person of the staff", () => {
     expect(
       salon.call("staff.leave.preview", { staff: ali.id, leftOn: "2026-12-22" })
     ).toEqual({
-      work: [expect.objectContaining({ key: "clients", count: 1 })],
+      work: [
+        expect.objectContaining({ key: "clients", count: 1 }),
+        expect.objectContaining({ key: "appointments", count: 0 }),
+      ],
     });
     expect(
       salon.refusal("staff.leave.preview", {
@@ -132,7 +135,11 @@ describe("a person of the staff", () => {
     expect(
       salon.call("staff.leave.preview", { staff: can.id, leftOn: "2026-12-22" })
     ).toMatchObject({
-      work: [{ key: "clients" }, { key: "appointments", count: 2 }],
+      work: [
+        { key: "clients" },
+        { key: "appointments", count: 0 },
+        { count: 2 },
+      ],
     });
     expect(leave(can.id, null)).toBe("INVALID");
     expect(leave(can.id, ali.id)).toBeUndefined();

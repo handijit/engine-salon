@@ -48,13 +48,16 @@ const resourceRecord = ({
     joins: "JOIN scheduling_resource r ON r.id = t.resource_id",
     select: `r.name AS name, t.kind_code AS kind, t.capacity AS capacity,
       t.prep_min AS prep_min, t.room_resource_id AS room, t.counter_limit AS counter_limit,
-      t.asset_object_id AS asset, r.status = 'in_service' AS active`,
+      t.eligibility_tags_json AS tags, t.asset_object_id AS asset, r.status = 'in_service' AS active`,
     booleans: ["active"],
     filters: { kind: "t.kind_code", active: "(r.status = 'in_service')" },
     sorts: { kind: "t.kind_code" },
     name: "r.name_sort",
     search: "r.search",
-    read: (row) => ({ counter: counterOf(row["asset"]) }),
+    read: (row) => ({
+      counter: counterOf(row["asset"]),
+      tags: JSON.parse(row["tags"] as string) as string[],
+    }),
     write: ({ value, previous }) => {
       const kind = value("kind") as string;
       const name = value("name") as string;
@@ -89,10 +92,10 @@ const resourceRecord = ({
               id: resource.id,
               resource_id: resource.id,
               asset_object_id: kind === "device" ? objectFor(name) : null,
-              eligibility_tags_json: [],
             }
           : {}),
         kind_code: kind,
+        eligibility_tags_json: value("tags") ?? [],
         capacity: value("capacity"),
         prep_min: value("prep_min"),
         room_resource_id: room,
@@ -123,9 +126,12 @@ const resourceRecord = ({
 
 /** `resources`: the places and devices, and the devices' counters. */
 const resourcesModule = (world: SalonWorld): OperationTable => {
-  const { bridge, operations, services } = world;
+  const { bridge, lists, operations, services } = world;
   return {
-    ...bridge(RESOURCE, resourceRecord(world)),
+    ...bridge(
+      RESOURCE,
+      lists.named(resourceRecord(world), { tags: "eligibility_tag" })
+    ),
     ...operationTable(operations, "resources", {
       "resources.counter.post": operation({
         input: z.object({
