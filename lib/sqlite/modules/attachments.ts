@@ -7,6 +7,9 @@ import { z } from "zod";
 import { id } from "../input";
 import type { SalonWorld } from "../world";
 
+/** Where the photos taken from no side in particular meet; the package pairs by a side only. */
+const NO_ANGLE = "-";
+
 /** `attachments`: the clients' photos and papers for main, which keeps the files. */
 const attachmentsModule = ({
   data,
@@ -36,12 +39,18 @@ const attachmentsModule = ({
             entity: { type: SALON_RECORD_TYPES.client, id: client },
           });
           return {
-            pairs: pairByAngle(documents, {
-              before: "before",
-              after: "after",
-            }).map((pair) => ({
+            pairs: pairByAngle(
+              documents.map((document) => ({
+                ...document,
+                angle: document.angle === "" ? NO_ANGLE : document.angle,
+              })),
+              { before: "before", after: "after" }
+            ).map((pair) => ({
               ...pair,
-              label: lists.labelOf("photo_angle", pair.angle),
+              label:
+                pair.angle === NO_ANGLE
+                  ? "açı seçilmedi"
+                  : lists.labelOf("photo_angle", pair.angle),
             })),
             // What a new photo may be taken from: the files keep the codes.
             angles: data.db

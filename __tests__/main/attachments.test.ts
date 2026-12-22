@@ -130,6 +130,13 @@ describe("main's half of the photos and papers", () => {
     expect(compare().pairs).toMatchObject([
       { label: angle?.label, before: {}, after: {} },
     ]);
+    // Those taken from no side in particular stand side by side too.
+    host.salon
+      .engine()
+      .data.db.exec("UPDATE attachment_document SET angle = ''");
+    expect(compare().pairs).toMatchObject([
+      { label: "açı seçilmedi", before: {}, after: {} },
+    ]);
   });
 
   it("refuses a write while the program is read-only", async () => {

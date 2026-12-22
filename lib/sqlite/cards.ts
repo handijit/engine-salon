@@ -113,6 +113,10 @@ const plain = (
 /** A number whose unit is this counts on the counter of the visit's device. */
 const SHOTS_UNIT = "atış";
 
+/** What a product's content is counted in: by volume when its name says so, else weighed. */
+const contentUnit = (name: string): "gr" | "ml" =>
+  /(?:^|[\s\d])(?:ml|cl|lt|l|litre)(?![\p{L}\d])/iu.test(name) ? "ml" : "gr";
+
 /** How many shots a card says were given. */
 const shotsOf = (
   fields: readonly Field[],
@@ -176,7 +180,7 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
       product,
       qty,
       name: row.name,
-      text: `${row.name} ${formatQuantity(qty as never, 2)} ${row.content === null ? "adet" : "gr/ml"}`,
+      text: `${row.name} ${formatQuantity(qty as never, 2)} ${row.content === null ? "adet" : contentUnit(row.name)}`,
     };
   };
 

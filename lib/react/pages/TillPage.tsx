@@ -91,7 +91,9 @@ const useReceiptColumns = (
       key: "open",
       label: "Kalan borç",
       isMoney: true,
-      render: (row) => formatMoney(row.open_debt),
+      // Nothing is owed yet on one that is still being written.
+      render: (row) =>
+        row.status === "open" ? "–" : formatMoney(row.open_debt),
     },
   ];
 };

@@ -180,7 +180,7 @@ test("what is typed on a page is not dropped without a question", async () => {
   await stay.click();
   // Once written, its page opens and nothing is asked.
   await page.getByRole("button", { name: "Stoğa al" }).click();
-  await expect(page.getByText("Stoğa girdi")).toBeVisible();
+  await expect(page.getByText("Stoğa girdi", { exact: true })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await app.close();
 });

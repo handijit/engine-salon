@@ -15,7 +15,7 @@ const coloured = () => {
     stock_kind: "cabin",
     content_qty: 60 * GRAM,
   });
-  const oxide = salon.product("Oksidan", 200, {
+  const oxide = salon.product("Oksidan 1 lt", 200, {
     stock_kind: "cabin",
     content_qty: 1000 * GRAM,
   });
@@ -83,7 +83,7 @@ describe("cards (S01)", () => {
     ]);
     step(salon, first, "complete");
     expect(salon.get("cards.card", id)).toMatchObject({
-      summary: "Boya 7.3 40 gr/ml · Oksidan 60 gr/ml · Süre: 35 dk",
+      summary: "Boya 7.3 40 gr · Oksidan 1 lt 60 ml · Süre: 35 dk",
     });
 
     salon.days(1);
@@ -122,7 +122,7 @@ describe("cards (S01)", () => {
     });
     expect(recent).toMatchObject([
       { id: copy.id, reason: "Daha açık istedi", isOld: false },
-      { id, materials: [{ name: "Boya 7.3" }, { name: "Oksidan" }] },
+      { id, materials: [{ name: "Boya 7.3" }, { name: "Oksidan 1 lt" }] },
     ]);
     expect(
       call("cards.card.start", { client: ayse.id, template: formula.id })
