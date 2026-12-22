@@ -31,6 +31,16 @@ describe("the migration chain", () => {
     expect(made.sort()).toEqual(
       [...SALON_TABLES.map(({ name }) => name), "salon_schema"].sort()
     );
+    // The document's 54 tables, each with the columns its declaration names.
+    expect(SALON_TABLES).toHaveLength(54);
+    for (const { columns, name } of SALON_TABLES)
+      expect(
+        db
+          .prepare(`PRAGMA table_info(${name})`)
+          .all()
+          .map((row) => row["name"])
+      ).toEqual(expect.arrayContaining(Object.keys(columns)));
+    expect(db.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     expect(
       migrateModules(db, SALON_MIGRATION_CHAIN).every(
         ({ from, to }) => from === to
