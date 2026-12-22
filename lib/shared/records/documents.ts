@@ -100,7 +100,7 @@ const FORM = defineRecord({
   title: "name",
   rules: (row) => [
     ...formFieldIssues(row.fields),
-    ...((row.services ?? []) as readonly ServiceRow[]).flatMap((service) =>
+    ...(row.services as readonly ServiceRow[]).flatMap((service) =>
       service.scope === "renew_days" && service.renew_days === null
         ? [{ field: "services", message: "Kaç günde bir istendiğini yazın." }]
         : []

@@ -10,6 +10,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import type { ClientAccount } from "../account";
 import type { ClientAlert, ClientKeys } from "../hooks";
@@ -203,12 +204,7 @@ const partyModule = (
     ALERT,
     lists.named(alertRecord(world), { alert_kind: "alert_kind" })
   );
-  const need = (clientId: string) => {
-    const row = world.record(CLIENT.id).get(clientId);
-    if (row === null)
-      throw salonError("NOT_FOUND", "Müşteri bulunamadı; silinmiş olabilir.");
-    return row;
-  };
+  const need = (clientId: string) => needClient(world, clientId);
   const accountOf = (clientId: string): AccountId =>
     need(clientId)["account_id"] as AccountId;
   const contactOf = (clientId: string): ContactId =>

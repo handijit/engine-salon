@@ -33,6 +33,8 @@ const TEST_PROGRAM = defineSalonProgram({
 /** A world of the engine for a test (`createTestWorld`). */
 type TestWorld = {
   readonly directory: string;
+  /** The data process's own answer to a message, as main asks it (the attachments' half). */
+  readonly request: (message: DataRequest) => unknown;
   /** An operation's whole answer; a refusal is answered as it is. */
   readonly answer: <T = Record<string, unknown>>(
     channel: string,
@@ -158,6 +160,7 @@ const createTestWorld = ({
     directory,
     attachmentDirectory,
     backups,
+    request: ask,
     answer,
     call,
     refusal,

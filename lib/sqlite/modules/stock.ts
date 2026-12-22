@@ -9,6 +9,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import { day, id, nothing } from "../input";
 import { costOf } from "../materials";
@@ -363,8 +364,7 @@ const stockModule = (
       write: true,
       run: ({ client, product: productId, staff }) => {
         const { variant } = stocked(productId);
-        if (world.record("client").get(client) === null)
-          throw salonError("NOT_FOUND", "Müşteri bulunamadı.", "client");
+        needClient(world, client);
         const [open] = recommendations.list({
           where: "client_id = ? AND variant_id = ? AND status = 'open'",
           params: [client, variant],

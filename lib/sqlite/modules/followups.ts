@@ -2,12 +2,10 @@ import type { Followup, FollowupId } from "@handijitcom/domain-reminder";
 import { FOLLOWUP_LIVE_STATUSES } from "@handijitcom/domain-reminder";
 import {
   CALL_LIST,
-  CLIENT,
   FOLLOWUP_KINDS,
   followupKindLabel,
   MANUAL_FOLLOWUP,
   SALON_RECORD_TYPES,
-  salonError,
   SERVICE,
 } from "@handijitcom/engine-salon";
 import { formatDay } from "@handijitcom/app-kit";
@@ -19,6 +17,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { formatPhone } from "@handijitcom/tr";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import type { Followups } from "../followups";
 import { day, id } from "../input";
@@ -86,7 +85,7 @@ const followupsModule = (
       const [service, attribute] = row.variant.split("|");
       return {
         ...none,
-        service: service ?? null,
+        service: service as string,
         attribute: attribute || null,
       };
     }
@@ -122,12 +121,12 @@ const followupsModule = (
     region:
       booking.attribute === null
         ? null
-        : (lists.find("attribute", booking.attribute)?.label ?? null),
+        : lists.labelOf("attribute", booking.attribute),
     // The calendar takes the region by its row of the list.
     attribute:
       booking.attribute === null
         ? null
-        : (lists.find("attribute", booking.attribute)?.id ?? null),
+        : (lists.find("attribute", booking.attribute) as { id: string }).id,
   });
   const viewOf = (row: Row) => ({
     ...row,
@@ -172,7 +171,7 @@ const followupsModule = (
         byKind.set(row.kind, [
           ...(byKind.get(row.kind) ?? []),
           {
-            cells: [row.name, formatPhone(row.phone) ?? "", row.detail, ""],
+            cells: [row.name, formatPhone(row.phone) as string, row.detail, ""],
           },
         ]);
       return {
@@ -257,9 +256,7 @@ const followupsModule = (
       }),
       undo: "Takip eklendi",
       run: ({ client, dueOn, detail, staff }) => {
-        const card = record(CLIENT.id).get(client);
-        if (card === null)
-          throw salonError("NOT_FOUND", "Müşteri bulunamadı.", "client");
+        const card = needClient(world, client);
         return answer(
           service.add({
             trigger: MANUAL_FOLLOWUP.id,

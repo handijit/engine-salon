@@ -3,7 +3,6 @@ import { printAnswers } from "@handijitcom/domain-dynamic-form";
 import type { DocumentCompany } from "@handijitcom/document-theme";
 import type { Contact } from "@handijitcom/domain-party";
 import {
-  CLIENT,
   COLOR_CARD,
   CONSENT,
   DAY_SCHEDULE,
@@ -16,6 +15,7 @@ import {
 } from "@handijitcom/engine-salon";
 import type { FormKind } from "@handijitcom/engine-salon";
 import { SCHEDULING_RECORD_TYPES } from "@handijitcom/domain-scheduling";
+import { needClient } from "./client-row";
 
 import type { ClientAccount } from "./account";
 import type { Cards } from "./cards";
@@ -67,7 +67,7 @@ const contractClient = (
   world: SalonWorld,
   clientId: string
 ): ContractClient => {
-  const row = world.record(CLIENT.id).get(clientId) as Data;
+  const row = needClient(world, clientId);
   const contact = world.services.party.contacts.get(
     row["contact_id"] as never
   ) as Contact;
@@ -98,11 +98,11 @@ const registerCareOutputs = (
   const one = (sql: string, ...params: string[]): Data =>
     db.prepare(sql).get(...params) as Data;
   const clientName = (clientId: string): string =>
-    (world.record(CLIENT.id).get(clientId) as Data)["name"] as string;
+    needClient(world, clientId)["name"] as string;
   const accountOf = (clientId: string): string =>
-    (world.record(CLIENT.id).get(clientId) as Data)["account_id"] as string;
+    needClient(world, clientId)["account_id"] as string;
   const regionOf = (code: string): string | null =>
-    lists.find("attribute", code)?.label ?? null;
+    lists.labelOf("attribute", code);
 
   // --- What was signed ---------------------------------------------------------------------------
   /** The region and the device of a service in an appointment. */

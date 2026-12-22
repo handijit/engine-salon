@@ -1,7 +1,6 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import { addDays } from "@handijitcom/date";
 import {
-  CLIENT,
   FORM,
   HEALTH_FORMS,
   salonError,
@@ -11,6 +10,7 @@ import type { FormFieldRow, FormKind } from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import type { FormKeeper } from "../form-keeper";
 import { id } from "../input";
@@ -289,9 +289,7 @@ const documentsModule = (
         write: true,
         run: (input) => {
           const form = formOf(input.form);
-          const client = world.record(CLIENT.id).get(input.client);
-          if (client === null)
-            throw salonError("NOT_FOUND", "Müşteri bulunamadı.", "client");
+          const client = needClient(world, input.client);
           if (
             input.appointment !== null &&
             appointmentOf(input.appointment).client !== input.client

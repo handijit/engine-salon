@@ -401,28 +401,31 @@ const productCards = (
       },
     },
   });
-  const remove: RecordService["remove"] = (item) => {
-    const user = data.db
-      .prepare(
-        `SELECT p.name AS name FROM salon_service_recipe r
+  /** Takes a product out; the undo of an import takes its opening stock back first. */
+  const without =
+    (take: RecordService["remove"]): RecordService["remove"] =>
+    (item, previous) => {
+      const user = data.db
+        .prepare(
+          `SELECT p.name AS name FROM salon_service_recipe r
          JOIN product_variant v ON v.id = r.variant_id
          JOIN product_product p ON p.id = r.service_id AND p.deleted_at IS NULL
          WHERE v.product_id = ? AND r.deleted_at IS NULL`
-      )
-      .get(item.id) as { name: string } | undefined;
-    if (user !== undefined)
-      throw salonError(
-        "CONFLICT",
-        `“${user.name}” bu ürünü kullanıyor; önce oradan çıkarın.`
-      );
-    const profile = profileOf(item.id);
-    profiles.remove(profile["id"] as string, profile["version"] as number);
-    record.remove(item);
-  };
+        )
+        .get(item.id) as { name: string } | undefined;
+      if (user !== undefined)
+        throw salonError(
+          "CONFLICT",
+          `“${user.name}” bu ürünü kullanıyor; önce oradan çıkarın.`
+        );
+      const profile = profileOf(item.id);
+      profiles.remove(profile["id"] as string, profile["version"] as number);
+      take(item, previous);
+    };
   return {
     ...record,
-    remove,
-    undoInsert: (item, previous) => remove(item, previous),
+    remove: without(record.remove),
+    undoInsert: without(record.undoInsert),
   };
 };
 

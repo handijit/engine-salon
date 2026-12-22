@@ -317,8 +317,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       const lead = value("lead") as string | null;
       return {
         lead_id: lead,
-        client_id:
-          value("client") ?? (lead === null ? null : needLead(lead).client_id),
+        client_id: value("client") ?? needLead(lead as string).client_id,
         consulted_on: value("consulted_on"),
         staff_id: value("staff"),
         recommended_json: value("recommended") ?? [],

@@ -363,19 +363,20 @@ const createPlanner = ({
       starts: string;
       ends: string;
       minutes: number;
-      name: string;
     }>(
       `SELECT id, service_id AS service, attribute_code AS attribute, service_step_id AS step,
          staff_id AS staff, starts_local AS starts, ends_local AS ends,
-         (julianday(ends_local) - julianday(starts_local)) * 1440 AS minutes,
-         (SELECT name FROM product_product WHERE id = service_id) AS name
+         (julianday(ends_local) - julianday(starts_local)) * 1440 AS minutes
        FROM salon_appointment_step WHERE appointment_id = ? AND deleted_at IS NULL ORDER BY seq`,
       appointment
     );
     const minutesBetween = (from: string, to: string): number =>
       Math.round((Date.parse(`${to}Z`) - Date.parse(`${from}Z`)) / 60_000);
     return rows.map((row, index): LaidStep => {
-      const entry = held.get(row.id);
+      // Only an appointment that holds its time is laid out again.
+      const entry = held.get(row.id) as NonNullable<
+        ReturnType<typeof held.get>
+      >;
       const before = rows[index - 1];
       const own = row.staff === null ? null : resourceOf(row.staff);
       const swap = (id: string): string =>
@@ -386,10 +387,10 @@ const createPlanner = ({
         step: row.step,
         minutes: Math.round(row.minutes),
         gap: before === undefined ? 0 : minutesBetween(before.ends, row.starts),
-        title: entry?.title ?? row.name,
+        title: entry.title as string,
         needs: [
           ...(own === null ? [] : [own]),
-          ...(entry?.resources ?? [])
+          ...entry.resources
             .map((use) => use.resourceId as string)
             .filter((id) => id !== own),
         ].map((id) => ({ as: swap(id), candidates: [swap(id)] })),
@@ -542,7 +543,7 @@ const createPlanner = ({
               customerBusy: busyOf(
                 client,
                 appointment,
-                from.length === 10 ? `${from}T00:00` : from,
+                from,
                 `${lastDay}T00:00`
               ),
             }),
@@ -654,7 +655,7 @@ const createPlanner = ({
               ownerId: entry.id,
               startsAt: entry.startsAt,
               endsAt: entry.endsAt,
-              title: entry.title,
+              title: entry.title as string,
               resources: entry.uses,
             })),
           },

@@ -85,6 +85,8 @@ type Lists = {
     list: ValueListCode,
     code: string
   ) => { id: string; label: string; minutes: number | null } | null;
+  /** The label of a code; null for none, or for one the list no longer has. */
+  readonly labelOf: (list: ValueListCode, code: string) => string | null;
   /**
    * A record service whose rows keep list codes, as its channels need it: entries by their ids.
    */
@@ -296,7 +298,10 @@ const createLists = (data: DataContext): Lists => {
     };
   };
 
-  return { install, record, codeOf, find, named };
+  const labelOf: Lists["labelOf"] = (list, code) =>
+    find(list, code)?.label ?? null;
+
+  return { install, record, codeOf, find, labelOf, named };
 };
 
 export type { ListFields, Lists };

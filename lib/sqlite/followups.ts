@@ -87,7 +87,7 @@ const createFollowups = (world: SalonWorld): Followups => {
     id,
   });
   const regionOf = (code: string): string =>
-    code === "" ? "" : ` (${lists.find("attribute", code)?.label ?? code})`;
+    code === "" ? "" : ` (${lists.labelOf("attribute", code) as string})`;
   /** A client and their account, joined to what names the client. */
   const called = (on: string): string =>
     `salon_client s ON ${on} JOIN party_account c ON c.contact_id = s.contact_id AND c.deleted_at IS NULL`;

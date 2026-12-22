@@ -11,7 +11,6 @@ import type {
 } from "@handijitcom/domain-treasury";
 import type { RecordService, RecordServiceRow } from "@handijitcom/engine-kit";
 import {
-  CLIENT,
   INVOICE,
   omit,
   RECEIPT,
@@ -26,6 +25,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import type { ClientAccount } from "../account";
 import type { SessionBlocker } from "../hooks";
@@ -135,20 +135,18 @@ const billingModule = (
   const { deposits, tips } = receipts;
   const { db } = data;
 
-  const clientOf = (clientId: string): RecordServiceRow => {
-    const row = world.record(CLIENT.id).get(clientId);
-    if (row === null) throw salonError("NOT_FOUND", "Müşteri bulunamadı.");
-    return row;
-  };
-  const clientOfAccount = (accountId: string): string | null =>
+  const clientOf = (clientId: string): RecordServiceRow =>
+    needClient(world, clientId);
+  /** The clients of an account: none when the card is gone. */
+  const clientsOfAccount = (accountId: string): readonly string[] =>
     (
       db
         .prepare(
           `SELECT c.id AS id FROM salon_client c JOIN party_account a ON a.contact_id = c.contact_id
            WHERE a.id = ? AND c.deleted_at IS NULL`
         )
-        .get(accountId) as { id: string } | undefined
-    )?.id ?? null;
+        .all(accountId) as { id: string }[]
+    ).map((row) => row.id);
   const staffName = (staffId: string | null): string | null =>
     staffId === null
       ? null
@@ -698,7 +696,9 @@ const billingModule = (
                 ? treasury.takeBack(movement.id, { reason: why })
                 : returnDeposit(needDeposit(deposit["id"] as string), why);
           if (movement.partyAccountId !== null)
-            receipts.dueByPlan(clientOfAccount(movement.partyAccountId));
+            clientsOfAccount(movement.partyAccountId).forEach(
+              receipts.dueByPlan
+            );
           // A payment of a closed day goes back with a receipt of its own.
           for (const row of back)
             if (row.number !== null)

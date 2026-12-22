@@ -18,6 +18,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import type { Appointments } from "../appointments";
 import type { PlanItem } from "../planner";
@@ -275,7 +276,7 @@ const calendarModule = (
     );
     return scheduling.calendar.days({ from, to }).flatMap(({ date, hours }) =>
       hours.flatMap(({ start, end }) => {
-        const own = (open.get(date) ?? []).filter(
+        const own = (open.get(date) as typeof hours).filter(
           (each) => each.end > start && each.start < end
         );
         const gaps: { startsAt: string; endsAt: string }[] = [];
@@ -322,8 +323,7 @@ const calendarModule = (
       appointment: row,
       phone: (own.client_id === null
         ? null
-        : (world.record("client").get(own.client_id)?.["phone"] ?? null)) as
-        string | null,
+        : needClient(world, own.client_id)["phone"]) as string | null,
       overrideReason: own.override_reason === "" ? null : own.override_reason,
       closeReason:
         (
@@ -350,10 +350,7 @@ const calendarModule = (
             .prepare("SELECT name FROM salon_service_step WHERE id = ?")
             .get(step.service_step_id) as { name: string }
         ).name,
-        attribute:
-          step.attribute_code === ""
-            ? null
-            : (lists.find("attribute", step.attribute_code)?.label ?? null),
+        attribute: lists.labelOf("attribute", step.attribute_code),
         staff: step.staff_id,
         startsAt: step.starts_local,
         endsAt: step.ends_local,
@@ -652,7 +649,7 @@ const calendarModule = (
               .filter(({ resource }) => shown.has(resource))
               .map((block) => ({
                 ...block,
-                badges: badges.get(block.appointment) ?? [],
+                badges: badges.get(block.appointment),
               })),
             away:
               from === to

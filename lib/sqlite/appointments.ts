@@ -4,7 +4,6 @@ import type { Store } from "@handijitcom/data/sqlite";
 import { addMinutes } from "@handijitcom/domain-scheduling";
 import type { AccountId } from "@handijitcom/domain-party";
 import {
-  CLIENT,
   OPEN_STATUSES,
   salonError,
   SERVICE_SET,
@@ -14,6 +13,7 @@ import type {
   AppointmentTransition,
 } from "@handijitcom/engine-salon";
 import { formatDateTr } from "@handijitcom/tr";
+import { needClient } from "./client-row";
 
 import { createPlanner } from "./planner";
 import type { LaidStep, PlanItem, Planner } from "./planner";
@@ -179,12 +179,7 @@ const createAppointments = (world: SalonWorld): Appointments => {
     stepTable.update(id, stepTable.require(id)["version"] as number, values);
   };
 
-  const clientOf = (id: string) => {
-    const row = world.record(CLIENT.id).get(id);
-    if (row === null)
-      throw salonError("NOT_FOUND", "Müşteri bulunamadı.", "client");
-    return row;
-  };
+  const clientOf = (id: string) => needClient(world, id);
 
   const nextMark = (): string => {
     const { date, time } = instantToZonedTime(new Date(clock.now()));

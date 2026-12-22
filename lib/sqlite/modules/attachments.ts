@@ -41,8 +41,7 @@ const attachmentsModule = ({
               after: "after",
             }).map((pair) => ({
               ...pair,
-              label:
-                lists.find("photo_angle", pair.angle ?? "")?.label ?? "Açısız",
+              label: lists.labelOf("photo_angle", pair.angle),
             })),
             // What a new photo may be taken from: the files keep the codes.
             angles: data.db

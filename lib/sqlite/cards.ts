@@ -1,8 +1,9 @@
 import type { Answer, Field } from "@handijitcom/domain-dynamic-form";
 import { prefillAnswers, printAnswers } from "@handijitcom/domain-dynamic-form";
 import { createStore } from "@handijitcom/data/sqlite";
-import { CARD_TEMPLATE, CLIENT, salonError } from "@handijitcom/engine-salon";
+import { CARD_TEMPLATE, salonError } from "@handijitcom/engine-salon";
 import { formatQuantity } from "@handijitcom/app-kit";
+import { needClient } from "./client-row";
 
 import type { FormKeeper } from "./form-keeper";
 import { SALON_TABLE } from "./schema";
@@ -216,8 +217,7 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
   const write: Cards["write"] = (input) => {
     const kept = input.card === null ? null : need(input.card);
     const row = template(input.template);
-    if (world.record(CLIENT.id).get(input.client) === null)
-      throw salonError("NOT_FOUND", "Müşteri bulunamadı.", "client");
+    needClient(world, input.client);
     if (kept !== null && kept.dynamicform_response_id === null)
       throw salonError(
         "WRONG_STATUS",
@@ -330,7 +330,7 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
           row.response === null ? null : keeper.read(row.response);
         return {
           ...(raw as object),
-          region: lists.find("attribute", row.attribute)?.label ?? null,
+          region: lists.labelOf("attribute", row.attribute),
           materials: (JSON.parse(row.materials) as Material[]).map(materialOf),
           answers:
             response === null
@@ -375,7 +375,7 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
         template: row.template,
         name: row.name,
         attribute,
-        region: lists.find("attribute", attribute)?.label ?? null,
+        region: lists.labelOf("attribute", attribute),
         isRequired,
         card: (written?.["id"] ?? null) as string | null,
       });

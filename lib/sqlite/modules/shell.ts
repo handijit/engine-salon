@@ -88,19 +88,19 @@ const shellModule = (
           settings.save(SETUP_SETTING, chosen);
           setup(
             <T>(channel: string, input?: unknown): T => {
-              const answer = ops[channel]?.(input) as
-                | { readonly ok?: boolean; readonly message?: string }
-                | undefined;
-              if (answer?.ok === false)
+              const answer = ops[channel]?.(input) as {
+                readonly ok?: boolean;
+                readonly message?: string;
+                readonly row?: unknown;
+                readonly value?: unknown;
+              };
+              if (answer.ok === false)
                 throw salonError(
                   "INVALID",
                   `${channel}: ${String(answer.message)}`
                 );
-              return (
-                typeof answer === "object" && "value" in answer
-                  ? answer.value
-                  : answer
-              ) as T;
+              // A record answers with its row, an operation with its value.
+              return (answer.row ?? answer.value ?? answer) as T;
             },
             { chosen, today: clock.today() }
           );

@@ -19,6 +19,7 @@ const STOCK_SOURCES: Readonly<Record<string, string>> = Object.freeze({
   [USE]: "Hizmette kullanıldı",
   "salon.receipt_line": "Satış",
   "salon.goods": "Mal kabul",
+  "salon.opening": "Açılış stoğu",
   "salon.count": "Sayım",
 });
 
@@ -380,7 +381,7 @@ const createMaterials = (world: SalonWorld): Materials => {
           movements.map(({ movementId, source }) => [
             movementId,
             {
-              label: STOCK_SOURCES[source.type] ?? "Elle giriş",
+              label: STOCK_SOURCES[source.type] as string,
               type: source.type,
               id: source.id,
             },

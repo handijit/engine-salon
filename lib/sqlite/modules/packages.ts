@@ -2,12 +2,10 @@ import { addDays, daysBetween } from "@handijitcom/date";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   APPOINTMENT_STATUSES,
-  CLIENT,
   MAX_SESSIONS,
   PACKAGE,
   PACKAGE_TEMPLATE,
   salonError,
-  SALON_RECORD_TYPES,
 } from "@handijitcom/engine-salon";
 import {
   inClause,
@@ -16,6 +14,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { needClient } from "../client-row";
 
 import { day, id, reason } from "../input";
 import { ownerOf, packageStatusSql, SESSION } from "../packages";
@@ -182,9 +181,10 @@ const packagesModule = (
       .all(packageId)
       .map((row) => ({
         ...(row as Record<string, unknown>),
-        region:
-          lists.find("attribute", (row as { attribute: string }).attribute)
-            ?.label ?? null,
+        region: lists.labelOf(
+          "attribute",
+          (row as { attribute: string }).attribute
+        ),
         statusLabel:
           APPOINTMENT_STATUSES.find(
             ({ value }) => value === (row as { status: string | null }).status
@@ -199,12 +199,9 @@ const packagesModule = (
         ...(to === undefined ? {} : { to }),
       })
       .flatMap((line) => {
-        if (line.sourceType !== SALON_RECORD_TYPES.package) return [];
         const row = packages.need(line.sourceId as string);
         if (row.status !== "active") return [];
-        const card = world.record(CLIENT.id).get(row.client_id) as Readonly<
-          Record<string, unknown>
-        >;
+        const card = needClient(world, row.client_id);
         return [
           {
             id: line.id as string,

@@ -20,7 +20,6 @@ type FormKeeper = {
   ) => { readonly id: string; readonly isChanged: boolean };
   readonly rowsOf: (templateId: string) => readonly FormFieldRow[];
   readonly fieldsOf: (templateId: string) => readonly Field[];
-  readonly remove: (templateId: string) => void;
   /** Fills a form of a client, or changes one that was filled; every required field answered. */
   readonly answer: (input: {
     readonly template: string;
@@ -68,10 +67,6 @@ const createFormKeeper = ({
     },
     rowsOf: (templateId) => fromFormFields(need(templateId).fields),
     fieldsOf: (templateId) => inForce(templateId).fields,
-    remove: (templateId) => {
-      const { id, version } = need(templateId);
-      templates.remove(id, version);
-    },
     answer: ({ template, response, client, values }) => {
       const stored =
         response === null

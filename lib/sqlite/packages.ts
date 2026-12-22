@@ -7,13 +7,12 @@ import type { Kurus, Qty4 } from "@handijitcom/decimal";
 import type { PlanLine } from "@handijitcom/domain-billing-schedule";
 import type { AccountId } from "@handijitcom/domain-party";
 import {
-  CLIENT,
   ENDING_DAYS,
   ENDING_SESSIONS,
   salonError,
   SALON_RECORD_TYPES,
 } from "@handijitcom/engine-salon";
-import type { RecordServiceRow } from "@handijitcom/engine-kit";
+import { needClient } from "./client-row";
 
 import { SALON_TABLE } from "./schema";
 import type { SalonWorld } from "./world";
@@ -172,7 +171,7 @@ const createPackages = (world: SalonWorld): Packages => {
     name:
       line.attribute === ""
         ? serviceName
-        : `${serviceName} (${lists.find("attribute", line.attribute)?.label ?? line.attribute})`,
+        : `${serviceName} (${lists.labelOf("attribute", line.attribute) as string})`,
   });
   const linesOf = (packageId: string) =>
     (
@@ -217,11 +216,7 @@ const createPackages = (world: SalonWorld): Packages => {
   };
 
   const create = (input: NewPackage): string => {
-    const card = world
-      .record(CLIENT.id)
-      .get(input.client) as RecordServiceRow | null;
-    if (card === null)
-      throw salonError("NOT_FOUND", "Müşteri bulunamadı.", "client");
+    needClient(world, input.client);
     const keys = new Set(
       input.lines.map(({ service, attribute }) => `${service}|${attribute}`)
     );
@@ -397,9 +392,7 @@ const createPackages = (world: SalonWorld): Packages => {
   };
 
   const planOf = (row: PackageRow, total: number) => ({
-    accountId: (world.record(CLIENT.id).get(row.client_id) as RecordServiceRow)[
-      "account_id"
-    ] as AccountId,
+    accountId: needClient(world, row.client_id)["account_id"] as AccountId,
     sourceType: SALON_RECORD_TYPES.package,
     sourceId: row.id,
     name: row.name,

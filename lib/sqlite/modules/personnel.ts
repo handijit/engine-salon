@@ -1,5 +1,5 @@
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
-import { OUTPUT_NAMES, salonError } from "@handijitcom/engine-salon";
+import { OUTPUT_NAMES } from "@handijitcom/engine-salon";
 import { staffStatementTemplate } from "@handijitcom/domain-employee";
 import { staffAccountOps } from "@handijitcom/domain-employee/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -16,11 +16,8 @@ const personnelModule = (
   outputs.register({
     code: "staff-statement",
     layouts: { A4: staffStatementTemplate({ key: "salon.staff-statement" }) },
-    title: (staffId) => {
-      const card = employee.staff.get(staffId as never);
-      if (card === null) throw salonError("NOT_FOUND", "Çalışan bulunamadı.");
-      return `${OUTPUT_NAMES["staff-statement"] as string} ${card.name}`;
-    },
+    title: (staffId) =>
+      `${OUTPUT_NAMES["staff-statement"] as string} ${(employee.staff.get(staffId as never) as { name: string }).name}`,
     data: (staffId, company, { month }) => {
       const statement = account.statement(
         staffId,
@@ -36,7 +33,7 @@ const personnelModule = (
         ...statement,
         person: {
           ...statement.person,
-          title: lists.find("staff_role", role)?.label ?? "",
+          title: lists.labelOf("staff_role", role),
         },
       };
     },

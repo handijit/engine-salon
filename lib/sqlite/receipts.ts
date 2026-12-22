@@ -12,7 +12,6 @@ import type {
 } from "@handijitcom/domain-commercial-document";
 import type { AccountId, MovementId } from "@handijitcom/domain-party";
 import type { Movement, MovementListRow } from "@handijitcom/domain-treasury";
-import type { RecordServiceRow } from "@handijitcom/engine-kit";
 import {
   CLIENT,
   REFUND_SLIP,
@@ -21,6 +20,7 @@ import {
   SALON_RECORD_TYPES,
   SERVICE,
 } from "@handijitcom/engine-salon";
+import { needClient } from "./client-row";
 
 import type { ClientAccount } from "./account";
 import type { Appointments } from "./appointments";
@@ -284,7 +284,7 @@ const createReceipts = (
     if (client === null)
       return { accountId: null, party: { name: walkInName } };
     // The record's save checked that the client is there. The party printed on it is the client's card as it is now (`partyOf`).
-    const row = world.record(CLIENT.id).get(client) as RecordServiceRow;
+    const row = needClient(world, client);
     return { accountId: row["account_id"] as string };
   };
 
@@ -826,7 +826,6 @@ const createReceipts = (
     })) {
       const receiptId = packages.receiptOf(row["id"] as string) as string;
       const receipt = need(receiptId);
-      if (receipt.status === "open") continue;
       const debt = account
         .openDebts(accountOf(receipt) as string)
         .find((each) => each.receipt === receiptId);
