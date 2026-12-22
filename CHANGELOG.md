@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A payment's window offers "Geri al" only when it can be taken back: a deposit spent or forfeited, what
+  a refund gave back and the payment of a receipt without a client no longer show a button that is
+  always refused.
+
 ## [1.0.2] - 2026-12-23
 
 ### Fixed

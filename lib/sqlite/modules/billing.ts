@@ -281,6 +281,21 @@ const billingModule = (
   };
 
   // --- Reading ---------------------------------------------------------------------------------
+  /**
+   * Whether `billing.collect.reverse` takes it: not a deposit spent or forfeited, not what a refund
+   * gave back, nor the payment of a receipt without a client (nobody would owe it).
+   */
+  const isTakeable = (row: MovementListRow): boolean => {
+    const { sourceType, sourceId } = treasury.getMovement(row.id);
+    if (sourceType === SALON_RECORD_TYPES.deposit)
+      return deposits.require(sourceId as string)["status"] === "held";
+    if (sourceType !== SALON_RECORD_TYPES.receipt || row.kind === "tip")
+      return true;
+    return (
+      row.kind === "collection" &&
+      receipts.need(sourceId as string).client_id !== null
+    );
+  };
   const paymentView = (row: MovementListRow) => ({
     id: row.id,
     number: row.number,
@@ -290,7 +305,7 @@ const billingModule = (
     currency: row.currency,
     date: row.date,
     accountName: row.accountName,
-    undo: row.undo,
+    undo: isTakeable(row) ? row.undo : null,
     isTakenBack: row.reversedBy !== null || row.takenBackBy !== null,
   });
   /** What moved for a receipt; a line taken back shows as taken back, its counter-line does not. */
