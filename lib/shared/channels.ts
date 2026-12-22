@@ -5,6 +5,9 @@ import {
 } from "@handijitcom/engine-kit";
 import type { ChannelAccess } from "@handijitcom/engine-kit";
 
+import { commissionPeriodOperations } from "@handijitcom/domain-commission";
+import { staffAccountOperations } from "@handijitcom/domain-employee";
+
 import { RECORDS, SERVICE_RECORDS } from "./records";
 
 /** The outputs main asks the data process for, never a page. */
@@ -13,6 +16,9 @@ const SALON_OUTPUT_CHANNELS = Object.freeze([
   "outputs.merge",
   "outputs.excel",
 ] as const);
+
+/** What the scheduler runs (section 5.3), never a page. */
+const SALON_JOB_CHANNELS = Object.freeze(["personnel.rent.accrue"] as const);
 
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
@@ -119,6 +125,8 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "treasury.session.read": "write",
     "treasury.session.close": "write",
     "treasury.session.list": "read",
+    ...staffAccountOperations("personnel", { rent: true }),
+    ...commissionPeriodOperations(),
     "dashboard.today": "read",
     "dashboard.report.list": "read",
     "dashboard.report.get": "read",
@@ -130,7 +138,16 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
 const SALON_CHANNELS = engineChannels({
   records: [...RECORDS, ...SERVICE_RECORDS],
   operations: { ...ENGINE_KIT_OPERATIONS, ...SALON_OPERATIONS },
-  internal: [...ENGINE_KIT_INTERNAL_CHANNELS, ...SALON_OUTPUT_CHANNELS],
+  internal: [
+    ...ENGINE_KIT_INTERNAL_CHANNELS,
+    ...SALON_OUTPUT_CHANNELS,
+    ...SALON_JOB_CHANNELS,
+  ],
 });
 
-export { SALON_CHANNELS, SALON_OPERATIONS, SALON_OUTPUT_CHANNELS };
+export {
+  SALON_CHANNELS,
+  SALON_JOB_CHANNELS,
+  SALON_OPERATIONS,
+  SALON_OUTPUT_CHANNELS,
+};

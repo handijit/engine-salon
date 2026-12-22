@@ -1,3 +1,4 @@
+import { EMPLOYEE_RECORD_TYPES } from "@handijitcom/domain-employee";
 import { REPORT_GROUPS, salonReports } from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
@@ -57,6 +58,8 @@ const dashboardModule = ({
             })
             .rows.filter(
               (row) =>
+                // A rent the staff paid is no sale.
+                row.sourceType !== EMPLOYEE_RECORD_TYPES.ledgerEntry &&
                 row.reversalOf === null &&
                 row.reversedBy === null &&
                 row.takenBackBy === null

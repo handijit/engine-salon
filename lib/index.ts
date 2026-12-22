@@ -1,5 +1,6 @@
 export {
   SALON_CHANNELS,
+  SALON_JOB_CHANNELS,
   SALON_OPERATIONS,
   SALON_OUTPUT_CHANNELS,
 } from "./shared/channels";
@@ -43,6 +44,7 @@ export * from "./shared/records/billing";
 export * from "./shared/records/calendar";
 export * from "./shared/records/cards";
 export * from "./shared/records/catalog";
+export * from "./shared/records/commission";
 export * from "./shared/records/documents";
 export * from "./shared/records/packages";
 export * from "./shared/records/party";

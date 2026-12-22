@@ -333,8 +333,7 @@ const productCards = (
           stock.policies.get(variant, materials.warehouse())?.minQty ?? null;
         return {
           critical,
-          below_critical:
-            critical !== null && stock.onHand(variant) < critical,
+          below_critical: critical !== null && stock.onHand(variant) < critical,
           opening: null,
           stock_kind: row["stock_kind"],
           content_qty: row["content_qty"],

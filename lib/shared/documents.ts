@@ -52,6 +52,9 @@ const SALON_RECORD_TYPES = Object.freeze({
   consultation: "salon.consultation",
   eventFile: "salon.event_file",
   rent: "salon.rent_charge",
+  /** A person's part of a receipt line, and of the money that came in for it in a period. */
+  split: "salon.commission_split",
+  collected: "salon.collected",
   staff: "employee.staff",
   service: "salon.service",
   product: "product.product",
