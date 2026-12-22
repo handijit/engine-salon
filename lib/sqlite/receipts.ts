@@ -1118,6 +1118,7 @@ const createReceipts = (
   hooks.events.on("salon.package.sold", ({ packageId }) => {
     const row = packages.need(packageId);
     const receipt = openNew(row.client_id, "");
+    packages.soldOn(packageId, receipt.id);
     for (const line of packages.linesOf(packageId)) {
       const { vatRate } = itemOf({
         kind: "service",

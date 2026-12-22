@@ -11,6 +11,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
+import { useBusy } from "../kit";
 import type { Route } from "../routes";
 
 type Invoice = SalesInvoiceRow & {
@@ -26,6 +27,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const navigation = useNavigation<Route>();
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
+  const { isBusy, during } = useBusy();
   const act = async (work: () => Promise<void>): Promise<void> => {
     try {
       await work();
@@ -99,15 +101,18 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
           ? {
               label: "Faturayı kes",
               isWrite: true,
+              isLoading: isBusy,
               onClick: () =>
-                void act(async () => {
-                  await call("billing.invoice.issue", {
-                    invoice: id,
-                    version: invoice.version,
-                  });
-                  toast.success("Fatura kesildi.");
-                  setRound(round + 1);
-                }),
+                void act(() =>
+                  during(async () => {
+                    await call("billing.invoice.issue", {
+                      invoice: id,
+                      version: invoice.version,
+                    });
+                    toast.success("Fatura kesildi.");
+                    setRound(round + 1);
+                  })
+                ),
             }
           : null
       }

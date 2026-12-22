@@ -33,6 +33,7 @@ type PackageRow = {
   readonly first_due_on: string | null;
   readonly status: "active" | "refunded" | "cancelled";
   readonly billingschedule_plan_id: string | null;
+  readonly sale_receipt_id: string | null;
   readonly note: string;
 };
 
@@ -113,6 +114,8 @@ type Packages = {
   readonly layOut: (packageId: string, unpaid: number) => void;
   /** The receipt a package was sold with; none for one sold before the program. */
   readonly receiptOf: (packageId: string) => string | null;
+  /** Writes the receipt it is sold with. */
+  readonly soldOn: (packageId: string, receiptId: string) => void;
   readonly close: (packageId: string, status: "refunded" | "cancelled") => void;
   /** Takes back a package an import added; one with a session used stays. */
   readonly takeBack: (packageId: string) => void;
@@ -419,14 +422,16 @@ const createPackages = (world: SalonWorld): Packages => {
     (
       db
         .prepare(
-          `SELECT r.id AS id FROM salon_receipt r JOIN salon_receipt_line x ON x.receipt_id = r.id
-           JOIN salon_package_line l ON l.id = x.source_id
-           WHERE x.source_type = ? AND l.package_id = ? AND r.kind = 'sale'
-             AND r.deleted_at IS NULL AND x.deleted_at IS NULL LIMIT 1`
+          `SELECT r.id AS id FROM salon_package p JOIN salon_receipt r ON r.id = p.sale_receipt_id
+           WHERE p.id = ? AND r.deleted_at IS NULL`
         )
-        .get(SALON_RECORD_TYPES.packageLine, packageId) as
-        { id: string } | undefined
+        .get(packageId) as { id: string } | undefined
     )?.id ?? null;
+  const soldOn: Packages["soldOn"] = (packageId, receiptId) => {
+    table.update(packageId, need(packageId).version, {
+      sale_receipt_id: receiptId,
+    });
+  };
 
   const close: Packages["close"] = (packageId, status) => {
     for (const { entitlement } of linesOf(packageId))
@@ -520,6 +525,7 @@ const createPackages = (world: SalonWorld): Packages => {
     linesOf,
     need,
     receiptOf,
+    soldOn,
     refresh,
     table,
     takeBack,

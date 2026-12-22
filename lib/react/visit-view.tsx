@@ -37,7 +37,7 @@ import { DepositDialog } from "./dialogs/deposit";
 import { Message, visitAsks } from "./dialogs/message";
 import { TransitionDialog } from "./dialogs/transition";
 import type { Change } from "./dialogs/transition";
-import { act, useOpen } from "./kit";
+import { act, useBusy, useOpen } from "./kit";
 import type { Route } from "./routes";
 import { timeOf } from "./visit";
 import type { VisitDetail, VisitStep } from "./visit";
@@ -100,6 +100,7 @@ const useVisit = (
   const navigation = useNavigation<Route>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [round, setRound] = useState(0);
+  const { isBusy, during } = useBusy();
   const load = useLoad(async () => {
     const [detail, forms] = await Promise.all([
       call<VisitDetail>("calendar.appointment.detail", { appointment: id }),
@@ -119,7 +120,7 @@ const useVisit = (
     run: (override: string | null) => Promise<unknown>
   ): Promise<void> => {
     try {
-      await run(null);
+      await during(() => run(null));
       changed();
     } catch (cause) {
       if (
@@ -143,9 +144,9 @@ const useVisit = (
       const receipt =
         visit?.receipt ??
         (
-          await call<{ id: string }>("billing.receipt.open", {
-            appointment: id,
-          })
+          await during(() =>
+            call<{ id: string }>("billing.receipt.open", { appointment: id })
+          )
         ).id;
       navigation.navigate({ view: "receipt", id: receipt });
     });
@@ -166,14 +167,17 @@ const useVisit = (
   const write = (label: string, onClick: () => void): RecordNextStep => ({
     label,
     isWrite: true,
+    isLoading: isBusy,
     onClick,
   });
   // An alert that must be read is marked so before the visit starts.
   const unread = visit.missing.filter(({ kind }) => kind === "alert");
   const read = (): void =>
     void act(async () => {
-      for (const { id: alert } of unread)
-        await call("party.alert.ack", { alert, appointment: id });
+      await during(async () => {
+        for (const { id: alert } of unread)
+          await call("party.alert.ack", { alert, appointment: id });
+      });
       changed();
     });
   const nextStep: RecordNextStep =

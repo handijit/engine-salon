@@ -1,10 +1,10 @@
 // The parts every program shares, driven in the built host as a user does.
 import { readdirSync } from "node:fs";
 
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 
 import { choose, menu, openRow, settings } from "./drive";
-import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 
 test("the shared parts work in the built host", async () => {
   const { app, page } = await launchHost();

@@ -1,11 +1,11 @@
 // The acceptance scenarios (engine document section 9) a user walks through screens the click
 // budgets do not reach: what stops a visit, a day end or an e-document, and how it is put right.
 // The days they skip (a later term, eleven days on) are the unit scenarios'.
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { qaFolder } from "@handijitcom/qa";
+import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import {
@@ -25,7 +25,7 @@ import {
   settings,
   tab,
 } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** One scenario on a sample of its own, with no internet (S15). */
 const scenario = (
@@ -155,7 +155,7 @@ scenario("S09: a visit waits for the form its service needs", async (page) => {
 scenario(
   "S11: a list of applications comes in once each and one becomes a package",
   async (page, app) => {
-    const file = join(mkdtempSync(join(tmpdir(), "leads-")), "basvurular.csv");
+    const file = join(qaFolder("qa-leads-"), "basvurular.csv");
     const rows = [
       "Ad;Telefon;Geliş",
       ...Array.from(
@@ -296,7 +296,7 @@ scenario(
     await menu(page, "Kasa");
     await tab(page, /^Faturalar/);
     await openRow(page, /Selin Arslan/);
-    const file = join(mkdtempSync(join(tmpdir(), "invoice-")), "fatura.xml");
+    const file = join(qaFolder("qa-invoice-"), "fatura.xml");
     await answerDialogs(app, { open: file, save: file });
     await button(page, "e-Fatura XML olarak kaydet").click();
     await expect.poll(() => existsSync(file)).toBe(true);
@@ -361,5 +361,23 @@ scenario(
     await slowDown(app);
     await button(page, "İmzalandı olarak kaydet").click();
     await goesOn(page, /kaydedildi\.$/);
+  }
+);
+
+scenario(
+  "a double click moves a visit on once, and the step says that it is under way",
+  async (page, app) => {
+    await menu(page, "Takvim");
+    await button(page, /Derya Öztürk/).click();
+    await button(page, "Geldi").dblclick({ delay: 40 });
+    await page.waitForTimeout(500);
+    await expect(button(page, "Başlat")).toBeEnabled();
+    await button(page, "Randevuyu aç").click();
+    await slowDown(app);
+    await button(page, "Başlat").dblclick({ delay: 40 });
+    await expect(button(page, "Başlat")).toBeDisabled();
+    await expect(button(page, "Tamamla")).toBeEnabled();
+    await page.waitForTimeout(700);
+    await expect(button(page, "Tamamla")).toBeEnabled();
   }
 );

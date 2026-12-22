@@ -1,11 +1,11 @@
 // The salon's own day, driven in the built host as a user does (program-docs ux/salon.md section 4):
 // a client, a service sale with a split payment, a debt collected and taken back, two cards of one
 // person made one, and the day end.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { menu, openRow } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" });

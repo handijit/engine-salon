@@ -215,6 +215,23 @@ const act = async (work: () => Promise<unknown>): Promise<boolean> => {
   }
 };
 
+/** Whether a page's step is under way: its button says so and waits for the answer. */
+const useBusy = (): {
+  readonly isBusy: boolean;
+  readonly during: <T>(work: () => Promise<T>) => Promise<T>;
+} => {
+  const [isBusy, setIsBusy] = useState(false);
+  const during = async <T,>(work: () => Promise<T>): Promise<T> => {
+    setIsBusy(true);
+    try {
+      return await work();
+    } finally {
+      setIsBusy(false);
+    }
+  };
+  return { isBusy, during };
+};
+
 /** The rows of a value list (`core.<list>`), for a choice. */
 const useValues = (
   channel: string
@@ -248,6 +265,7 @@ export {
   METHOD_LABELS,
   METHOD_OF,
   receiptBadge,
+  useBusy,
   useOpen,
   useWizardSave,
   useStaff,

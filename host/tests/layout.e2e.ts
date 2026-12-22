@@ -1,10 +1,10 @@
 // What the eye catches in a full window and a unit test cannot: a dialog whose lines are cut, a
 // visit in the calendar with half a line. On the sample, whose records hold lines of every kind.
-import { expect, test } from "@playwright/test";
+import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { button, dialog, leaveTo, menu, more, openRow, tab } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** A cell a value is written in is not narrower than this, but for a tick, a count or an hour. */
 const NARROWEST = 60;

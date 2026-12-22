@@ -11,7 +11,6 @@ import {
   runQa,
 } from "@handijitcom/qa";
 import type { QaPage } from "@handijitcom/qa";
-import { test } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
@@ -23,7 +22,7 @@ import {
   openRow,
   settings,
 } from "./drive";
-import { launchHost, launchReadOnlyHost, passFirstStart } from "./launch";
+import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
@@ -285,7 +284,15 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Başvuru",
       open: opening("Takip", /Merve Kılıç/, /^Başvurular/),
-      dialogs: [more("Ön görüşme yaz"), more("Düzenle"), more("Kaybedildi")],
+      dialogs: [
+        more("Ön görüşme yaz"),
+        more("Düzenle"),
+        more("Kaybedildi"),
+        {
+          name: "Ön görüşme",
+          open: (page: QaPage) => openRow(asPage(page), /Fiyat/),
+        },
+      ],
     },
     {
       name: "Paketler",
@@ -347,6 +354,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Ürün",
       open: opening("Ürün ve stok", /Onarıcı şampuan/, /^Ürünler/),
+      dialogs: [more("Düzenle"), more("Kullanım ve öneri")],
     },
     {
       name: "Mal kabul",
@@ -372,6 +380,9 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       tabs: ["Hesap", "Prim", "Bilgiler"],
       dialogs: [
         dialog("Ödeme yap"),
+        more("Düzenle"),
+        more("Çalışma saatleri ve yetkinlikler"),
+        more("Kazanç modeli"),
         more("Masraf ekle"),
         more("Düzeltme yaz"),
         more("İzin yaz"),
@@ -524,6 +535,27 @@ for (let from = 0; from < ALL.length; from += GROUP) {
     assertQaPassed(report);
   });
 }
+
+// Every field of every dialog, written in the moment it opens: nothing typed is lost.
+test("QA typing", async () => {
+  test.setTimeout(30 * 60_000);
+  const { app, page } = await launchHost();
+  page.setDefaultTimeout(15_000);
+  await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
+  const qa = defineQa({
+    app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
+    allow,
+    routes: ALL,
+    viewports: [{ width: 1280, height: 800 }],
+    themes: ["light"],
+  });
+  const report = await runQa(page, qa, {
+    out: join(import.meta.dirname, "../qa-report/typing"),
+    checks: ["typing"],
+  });
+  await app.close();
+  assertQaPassed(report);
+});
 
 test("QA guided tours", async () => {
   test.setTimeout(10 * 60_000);

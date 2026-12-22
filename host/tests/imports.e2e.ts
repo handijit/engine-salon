@@ -1,14 +1,14 @@
 // Every kind of Ayarlar › İçe ve dışa aktarma taken to its end in the real program, from a .csv and
 // from an .xlsx: the preview, the rows on their own list, then taken back.
-import { mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeXlsx } from "@handijitcom/data/sheet";
-import { expect, test } from "@playwright/test";
+import { qaFolder } from "@handijitcom/qa";
+import { expect } from "@playwright/test";
 
 import { answerDialogs, button, menu, said, settings, tab } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 type Kind = {
   /** The kind's name in the first step. */
@@ -88,7 +88,7 @@ const typed = (text: string): Date | number | string => {
 for (const type of ["csv", "xlsx"] as const)
   test(`every kind of import comes in from a .${type} and is taken back`, async () => {
     test.setTimeout(5 * 60_000);
-    const folder = mkdtempSync(join(tmpdir(), "imports-"));
+    const folder = qaFolder("qa-imports-");
     const { app, page } = await launchHost();
     page.setDefaultTimeout(10_000);
     await passFirstStart(page, { company: "Işıl Kuaför", isSample: true });

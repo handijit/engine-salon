@@ -1,11 +1,10 @@
 // The main tasks of a hairdresser and a beauty centre, on the sample, each inside its budget of
 // clicks (program-docs ux/salon.md section 4), on a computer without internet (S15). Keys are free:
 // what counts is reaching for the mouse.
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { qaFolder } from "@handijitcom/qa";
+import { expect } from "@playwright/test";
 import type { ElectronApplication, Page } from "@playwright/test";
 
 import {
@@ -26,7 +25,7 @@ import {
   tab,
   written,
 } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 /** The presses of the mouse a task takes. */
 const within = async (
@@ -306,7 +305,7 @@ task(
     ).toHaveCount(2);
   },
   async (page, app) => {
-    const desk = mkdtempSync(join(tmpdir(), "photo-"));
+    const desk = qaFolder("qa-photo-");
     await menu(page, "Müşteriler");
     await openRow(page, /Ceren Aktaş/);
     await tab(page, /^Fotoğraflar/);
@@ -365,7 +364,7 @@ task(
     await said(page, /kaydedildi/);
   },
   async (page, app) => {
-    const file = join(mkdtempSync(join(tmpdir(), "invoice-")), "fatura.xml");
+    const file = join(qaFolder("qa-invoice-"), "fatura.xml");
     await company(page);
     await answerDialogs(app, { open: file, save: file });
     await menu(page, "Müşteriler");

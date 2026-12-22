@@ -40,7 +40,7 @@ import { PayDialog } from "../dialogs/pay";
 import { PaymentDialog } from "../dialogs/payment";
 import type { Payment } from "../dialogs/payment";
 import { RefundDialog } from "../dialogs/refund";
-import { METHOD_LABELS, receiptBadge, useOpen } from "../kit";
+import { METHOD_LABELS, receiptBadge, useBusy, useOpen } from "../kit";
 import { quantityText } from "../receipt";
 import type { ReceiptDetail, ReceiptLine } from "../receipt";
 import type { Route } from "../routes";
@@ -180,6 +180,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
     load.reload();
   };
 
+  const { isBusy, during } = useBusy();
   const act = async (work: () => Promise<void>): Promise<void> => {
     try {
       await work();
@@ -190,20 +191,22 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
   };
   /** Fatura kes: prepared and issued at once; what stops it is shown on the draft's page. */
   const invoice = (): void =>
-    void act(async () => {
-      const made = await call<{ id: string; version: number }>(
-        isSale ? "billing.invoice.draft" : "billing.invoice.return",
-        { receipt: id }
-      );
-      await call("billing.invoice.issue", {
-        invoice: made.id,
-        version: made.version,
-      }).then(
-        () => toast.success("Fatura kesildi."),
-        (cause: unknown) => toast.error(sayError(cause))
-      );
-      navigation.navigate({ view: "invoice", id: made.id });
-    });
+    void act(() =>
+      during(async () => {
+        const made = await call<{ id: string; version: number }>(
+          isSale ? "billing.invoice.draft" : "billing.invoice.return",
+          { receipt: id }
+        );
+        await call("billing.invoice.issue", {
+          invoice: made.id,
+          version: made.version,
+        }).then(
+          () => toast.success("Fatura kesildi."),
+          (cause: unknown) => toast.error(sayError(cause))
+        );
+        navigation.navigate({ view: "invoice", id: made.id });
+      })
+    );
   /** Pays a service with a session of the client's package, or with money again. */
   const cover = (line: ReceiptLine, packageLine: string | null): void =>
     void act(async () => {
@@ -250,6 +253,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
       ? {
           label: isSale ? "Fatura kes" : "İade faturası kes",
           isWrite: true,
+          isLoading: isBusy,
           onClick: invoice,
         }
       : null;

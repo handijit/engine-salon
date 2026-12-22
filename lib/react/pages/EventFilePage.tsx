@@ -31,7 +31,7 @@ import { useState } from "react";
 
 import { useSalon } from "../context";
 import { DepositDialog } from "../dialogs/deposit";
-import { act, useOpen, useValues } from "../kit";
+import { act, useOpen, useValues, useBusy } from "../kit";
 import type { Route } from "../routes";
 import { timeOf, visitBadge } from "../visit";
 import { eventBadge } from "./PackagesPage";
@@ -103,6 +103,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const kinds = useValues("core.event-kind");
+  const { isBusy, during } = useBusy();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(
     () => call<EventDetail>("leads.event.detail", { event: id }),
@@ -132,10 +133,11 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
   const planStep = {
     label: planned.length === 0 ? "Takvime yaz" : "Takvimi güncelle",
     isWrite: true,
+    isLoading: isBusy,
     onClick: () =>
       void act(async () => {
         try {
-          await plan(null);
+          await during(() => plan(null));
         } catch (cause) {
           // Something stands in the way: a reason written goes past it.
           setDialog("override");
@@ -151,11 +153,13 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
   const toTill = {
     label: "Kasaya gönder",
     isWrite: true,
+    isLoading: isBusy,
     onClick: () =>
       void act(async () => {
-        const { id: receipt } = await call<{ id: string }>(
-          "billing.receipt.open",
-          { appointment: planned[0]?.appointment?.id }
+        const { id: receipt } = await during(() =>
+          call<{ id: string }>("billing.receipt.open", {
+            appointment: planned[0]?.appointment?.id,
+          })
         );
         navigation.navigate({ view: "receipt", id: receipt });
       }),

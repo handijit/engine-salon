@@ -35,7 +35,7 @@ import { useState } from "react";
 
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
-import { act, LIST_LIMIT, useOpen, useValues } from "../kit";
+import { act, LIST_LIMIT, useOpen, useValues, useBusy } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
 import { leadBadge } from "./FollowupsPage";
@@ -111,6 +111,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
   const open = useOpen();
   const channels = useValues("core.source-channel");
   const objections = useValues("core.objection");
+  const { isBusy, during } = useBusy();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const load = useLoad(async () => {
     const [lead, talks, services] = await Promise.all([
@@ -144,15 +145,16 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
   /** Sells or books for the client of the application; one is made of it when there is none. */
   const asClient = (then: (client: string) => void): void =>
     void act(async () => {
-      const { client } = await call<{ client: string }>("leads.lead.client", {
-        lead: id,
-      });
+      const { client } = await during(() =>
+        call<{ client: string }>("leads.lead.client", { lead: id })
+      );
       load.reload();
       then(client);
     });
   const sell = {
     label: `${term("package")} sat`,
     isWrite: true,
+    isLoading: isBusy,
     onClick: () =>
       asClient((client) =>
         navigation.navigate({ view: "package-sell", client })

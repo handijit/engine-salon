@@ -15,6 +15,42 @@ type SalonSampleScript = SampleScript<{ readonly chosen: readonly string[] }>;
 
 const LOAD = "sample.load";
 
+/** The rows a record's page cannot be opened, or read whole, without. */
+const PARTS = [
+  ["employee_ledger_entry", "staff_id"],
+  ["salon_appointment", "scheduling_appointment_id"],
+  ["salon_appointment_step", "appointment_id"],
+  ["salon_card_template", "dynamicform_template_id"],
+  ["salon_client", "contact_id"],
+  ["salon_client_alert", "client_id"],
+  ["salon_commission_split", "receipt_line_id"],
+  ["salon_earning_model", "staff_id"],
+  ["salon_event_file", "casefile_file_id"],
+  ["salon_event_person", "event_file_id"],
+  ["salon_consultation", "lead_id"],
+  ["salon_form_template", "dynamicform_template_id"],
+  ["salon_interval_step", "rule_id"],
+  ["salon_lead", "casefile_file_id"],
+  ["salon_package_line", "package_id"],
+  ["salon_package_template_line", "template_id"],
+  ["salon_product_profile", "product_id"],
+  ["salon_receipt", "document_id"],
+  ["salon_receipt_line", "receipt_id"],
+  ["salon_rent_charge", "staff_id"],
+  ["salon_resource_profile", "resource_id"],
+  ["salon_service", "product_id"],
+  ["salon_service_form", "service_id"],
+  ["salon_service_price", "service_id"],
+  ["salon_service_recipe", "service_id"],
+  ["salon_service_set_step", "set_id"],
+  ["salon_service_step", "service_id"],
+  ["salon_staff_profile", "staff_id"],
+  ["salon_step_requirement", "step_id"],
+  ["salon_tip", "receipt_id"],
+] as const;
+/** Only where a row came from. */
+const LOOSE = ["salon_client_alert.source_id", "salon_card.copied_from_id"];
+
 /** `sample`: the sector's sample through the engine's own operations, removed row by row. */
 const sampleModule = (
   { clock, data, operations, ops, services, settings, undo }: SalonWorld,
@@ -50,11 +86,6 @@ const sampleModule = (
     undo,
     // The nights since wrote for the sample's people too: their rents go with them.
     alsoCleared: () => {
-      // The sample's till day with the salon's own money in it is the salon's day.
-      db.exec(`DELETE FROM data_sample WHERE table_name = 'treasury_session' AND row_id IN (
-        SELECT m.session_id FROM treasury_movement m
-         WHERE m.session_id IS NOT NULL AND m.id NOT IN (
-           SELECT row_id FROM data_sample WHERE table_name = 'treasury_movement'))`);
       // Counted again below, for the clients that stay.
       db.exec("DELETE FROM salon_visit_rhythm");
       return {
@@ -70,8 +101,13 @@ const sampleModule = (
               AND ${unmarked("employee_ledger_entry")}`),
       };
     },
+    keep: { parts: PARTS, followers: ["salon_gap_offer"], loose: LOOSE },
+    // What is left on the accounts and the shelf is what the salon moved itself.
     afterClear: () => {
       services.treasury.rebuildBalances();
+      services.party.ledger.rebuildBalances();
+      services.stock.rebuild();
+      services.scheduling.rebuild();
       // An open day began with the sample's money in the till: now with the salon's alone.
       db.exec(`UPDATE treasury_session AS s SET opening_count = MAX(0, (
           SELECT COALESCE(SUM(m.amount), 0) FROM treasury_movement m

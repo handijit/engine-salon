@@ -645,6 +645,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       expires_on: optionalDay,
       status: choice(["active", "refunded", "cancelled"]),
       billingschedule_plan_id: optionalRef("billingschedule_plan"),
+      sale_receipt_id: optionalRef("salon_receipt"),
       note: text,
     },
     search: ["package_no", "name"],

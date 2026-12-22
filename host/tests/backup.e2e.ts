@@ -1,21 +1,15 @@
 // S14: the salon's data moves to another computer in the backup taken on closing, whole and without
 // a password: the photo, the signed permission and the debt are there; its Excel file is written
 // and read back in the import's trial, which changes nothing.
-import {
-  existsSync,
-  mkdtempSync,
-  readdirSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { expect, test } from "@playwright/test";
+import { qaFolder } from "@handijitcom/qa";
+import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
 import { answerDialogs, menu, openRow, settings } from "./drive";
-import { launchHost, passFirstStart } from "./launch";
+import { launchHost, passFirstStart, test } from "./launch";
 
 const PNG = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
@@ -38,7 +32,7 @@ const backupsIn = (folder: string): string[] =>
 
 test("S14: the data opens whole on another computer and goes out to Excel", async () => {
   test.setTimeout(240_000);
-  const desk = mkdtempSync(join(tmpdir(), "salon-"));
+  const desk = qaFolder("qa-salon-");
   const photo = join(desk, "once.png");
   writeFileSync(photo, PNG);
   const { app, page, folder } = await launchHost();

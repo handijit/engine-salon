@@ -34,7 +34,7 @@ it("loads the host's sample through the engine's own operations and removes it w
   expect(salon.list("billing.receipt").total).toBe(0);
 });
 
-it("goes whole after the nights since, but not while a record of your own leans on it", () => {
+it("goes whole after the nights since; what a record of your own leans on stays", () => {
   const salon = openSalon({ sector: { sample: SAMPLE } });
   salon.call("sample.load");
   salon.days(14);
@@ -56,8 +56,11 @@ it("goes whole after the nights since, but not while a record of your own leans 
     startsAt: "2027-01-08T15:00",
     override: "Deneme",
   });
-  expect(salon.refusal("sample.clear", {})).toBe("CONFLICT");
-  expect(salon.list("party.client").total).toBe(7);
+  salon.call("sample.clear");
+  expect(salon.list("party.client").total).toBe(1);
+  expect(salon.list("catalog.service").rows).toMatchObject([
+    { id: manicure?.id },
+  ]);
 });
 
 it("says a fault as a fault, not as a record of your own", () => {

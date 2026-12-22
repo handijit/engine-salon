@@ -181,7 +181,11 @@ const VisitDrawer = ({
                 type="button"
                 variant={UIVariant.PRIMARY}
                 isWrite={nextStep.isWrite === true}
-                onClick={nextStep.onClick}
+                isLoading={nextStep.isLoading === true}
+                // The second press of a double click lands on the step after this one.
+                onClick={(event) => {
+                  if (event.detail < 2) nextStep.onClick();
+                }}
               >
                 {nextStep.label}
               </WriteButton>
