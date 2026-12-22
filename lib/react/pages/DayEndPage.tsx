@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay } from "@handijitcom/app-kit";
 import {
   ContentCard,
   ListPage,
@@ -36,6 +36,7 @@ type ReadDay = Omit<Awaited<ReturnType<CashClosePort["read"]>>, "blockers"> & {
   }[];
 };
 type Pool = {
+  readonly day: string;
   readonly amount: number;
   readonly staff: readonly {
     readonly id: string;
@@ -66,14 +67,14 @@ const PoolDialog = ({
       isOpen
       onClose={onClose}
       title="Ortak bahşişi dağıt"
-      description={`Bugünün ortak bahşişi ${formatMoney(pool.amount)}.`}
+      description={`${formatDay(pool.day)} gününün ortak bahşişi ${formatMoney(pool.amount)}.`}
       submitLabel="Dağıt"
       isSubmitting={save.isSaving}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
           call("billing.tips.distribute", {
-            day: todayIso(),
+            day: pool.day,
             rule,
             staff: [...people],
           })
@@ -123,10 +124,7 @@ const DayEndWizard = (): ReactElement => {
   const { call, print, printMerged } = useEngine();
   const navigation = useNavigation<Route>();
   const [isSharing, setSharing] = useState(false);
-  const pool = useLoad(
-    () => call<Pool>("billing.tips.pool", { day: todayIso() }),
-    []
-  );
+  const pool = useLoad(() => call<Pool>("billing.tips.pool", {}), []);
   const toTill = (): void => navigation.navigate({ view: "till" });
   const shared = pool.data?.amount ?? 0;
   return (
@@ -179,7 +177,7 @@ const DayEndWizard = (): ReactElement => {
             </Button>
           }
         >
-          <p>{`Bugün ortak havuzda ${formatMoney(shared)} bahşiş var.`}</p>
+          <p>{`Ortak havuzda ${formatDay(pool.data?.day ?? "")} gününün ${formatMoney(shared)} bahşişi var.`}</p>
         </ContentCard>
       )}
       {isSharing && pool.data !== null && (

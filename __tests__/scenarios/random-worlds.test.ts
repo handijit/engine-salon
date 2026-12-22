@@ -26,6 +26,12 @@ type World = {
   readonly cancelReason: string;
   /** The accounts' days that were closed, as they were then (invariant 6). */
   readonly closed: Map<string, string>;
+  /** What the closings compared with the card machine. */
+  readonly counted: { card: number };
+  /** The lines of finished receipts as they were first seen. */
+  readonly sold: Map<string, string>;
+  /** Refusals no till should give. */
+  readonly refused: string[];
 };
 
 const START = Date.parse("2026-11-02T09:00:00Z");
@@ -98,6 +104,9 @@ const setup = (): World => {
     receipts: [],
     cancelReason: first("cancel-reason"),
     closed: new Map(),
+    counted: { card: 0 },
+    sold: new Map(),
+    refused: [],
   };
 };
 
@@ -117,6 +126,15 @@ const detailOf = ({ host }: World, receipt: string): Detail =>
   host.call<Detail>("billing.receipt.detail", { receipt });
 const all = <Row>({ engine }: World, sql: string, ...params: string[]): Row[] =>
   engine.data.db.prepare(sql).all(...params) as Row[];
+
+type Till = {
+  summary: { session: { id: string }; expected: number };
+  comparisons: { label: string; expected: number }[];
+};
+const readTill = ({ host }: World): Till =>
+  host.call<{ tills: Till[] }>("treasury.session.read").tills[0] as Till;
+const cardOf = (rows: Till["comparisons"]): number =>
+  rows.reduce((sum, row) => sum + row.expected, 0);
 
 const STEPS: Readonly<
   Record<string, (world: World, draws: readonly number[]) => unknown>
@@ -184,18 +202,52 @@ const STEPS: Readonly<
       discountReason: "Deneme",
     });
   },
-  refund: (world, [which = 0, line = 0, many = 0]) => {
-    const receipt = pick(world.receipts, which);
-    if (receipt === undefined) return "none";
-    const sold = pick(detailOf(world, receipt).lines, line);
-    return ask(world, "billing.refund", {
+  /** A whole sale at once: most worlds need finished ones for what comes after them. */
+  sale: (world, [who = 0, what = 0, many = 0, share = 0, how = 0]) => {
+    const client = who < 0.7 ? pick(world.clients, who / 0.7) : undefined;
+    const { id: receipt } = world.host.call<{ id: string }>(
+      "billing.receipt:save",
+      client === undefined ? { walk_in_name: "Kapıdan" } : { client }
+    );
+    world.receipts.push(receipt);
+    ask(world, "billing.receipt.addLine", {
       receipt,
+      ...pick(world.items, what),
+      quantity: 10_000 * (1 + Math.floor(many * 3)),
+    });
+    const { payable } = detailOf(world, receipt).totals;
+    const amount =
+      client === undefined || share > 0.6
+        ? payable
+        : Math.floor(payable * share);
+    return ask(world, "billing.receipt.pay", {
+      receipt,
+      payments: amount === 0 ? [] : [{ method: pick(METHODS, how), amount }],
+    });
+  },
+  refund: (world, [which = 0, many = 0, how = 0]) => {
+    const sold = pick(
+      all<{ id: string; receipt: string }>(
+        world,
+        `SELECT l.id AS id, l.receipt_id AS receipt FROM salon_receipt_line l
+         JOIN salon_receipt r ON r.id = l.receipt_id AND r.kind = 'sale' AND r.status = 'closed'
+         WHERE l.deleted_at IS NULL ORDER BY l.id`
+      ),
+      which
+    );
+    if (sold === undefined) return "none";
+    const { left } = detailOf(world, sold.receipt).lines.find(
+      ({ id }) => id === sold.id
+    ) as { left: number };
+    return ask(world, "billing.refund", {
+      receipt: sold.receipt,
       lines: [
         {
-          line: sold?.id ?? "x",
-          quantity: 10_000 * (1 + Math.floor(many * 2)),
+          line: sold.id,
+          quantity: Math.min(left, 10_000 * (1 + Math.floor(many * 3))) || 1,
         },
       ],
+      method: pick(METHODS, how),
       reason: "Deneme",
     });
   },
@@ -279,17 +331,26 @@ const STEPS: Readonly<
     return answer;
   },
   close: (world) => {
-    const { tills } = world.host.call<{
-      tills: { summary: { session: { id: string }; expected: number } }[];
-    }>("treasury.session.read");
-    const { session, expected } = (tills[0] as (typeof tills)[number]).summary;
+    const { comparisons, summary } = readTill(world);
+    const { session, expected } = summary;
     const answer = ask(world, "treasury.session.close", {
-      counts: [{ sessionId: session.id, counted: expected }],
+      counts: [
+        {
+          sessionId: session.id,
+          counted: expected,
+          comparisons: comparisons.map((row) => ({
+            ...row,
+            reported: row.expected,
+          })),
+        },
+      ],
     });
     if (answer === "ok") {
+      world.counted.card += cardOf(comparisons);
       world.closed.set(session.id, sessionTotal(world, session.id));
       world.clock.now += DAY_MS;
-    }
+    } else if (answer !== "BLOCKED")
+      world.refused.push(`${session.id}: ${String(answer)}`);
     return answer;
   },
   day: (world) => {
@@ -551,6 +612,73 @@ const INVARIANTS: readonly Invariant<World>[] = [
       ).map((row) => row.id),
   },
   {
+    name: "the day end takes the count the program itself expects",
+    check: (world) => world.refused,
+  },
+  {
+    // Whatever day the till is counted on, once and only once.
+    name: "every card payment is in one day end",
+    check: (world) => {
+      const [{ taken } = { taken: 0 }] = all<{ taken: number }>(
+        world,
+        `SELECT COALESCE(SUM(m.amount), 0) AS taken FROM treasury_movement m
+         JOIN treasury_account a ON a.id = m.account_id WHERE a.kind = 'pos'`
+      );
+      const seen = world.counted.card + cardOf(readTill(world).comparisons);
+      return seen === taken ? [] : [`${String(seen)} of ${String(taken)}`];
+    },
+  },
+  {
+    name: "an account holds the sum of its movements, the till never less than nothing",
+    check: (world) =>
+      all<{ id: string; balance: number }>(
+        world,
+        `SELECT b.account_id AS id, b.balance AS balance FROM treasury_balance b
+         JOIN treasury_account a ON a.id = b.account_id
+         WHERE b.balance <> COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE m.account_id = b.account_id), 0)
+           OR (a.kind = 'cash' AND b.balance < 0)`
+      ).map((row) => `${row.id}: ${String(row.balance)}`),
+  },
+  {
+    name: "no more comes back than was sold, in goods and in money",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT s.id AS id FROM salon_receipt_line r
+         JOIN commercialdocument_line b ON b.id = r.document_line_id
+         JOIN salon_receipt x ON x.id = r.receipt_id AND x.kind = 'refund'
+         JOIN commercialdocument_line s ON s.id = b.source_line_id
+         GROUP BY s.id HAVING SUM(b.quantity) > s.quantity OR SUM(b.payable_amount) > s.payable_amount
+           OR (SUM(b.quantity) = s.quantity AND SUM(b.payable_amount) <> s.payable_amount)`
+      ).map((row) => row.id),
+  },
+  {
+    name: "a sale's debt is its credit less what its refunds took off",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT r.id AS id FROM salon_receipt r WHERE r.kind = 'sale' AND r.status = 'closed' AND r.client_id IS NOT NULL
+           AND r.credit_amount - COALESCE((SELECT SUM(b.credit_amount) FROM salon_receipt b WHERE b.refund_of_id = r.id), 0)
+             <> COALESCE((SELECT SUM(CASE p.side WHEN 'debit' THEN p.amount ELSE -p.amount END) FROM party_movement p
+               WHERE p.source_type = 'salon.receipt' AND p.source_id = r.id), 0)`
+      ).map((row) => row.id),
+  },
+  {
+    name: "a finished receipt never changes",
+    check: (world) =>
+      all<{ id: string }>(
+        world,
+        `SELECT l.id AS id, l.quantity AS quantity, l.unit_price AS price, l.payable_amount AS total
+         FROM commercialdocument_line l JOIN salon_receipt r ON r.document_id = l.document_id
+         WHERE r.status = 'closed' AND l.deleted_at IS NULL`
+      ).flatMap((row) => {
+        const text = JSON.stringify(row);
+        const first = world.sold.get(row.id) ?? text;
+        world.sold.set(row.id, first);
+        return first === text ? [] : [row.id];
+      }),
+  },
+  {
     // 6: a day that was closed keeps its cash.
     name: "a closed day does not change",
     check: (world) =>
@@ -578,9 +706,21 @@ describe("S17: random worlds keep section 3.4's promises", () => {
   it("keeps every invariant over 200 seeds", () => {
     expect(
       checkWorlds({
-        seeds: Array.from({ length: 200 }, (_, index) => index + 1),
+        seeds: Array.from(
+          { length: Number(process.env["WORLDS"] ?? 200) },
+          (_, index) => index + 1
+        ),
         length: 40,
-        ops: ["line", "line", "pay", "pay", ...Object.keys(STEPS)],
+        ops: [
+          "line",
+          "line",
+          "pay",
+          "pay",
+          "sale",
+          "sale",
+          "refund",
+          ...Object.keys(STEPS),
+        ],
         run,
       })
     ).toEqual([]);

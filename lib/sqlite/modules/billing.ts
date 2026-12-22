@@ -388,38 +388,50 @@ const billingModule = (
       ...hooks.sessionBlockers.flatMap((source) => source(today)),
     ];
   };
-  const dayLines = (today: string): { label: string; amount: Kurus }[] => {
-    const one = (sql: string): Kurus =>
-      (db.prepare(sql).get(today) as { amount: number }).amount as Kurus;
-    return [
+  /**
+   * The money of the till's day: all since its last count, not the calendar day's. The day a row is
+   * written on only narrows the search.
+   */
+  const daySum = (sql: string, since: string): Kurus =>
+    (db.prepare(sql).get(since) as { amount: number }).amount as Kurus;
+  const dayLines = (since: string): { label: string; amount: Kurus }[] =>
+    [
       {
         label: "Bahşiş (ciroya girmez)",
-        amount: one(
+        amount: daySum(
           `SELECT COALESCE(SUM(p.amount), 0) AS amount FROM salon_tip p
            JOIN treasury_movement m ON m.id = p.treasury_movement_id
-           WHERE m.date = ? AND p.reversed_by IS NULL AND p.deleted_at IS NULL`
+           WHERE m.date >= substr(?1, 1, 10) AND m.created_at > ?1 AND p.reversed_by IS NULL AND p.deleted_at IS NULL`,
+          since
         ),
       },
       {
         label: "Veresiye bırakılan",
-        amount: one(
+        amount: daySum(
           `SELECT COALESCE(SUM(r.credit_amount), 0) AS amount FROM salon_receipt r
            JOIN commercialdocument_document d ON d.id = r.document_id
-           WHERE d.date = ? AND r.kind = 'sale' AND r.status = 'closed' AND r.deleted_at IS NULL`
+           WHERE d.date >= substr(?1, 1, 10) AND d.finalized_at > ?1
+             AND r.kind = 'sale' AND r.status = 'closed' AND r.deleted_at IS NULL`,
+          since
         ),
       },
     ].filter((line) => line.amount > 0);
-  };
   const readSession = () => {
     const today = clock.today();
     const till = treasury.accountFor({ method: "cash" });
-    const pos = new Set(
-      treasury.listAccounts({ kind: "pos" }).map((each) => each.id)
+    // One left open overnight is counted with the evening before, one closed twice a day from its
+    // first count.
+    const { since } = db
+      .prepare(
+        "SELECT COALESCE(MAX(closed_at), '') AS since FROM treasury_session WHERE account_id = ?"
+      )
+      .get(till.id) as { since: string };
+    const card = daySum(
+      `SELECT COALESCE(SUM(m.amount), 0) AS amount FROM treasury_movement m
+       JOIN treasury_account a ON a.id = m.account_id AND a.kind = 'pos'
+       WHERE m.date >= substr(?1, 1, 10) AND m.created_at > ?1`,
+      since
     );
-    const card = treasury
-      .daySummary({ date: today })
-      .rows.filter((row) => pos.has(row.accountId))
-      .reduce((sum, row) => sum + row.in - row.out, 0);
     // Asking for the till opened its day.
     const { id: sessionId } = treasury.currentSession(till.id) as CashSession;
     return {
@@ -427,9 +439,8 @@ const billingModule = (
         {
           accountId: till.id,
           summary: treasury.sessionSummary(sessionId),
-          comparisons:
-            card === 0 ? [] : [{ label: "Kart", expected: card as Kurus }],
-          lines: dayLines(today),
+          comparisons: card === 0 ? [] : [{ label: "Kart", expected: card }],
+          lines: dayLines(since),
         },
       ],
       blockers: blockersOf(today),
@@ -452,6 +463,16 @@ const billingModule = (
       amount: number;
       movement: string;
     }[];
+  /** The oldest day whose shared tips still wait: an evening counted the next morning is one. */
+  const poolDay = (): string =>
+    (
+      db
+        .prepare(
+          `SELECT MIN(m.date) AS day FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
+           WHERE p.staff_id IS NULL AND p.reversed_by IS NULL AND p.deleted_at IS NULL`
+        )
+        .get() as { day: string | null }
+    ).day ?? clock.today();
   const minutes = (time: string): number =>
     Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
   /** Who works on a day by their weekly hours, and how long. */
@@ -905,8 +926,9 @@ const billingModule = (
       }),
 
       "billing.tips.pool": operation({
-        input: z.object({ day }),
-        run: ({ day: date }) => ({
+        input: z.object({ day: day.optional() }),
+        run: ({ day: date = poolDay() }) => ({
+          day: date,
           amount: poolOf(date).reduce((sum, tip) => sum + tip.amount, 0),
           staff: workingOn(date),
         }),
