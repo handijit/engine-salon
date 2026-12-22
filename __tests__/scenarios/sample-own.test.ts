@@ -163,6 +163,32 @@ const ACTS: readonly (readonly [name: string, act: (salon: Salon) => void])[] =
       },
     ],
     [
+      "a photo kept with a sample client",
+      (salon) => {
+        const { attachments } = salon.engine().services;
+        const hash = "a".repeat(64);
+        attachments.putFile({
+          hash,
+          storedName: `${hash}.jpg`,
+          size: 1,
+          mime: "image/jpeg",
+          extension: "jpg",
+          kind: "image",
+          width: 1,
+          height: 1,
+          thumbnail: null,
+        });
+        attachments.createDocument({
+          entity: {
+            type: "salon.client",
+            id: only(salon, "party.client", "Derya").id,
+          },
+          category: "photo",
+          file: { hash, fileName: "once.jpg" },
+        });
+      },
+    ],
+    [
       "goods received of a sample product",
       (salon) => {
         const product = only(salon, "catalog.product").id;

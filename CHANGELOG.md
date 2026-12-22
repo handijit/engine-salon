@@ -40,5 +40,5 @@ All notable changes to this package are documented here. The format follows
 - A step of a page (Geldi, Başlat, Kasaya gönder, Fatura kes) says that it is under way until it is answered,
   and a double click on it is one press.
 - `host/tests/layout.e2e.ts` finds a cut value in a dialog of lines and half a line in the calendar.
-- Requires @handijitcom/app-kit ^8.8.0, @handijitcom/engine-kit ^2.17.0, @handijitcom/domain-party
+- Requires @handijitcom/app-kit ^8.8.0, @handijitcom/engine-kit ^2.17.2, @handijitcom/domain-party
   ^1.12.0 and @handijitcom/ui ^4.22.1.
