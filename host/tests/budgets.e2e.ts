@@ -93,6 +93,20 @@ const pickHour = (page: Page): Promise<void> =>
     .click();
 const closed = (page: Page) => expect(page.getByRole("dialog")).toHaveCount(0);
 
+/** What a contract and an e-document need of the salon itself. */
+const company = async (page: Page): Promise<void> => {
+  await settings(page, "Firma");
+  await field(page, /^Vergi (kimlik )?no|^VKN/).fill("1234567890");
+  await field(page, /^Vergi dairesi/).fill("Konak");
+  await field(page, /^Adres/).fill("Atatürk Cad. 14");
+  await field(page, /^İlçe/).fill("Konak");
+  await field(page, /^İl(?!çe)/).fill("İzmir");
+  await field(page, /^Telefon/).fill("0232 410 20 30");
+  await field(page, /^E-posta/).fill("bilgi@isilkuafor.com.tr");
+  await button(page, "Kaydet").click();
+  await said(page, "Firma bilgileri kaydedildi.");
+};
+
 task("U1: an appointment for two services at a free time", 6, async (page) => {
   await page.keyboard.press("F2");
   await button(page, "Randevu ver").click();
@@ -276,14 +290,7 @@ task(
     await expect(page.getByText(/Belge basılamıyor/)).toHaveCount(0);
   },
   // The contract names who sells, with an address, a telephone and an e-mail.
-  async (page) => {
-    await settings(page, "Firma");
-    await field(page, /^Adres/).fill("Atatürk Cad. 14");
-    await field(page, /Telefon/).fill("0232 410 20 30");
-    await field(page, /E-posta/).fill("bilgi@isilkuafor.com.tr");
-    await button(page, "Kaydet").click();
-    await said(page, "Firma bilgileri kaydedildi.");
-  }
+  company
 );
 
 task(
@@ -391,6 +398,7 @@ task(
   },
   async (page, app) => {
     const file = join(mkdtempSync(join(tmpdir(), "invoice-")), "fatura.xml");
+    await company(page);
     await answerDialogs(app, { open: file, save: file });
     await menu(page, "Müşteriler");
     await openRow(page, /Selin Arslan.*0536/);

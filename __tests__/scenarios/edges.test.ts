@@ -199,6 +199,18 @@ describe("an appointment", () => {
     expect(refused()).toContain("Lateks");
     acknowledge();
     expect(refused()).not.toContain("Lateks");
+    // The unsigned form stops it still; a written reason lets it begin and is kept.
+    salon.call("calendar.appointment.transition", {
+      appointment: hers,
+      transition: "start",
+      override: "Kâğıtta imzaladı",
+    });
+    expect(
+      salon.read<{ reason: string }>(
+        "SELECT override_reason AS reason FROM salon_appointment WHERE id = ?",
+        hers
+      )
+    ).toEqual([{ reason: "Kâğıtta imzaladı" }]);
   });
 });
 

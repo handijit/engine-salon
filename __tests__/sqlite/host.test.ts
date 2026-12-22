@@ -106,6 +106,8 @@ describe("the data process", () => {
     const world = open({ now: () => Date.parse("2026-12-22T09:00:00Z") });
     expect(world.call("dashboard.report.list")).toBeInstanceOf(Array);
     expect(world.call("shell.search", { text: "yok" })).toEqual([]);
+    // Marks alone are no words to look for.
+    expect(world.call("shell.search", { text: "-" })).toEqual([]);
     expect(world.call("transfer.export.tables")).toBeInstanceOf(Array);
     expect(
       world.refusal("outputs.render", { output: "yok", record: "1" })

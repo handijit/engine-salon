@@ -13,4 +13,7 @@ All notable changes to this package are documented here. The format follows
 - Clients, catalogue, staff, places and the till: receipts, split payments, debts, deposits, tips,
   refunds, invoices and the day end, with their screens, reports and printouts; a client merge that
   moves every package's rows.
-- Requires @handijitcom/data ^2.11.1, @handijitcom/engine-kit ^2.5.0 and @handijitcom/app-kit ^7.6.0.
+- The calendar with its free times, places and devices; cards, forms and photos; session packages
+  with instalments, freezing and refunds; stock and consumption; commission and the staff's
+  accounts; follow-ups, leads and event files.
+- Requires @handijitcom/app-kit ^8.0.0, @handijitcom/engine-kit ^2.10.0 and @handijitcom/ui ^4.18.7.
