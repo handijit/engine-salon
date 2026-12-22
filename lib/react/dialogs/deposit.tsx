@@ -3,12 +3,12 @@ import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 import {
+  ChipGroup,
   Field,
   FormGrid,
   FormGridItem,
   formatMoney,
   MoneyInput,
-  SegmentedControl,
   toast,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -23,7 +23,7 @@ const METHODS: readonly { value: PaymentMethod; label: string }[] = [
   { value: "transfer", label: "Havale" },
 ];
 
-/** How it is paid, as "Tahsil et" of app-kit asks it. */
+/** How it is paid, as chips: one press. */
 const MethodField = ({
   value,
   onChange,
@@ -33,12 +33,19 @@ const MethodField = ({
   readonly onChange: (method: PaymentMethod) => void;
   readonly label?: string;
 }): ReactElement => (
-  <SegmentedControl<PaymentMethod>
-    label={label}
-    options={[...METHODS]}
-    value={value}
-    onChange={onChange}
-  />
+  <Field label={label}>
+    {({ id }) => (
+      <ChipGroup<PaymentMethod>
+        id={id}
+        label={label}
+        options={[...METHODS]}
+        value={value}
+        onChange={(method) => {
+          if (method !== null) onChange(method);
+        }}
+      />
+    )}
+  </Field>
 );
 
 /** Kapora al: money taken before the work, the client's until a receipt uses it. */

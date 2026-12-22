@@ -25,10 +25,8 @@ const cutIn = (page: Page): Promise<string[]> =>
         holder = holder.parentElement!;
       const held = holder.getBoundingClientRect();
       if (held.right > frame.right + 1) found.push("the table leaves the box");
-      if (
-        table.getBoundingClientRect().width > held.width + 1 &&
-        holder === box
-      )
+      // Its last columns would have to be looked for.
+      if (table.getBoundingClientRect().width > held.width + 1)
         found.push("the table is wider than what holds it");
     }
     const fields = box.querySelectorAll<HTMLElement>(

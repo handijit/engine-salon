@@ -285,7 +285,6 @@ const ServicesPage = ({
               ? newOne.label
               : `${dialog.row.name}${TITLES[dialog.part]}`
           }
-          {...(dialog.part === "detail" ? { size: "standard" as const } : {})}
           onClose={() => setDialog(null)}
           onSaved={() => {
             setDialog(null);
