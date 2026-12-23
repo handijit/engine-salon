@@ -110,16 +110,24 @@ const appointmentRecord = ({ data }: SalonWorld): RecordService => {
           from?: string | null;
           to?: string | null;
         };
-        return allOf([
+        const range = allOf([
           {
-            sql: from === null ? "" : "s.starts_at >= ?",
+            sql: from === null ? "" : "starts_at >= ?",
             params: from === null ? [] : [from],
           },
           {
-            sql: to === null ? "" : "s.starts_at < ?",
+            sql: to === null ? "" : "starts_at < ?",
             params: to === null ? [] : [addDays(to, 1)],
           },
         ]);
+        // The days asked first, by their index: joined, every appointment of the file was read.
+        return range.sql === ""
+          ? range
+          : {
+              sql: `t.scheduling_appointment_id IN (SELECT id FROM scheduling_appointment
+                WHERE deleted_at IS NULL AND ${range.sql})`,
+              params: range.params,
+            };
       },
     },
     write: ({ value, previous }) => {
@@ -208,13 +216,14 @@ const calendarModule = (
          p.starts_local AS startsAt, p.ends_local AS endsAt, h.ends_at AS freeAt,
          p.status AS stepStatus, p.timer_due_at AS timerDueAt, a.status AS status,
          a.client_id AS client, ${NAME} AS clientName, q.name AS service
+       -- CROSS JOIN: the steps of the days asked are read first, by their index, never all the years.
        FROM salon_appointment_step p
-       JOIN salon_appointment a ON a.id = p.appointment_id AND a.deleted_at IS NULL
-       JOIN scheduling_appointment s ON s.id = a.scheduling_appointment_id
-       JOIN product_product q ON q.id = p.service_id
-       JOIN scheduling_plan n ON n.owner_type = '${SALON_RECORD_TYPES.step}' AND n.owner_id = p.id
+       CROSS JOIN salon_appointment a ON a.id = p.appointment_id AND a.deleted_at IS NULL
+       CROSS JOIN scheduling_appointment s ON s.id = a.scheduling_appointment_id
+       CROSS JOIN product_product q ON q.id = p.service_id
+       CROSS JOIN scheduling_plan n ON n.owner_type = '${SALON_RECORD_TYPES.step}' AND n.owner_id = p.id
          AND n.deleted_at IS NULL
-       JOIN scheduling_allocation h ON h.owner_type = '${SCHEDULING_RECORD_TYPES.plan}' AND h.owner_id = n.id
+       CROSS JOIN scheduling_allocation h ON h.owner_type = '${SCHEDULING_RECORD_TYPES.plan}' AND h.owner_id = n.id
        LEFT JOIN salon_client k ON k.id = a.client_id
        LEFT JOIN party_contact c ON c.id = k.contact_id
        WHERE p.deleted_at IS NULL AND p.starts_local >= ? AND p.starts_local < ?

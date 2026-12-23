@@ -119,16 +119,16 @@ const writeHistory = (
       const days = daysOf(index);
       for (const daysAgo of days) {
         const day = dayOf(daysAgo);
-        const visit = visits({
-          client_id: id,
-          status,
-          scheduling_appointment_id: plans({}),
-        });
         // Half an hour each, from nine to seven.
         const start = 18 + ((index + daysAgo) % 20);
         const at = (half: number): string =>
           `${day}T${String(Math.floor(half / 2)).padStart(2, "0")}:${half % 2 === 0 ? "00" : "30"}`;
         const [from, to] = [at(start), at(start + 1)];
+        const visit = visits({
+          client_id: id,
+          status,
+          scheduling_appointment_id: plans({ starts_at: from, ends_at: to }),
+        });
         const plan = holds({
           starts_at: from,
           ends_at: to,

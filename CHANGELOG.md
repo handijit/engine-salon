@@ -6,6 +6,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The calendar reads the days it shows, by their index: it read every appointment the file has held
+  since its first year. So does the list of appointments of a day.
+- A closed day without a difference says "Fark yok" in the list of past days, as its report does
+  (domain-treasury 3.12).
+
+### Changed
+
+- Requires app-kit ^8.14.0, data ^2.17.1, domain-treasury ^3.12.0 and electron ^2.6.1.
+
 ## [1.0.3] - 2026-12-23
 
 ### Fixed

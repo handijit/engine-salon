@@ -12,7 +12,10 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { CashSession } from "@handijitcom/domain-treasury";
-import { CashCloseWizard } from "@handijitcom/domain-treasury/react";
+import {
+  CashCloseWizard,
+  formatCashDifference,
+} from "@handijitcom/domain-treasury/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import {
   Button,
@@ -268,12 +271,7 @@ const DayEndsPage = (): ReactElement => {
             key: "difference",
             label: "Fark",
             isMoney: true,
-            render: (row) =>
-              row.difference === 0 || row.difference === null
-                ? formatMoney(0)
-                : row.difference > 0
-                  ? `Fazla ${formatMoney(row.difference)}`
-                  : `Eksik ${formatMoney(-row.difference)}`,
+            render: (row) => formatCashDifference(row.difference ?? 0),
           },
           { key: "note", label: "Not", render: (row) => row.note ?? "–" },
         ]}
