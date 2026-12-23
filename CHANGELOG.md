@@ -25,7 +25,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires app-kit ^8.15.1, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.12.0 and electron ^2.6.1.
+- Requires app-kit ^8.15.1, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.12.0, electron ^2.6.1
+  and ui ^4.22.7 (a narrow window's drawer has Ayarlar and Yardım too).
 
 ## [1.0.3] - 2026-12-23
 
