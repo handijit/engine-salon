@@ -519,6 +519,35 @@ describe("a refund", () => {
 });
 
 describe("a deposit", () => {
+  it("says on its receipt what it was taken for, and never what is owed", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Ali");
+    const veli = salon.client("Veli Can", { opening_balance: tl(500) });
+    const cut = salon.service("Saç kesimi", 400);
+    const appointment = salon.call<{ id: string }>(
+      "calendar.appointment.book",
+      {
+        client: veli.id,
+        startsAt: `${DAY}T14:00`,
+        items: [{ service: cut.id, staff: usta.id }],
+      }
+    ).id;
+    const paperOf = (target: { type: string; id: string } | null): string => {
+      const { id } = salon.call<{ id: string }>("billing.deposit.take", {
+        client: veli.id,
+        target,
+        amount: tl(100),
+        method: "cash",
+      });
+      return salon.text(salon.print("payment", id).html);
+    };
+    const paper = paperOf({ type: "salon.appointment", id: appointment });
+    expect(paper).toContain("14:00 randevusu için alınmıştır.");
+    const plain = paperOf(null);
+    expect(plain).not.toContain("için alınmıştır");
+    for (const text of [paper, plain]) expect(text).not.toMatch(/borcunuz/iu);
+  });
+
   it("pays a receipt whatever else is owed, and what is over stays the client's", () => {
     const salon = openSalon();
     const veli = salon.client("Veli Can", { opening_balance: tl(500) });

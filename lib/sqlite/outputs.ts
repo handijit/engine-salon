@@ -1,3 +1,4 @@
+import { formatDay } from "@handijitcom/app-kit";
 import { toDecimalText } from "@handijitcom/decimal";
 import type { Kurus } from "@handijitcom/decimal";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
@@ -24,7 +25,11 @@ import {
   TREASURY_TEXTS,
   treasuryTemplates,
 } from "@handijitcom/domain-treasury";
-import { CLIENT, OUTPUT_NAMES } from "@handijitcom/engine-salon";
+import {
+  CLIENT,
+  OUTPUT_NAMES,
+  SALON_RECORD_TYPES,
+} from "@handijitcom/engine-salon";
 
 import type { ClientAccount } from "./account";
 import type { Receipts } from "./receipts";
@@ -39,7 +44,7 @@ const registerOutputs = (
   world: SalonWorld,
   { account, receipts }: { account: ClientAccount; receipts: Receipts }
 ): void => {
-  const { clock, outputs, program, services } = world;
+  const { clock, data, outputs, program, services } = world;
   const { documents, employee, treasury } = services;
 
   /**
@@ -201,6 +206,24 @@ const registerOutputs = (
   });
 
   // --- Money -----------------------------------------------------------------------------------
+  /** What a deposit was taken for: the visit or the event, by its day (they carry no number). */
+  const reasonOf = (movementId: string): string | null => {
+    const row = data.db
+      .prepare(
+        `SELECT s.starts_at AS visit, e.event_on AS event FROM salon_deposit d
+         LEFT JOIN salon_appointment a ON d.target_type = '${SALON_RECORD_TYPES.appointment}' AND a.id = d.target_id
+         LEFT JOIN scheduling_appointment s ON s.id = a.scheduling_appointment_id
+         LEFT JOIN salon_event_file e ON d.target_type = '${SALON_RECORD_TYPES.eventFile}' AND e.id = d.target_id
+         WHERE d.treasury_movement_id = ?`
+      )
+      .get(movementId) as Record<"visit" | "event", string | null>;
+    if (row.visit !== null)
+      return `${formatDay(row.visit.slice(0, 10))} ${row.visit.slice(11, 16)} randevusu için alınmıştır.`;
+    if (row.event !== null)
+      return `${formatDay(row.event)} günkü organizasyon için alınmıştır.`;
+    return null;
+  };
+
   const templates = treasuryTemplates();
   outputs.register({
     code: "payment",
@@ -216,7 +239,11 @@ const registerOutputs = (
         row.movementKind === "down_payment"
           ? {
               ...row,
-              description: [row.description, DEPOSIT_SENTENCE]
+              description: [
+                row.description,
+                reasonOf(movementId),
+                DEPOSIT_SENTENCE,
+              ]
                 .filter(Boolean)
                 .join(" "),
             }

@@ -271,9 +271,9 @@ describe("an event file (S12)", () => {
       amount: tl(3000),
       method: "cash",
     });
-    expect(text(print("payment", paid.id).html)).toContain(
-      "toplam bedelden düşülür. Cayma parası değildir."
-    );
+    const paper = text(print("payment", paid.id).html);
+    expect(paper).toContain("toplam bedelden düşülür. Cayma parası değildir.");
+    expect(paper).toMatch(/2027 günkü organizasyon için alınmıştır\./u);
     expect(get("leads.event", file.id)).toMatchObject({
       paid: tl(3000),
       remaining: tl(9000),

@@ -17,6 +17,7 @@ All notable changes to this package are documented here. The format follows
   four digits (engine-kit 2.22).
 - An invoice's line reads as a sum: its unit price is without VAT like its amount
   (domain-commercial-document 2.21); 2 at 3.200,00 TL stood beside 5.333,33 TL.
+- A deposit's receipt says what it was taken for: the visit or the event, by its day.
 - A payment's window offers "Geri al" only when it can be taken back: a deposit spent or forfeited, what
   a refund gave back and the payment of a receipt without a client no longer show a button that is
   always refused.
