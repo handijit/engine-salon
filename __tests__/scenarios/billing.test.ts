@@ -805,6 +805,24 @@ describe("the tip pool", () => {
 });
 
 describe("invoices", () => {
+  it("print a line whose amount is its quantity times its price", () => {
+    const salon = openSalon();
+    const id = salon.receipt(salon.client("Veli Can"), [
+      salon.service("Gelin saçı", 3_200),
+      { quantity: 20_000 },
+    ]);
+    salon.pay(id, 6_400);
+    const draft = salon.call<{ id: string }>("billing.invoice.draft", {
+      receipt: id,
+    });
+    const paper = salon.text(salon.print("invoice", draft.id).html);
+    const line = /2 adet ([\d.,]+) TL .*?([\d.,]+) TL/u.exec(paper) ?? [];
+    const [price, amount] = line
+      .slice(1)
+      .map((text) => Number(text.replaceAll(".", "").replace(",", ".")));
+    expect(Math.abs(2 * price! - amount!), line[0]).toBeLessThan(0.02);
+  });
+
   it("write the e-document out when both sides' details are whole", () => {
     const salon = openSalon();
     const { version } = salon.call<{ version: number }>("core.company.get");
