@@ -40,7 +40,13 @@ import { PayDialog } from "../dialogs/pay";
 import { PaymentDialog } from "../dialogs/payment";
 import type { Payment } from "../dialogs/payment";
 import { RefundDialog } from "../dialogs/refund";
-import { METHOD_LABELS, receiptBadge, useBusy, useOpen } from "../kit";
+import {
+  act as tryAct,
+  METHOD_LABELS,
+  receiptBadge,
+  useBusy,
+  useOpen,
+} from "../kit";
 import { quantityText } from "../receipt";
 import type { ReceiptDetail, ReceiptLine } from "../receipt";
 import type { Route } from "../routes";
@@ -182,12 +188,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
 
   const { isBusy, during } = useBusy();
   const act = async (work: () => Promise<void>): Promise<void> => {
-    try {
-      await work();
-    } catch (cause) {
-      toast.error(sayError(cause));
-      load.reload();
-    }
+    if (!(await tryAct(work))) load.reload();
   };
   /** Fatura kes: prepared and issued at once; what stops it is shown on the draft's page. */
   const invoice = (): void =>

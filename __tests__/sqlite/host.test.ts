@@ -53,6 +53,51 @@ describe("the migration chain", () => {
       )
     ).toBe(true);
   });
+
+  it("brings a file of the step before to a new file's tables, its rows as they were", () => {
+    const schemaOf = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT type, name, sql FROM sqlite_master WHERE name NOT GLOB 'sqlite_*' ORDER BY type, name"
+        )
+        .all();
+    const fresh = new DatabaseSync(":memory:");
+    migrateModules(fresh, SALON_MIGRATION_CHAIN);
+
+    const older = new DatabaseSync(":memory:");
+    migrateModules(
+      older,
+      SALON_MIGRATION_CHAIN.map((module) =>
+        module.name === "scheduling"
+          ? { ...module, steps: module.steps.slice(0, -1) }
+          : module
+      )
+    );
+    const length = (db: DatabaseSync) =>
+      db
+        .prepare(
+          "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'scheduling_allocation_length_idx'"
+        )
+        .get();
+    expect(length(older)).toEqual({ n: 0 });
+    older.exec(
+      `INSERT INTO scheduling_allocation (owner_type, owner_id, resource_id, units, starts_at, ends_at, title, status, prep_min)
+       SELECT 'scheduling.plan', 'p1', 'r1', 1, '2026-12-23T10:00', '2026-12-23T11:00', 'Kesim', 'planned', 0`
+    );
+    const rows = () =>
+      older.prepare("SELECT * FROM scheduling_allocation").all();
+    const before = rows();
+    const moved = migrateModules(older, SALON_MIGRATION_CHAIN).filter(
+      ({ from, to }) => from !== to
+    );
+    expect(moved.map(({ name }) => name)).toEqual(["scheduling"]);
+    expect(length(older)).toEqual({ n: 1 });
+    expect(rows()).toEqual(before);
+    expect(schemaOf(older)).toEqual(schemaOf(fresh));
+    expect(older.prepare("PRAGMA integrity_check").all()).toEqual([
+      { integrity_check: "ok" },
+    ]);
+  });
 });
 
 describe("the data process", () => {

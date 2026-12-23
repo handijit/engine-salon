@@ -33,7 +33,6 @@ import { useState } from "react";
 
 import { everyRow } from "../every-row";
 import { countText } from "../kit";
-import type { Page } from "../kit";
 import type { Route } from "../routes";
 
 /** The day as `treasury.session.read` answers it: a blocker names what opens it. */
@@ -208,10 +207,7 @@ const DayEndsPage = (): ReactElement => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const list = useLoad(
-    () =>
-      everyRow((page) =>
-        call<Page<CashSession>>("treasury.session.list", page)
-      ),
+    () => everyRow<CashSession>(call, "treasury.session.list"),
     []
   );
   const closed = (list.data?.rows ?? []).filter(

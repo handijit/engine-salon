@@ -1,9 +1,17 @@
-import { everyRecord, everyRow } from "../../lib/react/every-row";
+import { everyRow } from "../../lib/react/every-row";
 import { expect, it } from "vitest";
 
 import { copier } from "../support/history";
 import { DAY, openSalon, tl } from "../support/salon";
 import type { Row } from "../support/salon";
+
+/** The programs' `call`, answered by a test. */
+const answer =
+  (
+    read: (channel: string, input: Readonly<Record<string, unknown>>) => unknown
+  ) =>
+  <T>(channel: string, input?: unknown): Promise<T> =>
+    Promise.resolve(read(channel, input as Record<string, unknown>) as T);
 
 /** A list, a sum or a paper past the most rows one answer brings: nothing is left out in silence. */
 const MANY = 205;
@@ -11,18 +19,23 @@ const MANY = 205;
 it("reads a list to its end, and stops when a row went meanwhile", async () => {
   const all = Array.from({ length: 450 }, (_, index) => index);
   const asked: number[] = [];
-  const page = await everyRow(({ offset, limit }) => {
-    asked.push(offset);
-    return Promise.resolve({
-      rows: all.slice(offset, offset + limit),
-      total: all.length,
-    });
-  });
+  const page = await everyRow(
+    answer((_, input) => {
+      const { offset = 0, limit } = input as { offset?: number; limit: number };
+      asked.push(offset);
+      return { rows: all.slice(offset, offset + limit), total: all.length };
+    }),
+    "numbers"
+  );
   expect(page).toEqual({ rows: all, total: 450 });
   expect(asked).toEqual([0, 200, 400]);
   await expect(
-    everyRow(({ offset }) =>
-      Promise.resolve({ rows: offset === 0 ? [1, 2] : [], total: 3 })
+    everyRow(
+      answer((_, input) => ({
+        rows: "offset" in input ? [] : [1, 2],
+        total: 3,
+      })),
+      "numbers"
     )
   ).resolves.toEqual({ rows: [1, 2], total: 2 });
 });
@@ -30,8 +43,9 @@ it("reads a list to its end, and stops when a row went meanwhile", async () => {
 it("reaches the first closed day, the first delivery and the last product", async () => {
   const salon = openSalon();
   const every = (channel: string) =>
-    everyRow((page) =>
-      Promise.resolve(salon.call<{ rows: Row[]; total: number }>(channel, page))
+    everyRow<Row>(
+      answer((name, input) => salon.call(name, input)),
+      channel
     );
   const goods = Array.from({ length: MANY }, (_, index) =>
     salon.product(`Ürün ${String(index).padStart(3, "0")}`, 10)
@@ -45,10 +59,10 @@ it("reaches the first closed day, the first delivery and the last product", asyn
   const received = (await every("stock.receive.list")).rows.map(({ id }) => id);
   expect(received).toHaveLength(rest.length + 1);
   expect(received).toContain(first);
-  const products = await everyRecord((page) =>
-    Promise.resolve(
-      salon.list("catalog.product", { filters: { active: true }, ...page })
-    )
+  const products = await everyRow<Row>(
+    answer((_, input) => salon.list("catalog.product", input)),
+    "catalog.product:list",
+    { filters: { active: true } }
   );
   expect(products.total).toBe(MANY);
   expect(products.rows.at(-1)).toMatchObject({ id: goods.at(-1)?.id });

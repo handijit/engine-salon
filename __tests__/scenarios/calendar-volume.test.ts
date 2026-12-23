@@ -52,7 +52,10 @@ it.runIf(process.env["VOLUME"] === "1").each(SIZES)(
     });
     // A file nobody has measured yet, then one SQLite knows the numbers of.
     let state = "new file";
-    let booked = 0;
+    // The days the salon works: no Sunday.
+    const open = Array.from({ length: 20 }, (_, index) =>
+      addDays(DAY, index + 1)
+    ).filter((day) => new Date(day).getUTCDay() !== 0);
     const measure = (name: string, limit: number, ask: () => unknown): void => {
       const taken = Array.from({ length: 6 }, () => {
         const start = performance.now();
@@ -92,15 +95,16 @@ it.runIf(process.env["VOLUME"] === "1").each(SIZES)(
       );
       // Each on a day of its own, so none meets another; the person's whole past stands behind them.
       measure("booking", 100, () => {
-        booked += 1;
         salon.call("calendar.appointment.book", {
           client: first.id,
           items: [{ service: cut.id, staff: staff[0]?.id }],
-          startsAt: `${addDays(DAY, booked)}T11:00`,
+          startsAt: `${String(open.shift())}T11:00`,
         });
       });
       measure("today", 300, () => salon.call("dashboard.today"));
-      measure("reminders", 100, () => salon.call("calendar.reminders.list"));
+      measure("reminders", 100, () =>
+        salon.call("calendar.reminders.list", {})
+      );
       measure("appointments of a day", 100, () =>
         salon.list("calendar.appointment", {
           filters: { date: { from: DAY, to: DAY } },

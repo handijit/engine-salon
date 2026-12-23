@@ -21,8 +21,7 @@ import {
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 
-import { everyRecord } from "../every-row";
-import type { Page } from "../kit";
+import { everyRow } from "../every-row";
 
 /** Which card is written: a new one of a client's service, or one that is changed. */
 type CardAsk =
@@ -98,12 +97,9 @@ const Materials = ({
   const { call } = useEngine();
   const products = useLoad(
     () =>
-      everyRecord((page) =>
-        call<Page<ProductChoice>>("catalog.product:list", {
-          filters: { active: true },
-          ...page,
-        })
-      ),
+      everyRow<ProductChoice>(call, "catalog.product:list", {
+        filters: { active: true },
+      }),
     []
   );
   const rows = products.data?.rows ?? [];

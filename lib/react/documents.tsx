@@ -43,7 +43,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useSalon } from "./context";
-import { everyRecord } from "./every-row";
+import { everyRow } from "./every-row";
 import { act, LIST_LIMIT } from "./kit";
 import type { Page } from "./kit";
 import type { Route } from "./routes";
@@ -473,12 +473,9 @@ const ChooseForm = ({
     () =>
       Promise.all([
         call<Page<FormChoice>>("documents.form:list", { limit: LIST_LIMIT }),
-        everyRecord((page) =>
-          call<Page<{ id: string; name: string }>>("catalog.service:list", {
-            filters: { active: true },
-            ...page,
-          })
-        ),
+        everyRow<{ id: string; name: string }>(call, "catalog.service:list", {
+          filters: { active: true },
+        }),
       ]),
     []
   );

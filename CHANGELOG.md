@@ -6,10 +6,13 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-23
+
 ### Fixed
 
 - The calendar reads the days it shows, by their index: it read every appointment the file has held
-  since its first year. So does the list of appointments of a day.
+  since its first year. So do the list of appointments of a day and, with domain-scheduling 1.5, the
+  search for a free time and the check a booking makes.
 - A closed day without a difference says "Fark yok" in the list of past days, as its report does
   (domain-treasury 3.12).
 - No list stops in silence where the rest cannot be reached: the closed days and the deliveries past the
@@ -19,7 +22,7 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires app-kit ^8.14.0, data ^2.17.1, domain-treasury ^3.12.0 and electron ^2.6.1.
+- Requires app-kit ^8.14.0, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.12.0 and electron ^2.6.1.
 
 ## [1.0.3] - 2026-12-23
 

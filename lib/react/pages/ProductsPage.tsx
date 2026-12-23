@@ -114,7 +114,9 @@ const ProductsPage = ({
         ...(hasStock
           ? [
               call<Page<unknown>>("stock.used", { limit: 1 }),
-              call<readonly unknown[]>("stock.toOrder"),
+              call<readonly unknown[]>("stock.toOrder").then(({ length }) => ({
+                total: length,
+              })),
               call<Page<unknown>>("stock.receive.list", { limit: 1 }),
             ]
           : []),
@@ -143,18 +145,17 @@ const ProductsPage = ({
   const goods = useLoad(
     () =>
       tab === "goods"
-        ? everyRow((page) => call<Page<GoodsRow>>("stock.receive.list", page))
+        ? everyRow<GoodsRow>(call, "stock.receive.list")
         : Promise.resolve(null),
     [tab]
   );
-  const current =
-    tab === "used"
-      ? used
-      : tab === "to-order"
-        ? toOrder
-        : tab === "goods"
-          ? goods
-          : list;
+  const current = {
+    products: list,
+    used,
+    "to-order": toOrder,
+    goods,
+    count: list,
+  }[tab];
   const newOne = {
     label: `Yeni ${lower("product")}`,
     onClick: () => setAdding(true),
@@ -172,14 +173,6 @@ const ProductsPage = ({
     },
   };
   const [all, usedCount, orderCount, goodsCount] = counts.data ?? [];
-  const totalOf = (
-    each: Page<unknown> | readonly unknown[] | undefined
-  ): number | null =>
-    each === undefined
-      ? null
-      : Array.isArray(each)
-        ? each.length
-        : (each as Page<unknown>).total;
   const nameCell = (id: string, name: string): ReactElement => (
     <Reference text={name} onOpen={open("product", id)} />
   );
@@ -241,24 +234,24 @@ const ProductsPage = ({
             {
               id: "products",
               label: term("product.plural"),
-              count: totalOf(all),
+              count: all?.total ?? null,
             },
             ...(hasStock
               ? [
                   {
                     id: "used",
                     label: "Kabin sarfı",
-                    count: totalOf(usedCount),
+                    count: usedCount?.total ?? null,
                   },
                   {
                     id: "to-order",
                     label: "Sipariş edilecekler",
-                    count: totalOf(orderCount),
+                    count: orderCount?.total ?? null,
                   },
                   {
                     id: "goods",
                     label: "Mal kabul",
-                    count: totalOf(goodsCount),
+                    count: goodsCount?.total ?? null,
                   },
                   { id: "count", label: "Sayım" },
                 ]

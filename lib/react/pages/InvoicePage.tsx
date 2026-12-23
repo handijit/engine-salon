@@ -1,5 +1,5 @@
 import { useNavigation } from "@handijitcom/app-kit/react";
-import { sayError, useEngine } from "@handijitcom/app-kit/program-react";
+import { useEngine } from "@handijitcom/app-kit/program-react";
 import type {
   EArchivePortalSheet,
   SalesInvoiceCheck,
@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
-import { useBusy } from "../kit";
+import { act, useBusy } from "../kit";
 import type { Route } from "../routes";
 
 type Invoice = SalesInvoiceRow & {
@@ -28,13 +28,6 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   // An act of the program's own (issued) draws the page anew.
   const [round, setRound] = useState(0);
   const { isBusy, during } = useBusy();
-  const act = async (work: () => Promise<void>): Promise<void> => {
-    try {
-      await work();
-    } catch (cause) {
-      toast.error(sayError(cause));
-    }
-  };
   return (
     <SalesInvoicePage<Invoice>
       key={round}
