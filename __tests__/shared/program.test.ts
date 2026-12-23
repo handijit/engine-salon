@@ -59,6 +59,7 @@ describe("a program on the engine", () => {
         client: "Danışan",
         "client.plural": "Danışanlar",
         "client.acc": "danışanı",
+        "client.dat": "danışana",
       },
     });
     expect(program.term("client")).toBe("Danışan");
@@ -67,6 +68,7 @@ describe("a program on the engine", () => {
     expect(program.text({ term: "client" })).toBe("Danışan");
     expect(program.text("Ad")).toBe("Ad");
     expect(program.terms["client.acc"]).toBe("danışanı");
+    expect(program.term("client.dat")).toBe("danışana");
   });
 
   it("shows only the parts of the business it was set up as", () => {

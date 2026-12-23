@@ -264,6 +264,19 @@ const SalonProgram: FC<SalonProgramProps> = ({
     [given, program]
   );
   const documents = useMemo(() => createDocuments(bridge), [bridge]);
+  // The shell's own cards (the client beside a receipt, those who owe) name them as this trade does.
+  const labels = useMemo(() => {
+    const toClient = program.term("client.dat");
+    return {
+      templates: {
+        account: {
+          customer: program.term("client"),
+          debtorsEmpty: `Borcu olan ${program.term("client").toLocaleLowerCase("tr-TR")} yok.`,
+          goToCustomer: `${toClient.charAt(0).toLocaleUpperCase("tr-TR")}${toClient.slice(1)} git`,
+        },
+      },
+    };
+  }, [program]);
   const [command, setCommand] = useState<Command | null>(null);
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
@@ -387,6 +400,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
   };
   return (
     <ProgramFrame<Route>
+      labels={labels}
       name={program.name}
       glyph={glyph}
       bridge={bridge}

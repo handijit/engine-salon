@@ -9,6 +9,7 @@ const ENGINE_TERMS = createTerms({
   "client.plural": "Müşteriler",
   "client.acc": "müşteriyi",
   "client.gen": "müşterinin",
+  "client.dat": "müşteriye",
   "client.no": "Müşteri no",
   alert: "Uyarı",
   "alert.plural": "Uyarılar",

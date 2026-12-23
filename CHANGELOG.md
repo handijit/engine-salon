@@ -6,8 +6,15 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-23
+
 ### Fixed
 
+- The client's card beside a receipt and the list of those who owe call the client as the program does
+  ("Danışana git" where they are "Danışan"); they said "Müşteri" everywhere. A program that renames
+  `client` gives `client.dat` too.
+- The calls to make and the appointments are found by a phone however it is written, and by its last
+  four digits (engine-kit 2.22).
 - A payment's window offers "Geri al" only when it can be taken back: a deposit spent or forfeited, what
   a refund gave back and the payment of a receipt without a client no longer show a button that is
   always refused.

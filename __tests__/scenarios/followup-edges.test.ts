@@ -48,7 +48,7 @@ describe("the calls' corners", () => {
       wait_days: 20,
       grace_days: 5,
     });
-    const derya = salon.client("Derya Kaya");
+    const derya = salon.client("Derya Kaya", { phone: "0532 555 12 34" });
     const item = { service: laser.id, attribute: arm.id };
     let day = DAY;
     for (const gap of [0, 10, 12, 14, 16]) {
@@ -90,6 +90,20 @@ describe("the calls' corners", () => {
     ]);
     expect(calls(salon, { search: "derya" })).not.toEqual([]);
     expect(calls(salon, { search: "yokböyle" })).toEqual([]);
+    // A phone is found however it is written, and by its last four digits.
+    for (const search of [
+      "0532 555 12 34",
+      "5325551234",
+      "+90 532 555 12 34",
+      "1234",
+    ])
+      for (const found of [
+        calls(salon, { search }),
+        salon.list("party.client", { search }).rows,
+        salon.list("calendar.appointment", { search }).rows,
+        salon.call<unknown[]>("shell.search", { text: search }),
+      ])
+        expect(found, search).not.toEqual([]);
     expect(salon.text(salon.print("call-list", "all").html)).toContain("Derya");
     expect(salon.text(salon.print("call-list", "touch_up").html)).not.toContain(
       "Derya"
