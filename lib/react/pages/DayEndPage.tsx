@@ -227,7 +227,7 @@ const DayEndsPage = (): ReactElement => {
         placeholder: "Tarih (21.12.2026)",
       }}
       footer={{
-        count: `${String(closed.length)} gün`,
+        count: `${String(closed.length)} kayıt`,
         hint: "Satıra tıklayınca gün sonu tutanağı açılır",
       }}
       isLoading={list.isLoading}

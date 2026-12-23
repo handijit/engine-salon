@@ -159,7 +159,7 @@ test("a salon's day from the first start to the day end", async () => {
       page.getByRole("table", { name: "Fişler" }).getByRole("row")
     ).toHaveCount(4);
     await menu(page, "Müşteriler");
-    await expect(page.getByText("1 müşteri", { exact: true })).toBeVisible();
+    await expect(page.getByText("1 kayıt", { exact: true })).toBeVisible();
   });
 
   await test.step("an open receipt keeps the day open (S10)", async () => {

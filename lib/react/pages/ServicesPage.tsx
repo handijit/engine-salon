@@ -185,7 +185,7 @@ const ServicesPage = ({
         }}
         search={{ value: search, onChange: setSearch, placeholder: "Ad" }}
         footer={{
-          count: <ListCount list={page} noun={lower("service")} />,
+          count: <ListCount list={page} />,
           hint: "Fiyatlar KDV dahildir; fişte ve faturada böyle geçer.",
         }}
         isLoading={page.isLoading && page.data === null}

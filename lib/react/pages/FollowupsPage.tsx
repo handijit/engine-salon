@@ -303,9 +303,7 @@ const FollowupsPage = ({
               ]
         }
         footer={{
-          count: (
-            <ListCount list={current} noun={isLeads ? "başvuru" : "kişi"} />
-          ),
+          count: <ListCount list={current} />,
         }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}

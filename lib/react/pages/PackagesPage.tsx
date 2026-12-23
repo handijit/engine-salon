@@ -341,18 +341,7 @@ const PackagesPage = ({
               ]
         }
         footer={{
-          count: (
-            <ListCount
-              list={current}
-              noun={
-                tab === "events"
-                  ? "dosya"
-                  : tab === "installments"
-                    ? "taksit"
-                    : lower("package")
-              }
-            />
-          ),
+          count: <ListCount list={current} />,
         }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}

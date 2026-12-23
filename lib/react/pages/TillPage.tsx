@@ -249,12 +249,7 @@ const TillPage = ({
           },
         ]}
         footer={{
-          count: (
-            <ListCount
-              list={current}
-              noun={tab === "invoices" ? "fatura" : "fiş"}
-            />
-          ),
+          count: <ListCount list={current} />,
         }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}

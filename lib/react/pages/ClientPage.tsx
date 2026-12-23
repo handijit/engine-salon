@@ -895,7 +895,7 @@ const PackagesTab = ({ client }: { readonly client: string }): ReactElement => {
           {`${term("package")} sat`}
         </WriteButton>
       }
-      footer={<ListCount list={list} noun={lower("package")} />}
+      footer={<ListCount list={list} />}
     >
       <DataTable<PackageRow>
         label={term("package.plural")}
@@ -988,10 +988,7 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
           ]}
         />
       </TableCard>
-      <TableCard
-        title="Fişler"
-        footer={<ListCount list={receipts} noun="fiş" />}
-      >
+      <TableCard title="Fişler" footer={<ListCount list={receipts} />}>
         <DataTable<ReceiptListRow>
           label="Fişler"
           rows={receipts.data?.rows ?? []}

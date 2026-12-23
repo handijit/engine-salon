@@ -4,7 +4,7 @@ import { expect } from "@playwright/test";
 import { button, menu } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
-test("a list past 200 rows brings the rest", async () => {
+test("a list past its first rows brings the rest", async () => {
   const { app, page } = await launchHost();
   await passFirstStart(page, { company: "Demir Ticaret", isSample: false });
   await page.evaluate(async () => {
@@ -25,11 +25,13 @@ test("a list past 200 rows brings the rest", async () => {
     }
   });
   await menu(page, "Müşteriler");
-  await expect(page.getByText("205 müşteri, ilk 200 satır")).toBeVisible();
+  await expect(page.getByText(/205 kayıttan ilk 100 tanesi/)).toBeVisible();
   await expect(page.getByText("Kişi 205")).toHaveCount(0);
   await button(page, "Daha fazla göster").click();
+  await expect(page.getByText(/205 kayıttan ilk 200 tanesi/)).toBeVisible();
+  await button(page, "Daha fazla göster").click();
   await expect(page.getByText("Kişi 205")).toBeVisible();
-  await expect(page.getByText("205 müşteri", { exact: true })).toBeVisible();
+  await expect(page.getByText("205 kayıt", { exact: true })).toBeVisible();
   await expect(button(page, "Daha fazla göster")).toHaveCount(0);
   await app.close();
 });

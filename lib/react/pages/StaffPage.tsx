@@ -221,7 +221,7 @@ const StaffPage = ({
           onChange: setSearch,
           placeholder: "Ad",
         }}
-        footer={{ count: <ListCount list={list} noun="kişi" /> }}
+        footer={{ count: <ListCount list={list} /> }}
         isLoading={list.isLoading && list.data === null}
         error={list.error}
         onRetry={list.reload}

@@ -254,18 +254,7 @@ const ProductsPage = ({
             tab === "used" ? "Ürün ya da kişi adı" : "Ad ya da barkod",
         }}
         footer={{
-          count: (
-            <ListCount
-              list={current}
-              noun={
-                tab === "used"
-                  ? "sarf"
-                  : tab === "goods"
-                    ? "mal kabul"
-                    : lower("product")
-              }
-            />
-          ),
+          count: <ListCount list={current} />,
         }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}

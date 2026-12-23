@@ -153,7 +153,7 @@ const ClientsPage = ({
           onChange: setSearch,
           placeholder: `Ad, telefon ya da ${lower("client")} no`,
         }}
-        footer={{ count: <ListCount list={current} noun={lower("client")} /> }}
+        footer={{ count: <ListCount list={current} /> }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}
         onRetry={current.reload}
