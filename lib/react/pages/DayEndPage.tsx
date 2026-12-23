@@ -31,7 +31,8 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT } from "../kit";
+import { everyRow } from "../every-row";
+import { countText } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
 
@@ -208,7 +209,9 @@ const DayEndsPage = (): ReactElement => {
   const [search, setSearch] = useState("");
   const list = useLoad(
     () =>
-      call<Page<CashSession>>("treasury.session.list", { limit: LIST_LIMIT }),
+      everyRow((page) =>
+        call<Page<CashSession>>("treasury.session.list", page)
+      ),
     []
   );
   const closed = (list.data?.rows ?? []).filter(

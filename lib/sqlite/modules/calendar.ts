@@ -562,7 +562,7 @@ const calendarModule = (
       birthdays: all(
         `SELECT s.id AS id, c.name AS name, c.phone_e164 AS phone FROM party_contact c
          JOIN salon_client s ON s.contact_id = c.id AND s.deleted_at IS NULL AND s.status = 'active'
-         WHERE c.deleted_at IS NULL AND substr(c.birth_date, 6) = ? ORDER BY c.name_sort, c.id LIMIT 50`,
+         WHERE c.deleted_at IS NULL AND substr(c.birth_date, 6) = ? ORDER BY c.name_sort, c.id`,
         today.slice(5)
       ),
     };

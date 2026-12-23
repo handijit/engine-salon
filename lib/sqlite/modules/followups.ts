@@ -163,7 +163,7 @@ const followupsModule = (
       const rows = db
         .prepare(
           `${SELECT} ${FROM} AND f.status IN (${LIVE}) AND f.next_on <= ?1
-             AND (?2 = 'all' OR f.trigger_code = ?2) ORDER BY f.next_on, c.name_sort, f.id LIMIT 500`
+             AND (?2 = 'all' OR f.trigger_code = ?2) ORDER BY f.next_on, c.name_sort, f.id`
         )
         .all(today, kind) as Row[];
       const byKind = new Map<string, { cells: string[] }[]>();

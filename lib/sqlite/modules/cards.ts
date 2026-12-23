@@ -269,7 +269,7 @@ const cardsModule = (
           client: id,
           template: id.optional(),
           attribute: id.nullable().optional(),
-          limit: z.number().int().min(1).max(100).default(RECENT),
+          limit: z.number().int().min(1).max(1000).default(RECENT),
         }),
         run: ({ client, template, attribute: region, limit }) =>
           cards.recent({

@@ -12,6 +12,10 @@ All notable changes to this package are documented here. The format follows
   since its first year. So does the list of appointments of a day.
 - A closed day without a difference says "Fark yok" in the list of past days, as its report does
   (domain-treasury 3.12).
+- No list stops in silence where the rest cannot be reached: the closed days and the deliveries past the
+  200th, a client's cards past the 100th, the birthdays past the 50th and the printed calls past the
+  500th are there; a card's materials and a form's services are chosen among all of them.
+- Bugün's collected money and a client's statement read every payment and invoice, not the first 1.000.
 
 ### Changed
 

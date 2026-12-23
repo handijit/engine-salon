@@ -35,6 +35,7 @@ import { useState } from "react";
 
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
+import { everyRecord } from "../every-row";
 import { act, LIST_LIMIT, useOpen, useValues, useBusy } from "../kit";
 import type { Page } from "../kit";
 import type { Route } from "../routes";
@@ -120,9 +121,9 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
         filters: { lead: [id] },
         limit: LIST_LIMIT,
       }),
-      call<Page<{ id: string; name: string }>>("catalog.service:list", {
-        limit: LIST_LIMIT,
-      }),
+      everyRecord((page) =>
+        call<Page<{ id: string; name: string }>>("catalog.service:list", page)
+      ),
     ]);
     return { lead, talks: talks.rows, services: services.rows };
   }, [id, revision]);

@@ -26,6 +26,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
+import { everyRow } from "../every-row";
 import { countText, LIST_LIMIT, useOpen } from "../kit";
 import type { Page } from "../kit";
 import { CARD_FIELDS } from "../product";
@@ -142,7 +143,7 @@ const ProductsPage = ({
   const goods = useLoad(
     () =>
       tab === "goods"
-        ? call<Page<GoodsRow>>("stock.receive.list", { limit: LIST_LIMIT })
+        ? everyRow((page) => call<Page<GoodsRow>>("stock.receive.list", page))
         : Promise.resolve(null),
     [tab]
   );

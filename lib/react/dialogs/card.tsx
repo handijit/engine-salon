@@ -21,7 +21,7 @@ import {
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
 
-import { LIST_LIMIT } from "../kit";
+import { everyRecord } from "../every-row";
 import type { Page } from "../kit";
 
 /** Which card is written: a new one of a client's service, or one that is changed. */
@@ -98,10 +98,12 @@ const Materials = ({
   const { call } = useEngine();
   const products = useLoad(
     () =>
-      call<Page<ProductChoice>>("catalog.product:list", {
-        filters: { active: true },
-        limit: LIST_LIMIT,
-      }),
+      everyRecord((page) =>
+        call<Page<ProductChoice>>("catalog.product:list", {
+          filters: { active: true },
+          ...page,
+        })
+      ),
     []
   );
   const rows = products.data?.rows ?? [];

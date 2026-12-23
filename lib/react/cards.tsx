@@ -102,7 +102,7 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
     []
   );
   const cards = useLoad(
-    () => call<readonly CardView[]>("cards.recent", { client, limit: 100 }),
+    () => call<readonly CardView[]>("cards.recent", { client, limit: 1000 }),
     [client]
   );
   const all = kinds.data?.rows ?? [];

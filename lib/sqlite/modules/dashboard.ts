@@ -8,6 +8,7 @@ import {
   registerReportFunctions,
 } from "@handijitcom/report/sqlite";
 
+import { everyRow } from "../every-row";
 import { nothing } from "../input";
 import type { SalonWorld } from "../world";
 
@@ -63,14 +64,15 @@ const dashboardModule = ({
           .get(today) as { count: number; total: number };
         return {
           day: today,
-          collected: treasury
-            .movements({
+          collected: everyRow((page) =>
+            treasury.movements({
               from: today,
               to: today,
               kinds: ["collection", "down_payment"],
-              limit: 1000,
+              ...page,
             })
-            .rows.filter(
+          )
+            .filter(
               (row) =>
                 // A rent the staff paid is no sale.
                 row.sourceType !== EMPLOYEE_RECORD_TYPES.ledgerEntry &&

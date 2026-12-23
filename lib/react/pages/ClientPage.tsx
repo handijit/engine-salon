@@ -53,6 +53,7 @@ import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
 import { ProductField } from "../dialogs/product-field";
 import { ClientForms, ClientPhotos } from "../documents";
+import { everyRecord } from "../every-row";
 import { act, LIST_LIMIT, useOpen, useStaff, useValues } from "../kit";
 import type {
   AccountNow,
@@ -943,10 +944,12 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
   );
   const receipts = useLoad(
     () =>
-      call<Page<ReceiptListRow>>("billing.receipt:list", {
-        filters: { client: [client] },
-        limit: LIST_LIMIT,
-      }),
+      everyRecord((page) =>
+        call<Page<ReceiptListRow>>("billing.receipt:list", {
+          filters: { client: [client] },
+          ...page,
+        })
+      ),
     [client]
   );
   return (

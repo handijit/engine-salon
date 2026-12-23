@@ -7,6 +7,7 @@ import type {
 import { customerStatement } from "@handijitcom/domain-party/sqlite";
 import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 
+import { everyRow } from "./every-row";
 import type { SalonWorld } from "./world";
 
 /** A client's account now (Güncel borç). */
@@ -106,15 +107,16 @@ const createClientAccount = ({
           ledger,
           sources,
           documents: (account, { from, to }) =>
-            documents
-              .list({
+            everyRow((page) =>
+              documents.list({
                 types: [...SALES_INVOICE_TYPES],
                 accountIds: [account],
                 ...(from === undefined ? {} : { from }),
                 ...(to === undefined ? {} : { to }),
-                limit: 1000,
+                ...page,
               })
-              .rows.filter(
+            )
+              .filter(
                 (invoice) =>
                   invoice.finalizedAt !== null && invoice.cancelledAt === null
               )
