@@ -7,6 +7,7 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
   useFormSave,
   useLoad,
@@ -31,8 +32,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { everyRow } from "../every-row";
-import { countText } from "../kit";
 import type { Route } from "../routes";
 
 /** The day as `treasury.session.read` answers it: a blocker names what opens it. */
@@ -207,10 +206,10 @@ const DayEndsPage = (): ReactElement => {
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
   const list = useLoad(
-    () => everyRow<CashSession>(call, "treasury.session.list"),
+    () => readAll<CashSession>(call, "treasury.session.list"),
     []
   );
-  const closed = (list.data?.rows ?? []).filter(
+  const closed = (list.data ?? []).filter(
     (row) =>
       row.closingDate !== null && formatDay(row.closingDate).includes(search)
   );
@@ -228,7 +227,7 @@ const DayEndsPage = (): ReactElement => {
         placeholder: "Tarih (21.12.2026)",
       }}
       footer={{
-        count: countText({ rows: closed, total: closed.length }, "gün"),
+        count: `${String(closed.length)} gün`,
         hint: "Satıra tıklayınca gün sonu tutanağı açılır",
       }}
       isLoading={list.isLoading}

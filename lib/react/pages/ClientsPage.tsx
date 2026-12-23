@@ -7,7 +7,12 @@ import {
   useNavigation,
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  ListCount,
+  useEngine,
+  useLoad,
+  useMoreList,
+} from "@handijitcom/app-kit/program-react";
 import { DataTable, formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
@@ -15,7 +20,7 @@ import { useState } from "react";
 import type { SalonModule } from "@handijitcom/engine-salon";
 import { NewClientDialog } from "../dialogs/client";
 import { useSalon } from "../context";
-import { countText, LIST_LIMIT } from "../kit";
+import { searched } from "../kit";
 import type { ClientRow, Page } from "../kit";
 import { CardTemplateList, FormTemplateList, ValueList } from "../lists";
 import type { ClientsTab, Route } from "../routes";
@@ -100,23 +105,13 @@ const ClientsPage = ({
     ]);
     return { clients: clients.total, debtors: debtors.total };
   }, []);
-  const query = {
-    limit: LIST_LIMIT,
-    ...(search === "" ? {} : { search }),
-  };
-  const clients = useLoad(
-    () =>
-      tab === "clients"
-        ? call<Page<ClientRow>>("party.client:list", query)
-        : Promise.resolve(null),
-    [tab, search]
+  const clients = useMoreList<ClientRow>(
+    tab === "clients" ? "party.client:list" : null,
+    searched(search)
   );
-  const debtors = useLoad(
-    () =>
-      tab === "debtors"
-        ? call<Page<Debtor>>("party.account.debtors", query)
-        : Promise.resolve(null),
-    [tab, search]
+  const debtors = useMoreList<Debtor>(
+    tab === "debtors" ? "party.account.debtors" : null,
+    searched(search)
   );
   const current = tab === "debtors" ? debtors : clients;
   const newClient = {
@@ -158,7 +153,7 @@ const ClientsPage = ({
           onChange: setSearch,
           placeholder: `Ad, telefon ya da ${lower("client")} no`,
         }}
-        footer={{ count: countText(current.data, lower("client")) }}
+        footer={{ count: <ListCount list={current} noun={lower("client")} /> }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}
         onRetry={current.reload}

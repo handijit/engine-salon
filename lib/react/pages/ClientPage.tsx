@@ -13,11 +13,13 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
   ReasonDialog,
   useEngine,
   useFormSave,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import {
   CLIENT,
@@ -53,15 +55,8 @@ import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
 import { ProductField } from "../dialogs/product-field";
 import { ClientForms, ClientPhotos } from "../documents";
-import { everyRow } from "../every-row";
-import { act, LIST_LIMIT, useOpen, useStaff, useValues } from "../kit";
-import type {
-  AccountNow,
-  ClientRow,
-  Named,
-  Page,
-  ReceiptListRow,
-} from "../kit";
+import { act, useOpen, useStaff, useValues } from "../kit";
+import type { AccountNow, ClientRow, Named, ReceiptListRow } from "../kit";
 import type { PackageRow } from "../package";
 import type { Deposit } from "../receipt";
 import type { Route } from "../routes";
@@ -878,17 +873,14 @@ const AdviseDialog = ({
 
 /** Paketler: what the client bought, those still used first. */
 const PackagesTab = ({ client }: { readonly client: string }): ReactElement => {
-  const { call, term, lower } = useEngine();
+  const { term, lower } = useEngine();
   const navigation = useNavigation<Route>();
   const { revision } = useSalon();
   const columns = usePackageColumns(true);
-  const list = useLoad(
-    () =>
-      call<Page<PackageRow>>("packages.package:list", {
-        filters: { client: [client] },
-        limit: LIST_LIMIT,
-      }),
-    [client, revision]
+  const list = useMoreList<PackageRow>(
+    "packages.package:list",
+    { filters: { client: [client] } },
+    [revision]
   );
   return (
     <TableCard
@@ -903,6 +895,7 @@ const PackagesTab = ({ client }: { readonly client: string }): ReactElement => {
           {`${term("package")} sat`}
         </WriteButton>
       }
+      footer={<ListCount list={list} noun={lower("package")} />}
     >
       <DataTable<PackageRow>
         label={term("package.plural")}
@@ -942,13 +935,9 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
     () => call<readonly VisitDay[]>("calendar.visits", { client }),
     [client]
   );
-  const receipts = useLoad(
-    () =>
-      everyRow<ReceiptListRow>(call, "billing.receipt:list", {
-        filters: { client: [client] },
-      }),
-    [client]
-  );
+  const receipts = useMoreList<ReceiptListRow>("billing.receipt:list", {
+    filters: { client: [client] },
+  });
   return (
     <>
       <TableCard title={term("visit.plural")}>
@@ -999,7 +988,10 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
           ]}
         />
       </TableCard>
-      <TableCard title="Fişler">
+      <TableCard
+        title="Fişler"
+        footer={<ListCount list={receipts} noun="fiş" />}
+      >
         <DataTable<ReceiptListRow>
           label="Fişler"
           rows={receipts.data?.rows ?? []}

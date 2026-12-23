@@ -1,10 +1,11 @@
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  readAll,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { Button, Combobox, Field, UISize, UIVariant } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
-
-import type { Page } from "../kit";
-import { LIST_LIMIT } from "../kit";
 
 /** What is booked: services one by one, or a set of them. */
 type Picked = {
@@ -52,9 +53,10 @@ const ServicePicker = ({
   );
   const sets = useLoad(
     () =>
-      call<Page<{ readonly id: string; readonly name: string }>>(
+      readAll<{ readonly id: string; readonly name: string }>(
+        call,
         "catalog.service-set:list",
-        { filters: { active: true }, limit: LIST_LIMIT }
+        { filters: { active: true } }
       ),
     []
   );
@@ -76,7 +78,7 @@ const ServicePicker = ({
       label: service.label,
       pick: (): Picked => ({ items: [...value.items, service], set: null }),
     })),
-    ...(hasSets ? (sets.data?.rows ?? []) : [])
+    ...(hasSets ? (sets.data ?? []) : [])
       .filter(({ name }) => name.toLocaleLowerCase("tr-TR").includes(words))
       .map((set) => ({
         value: `set/${set.id}`,

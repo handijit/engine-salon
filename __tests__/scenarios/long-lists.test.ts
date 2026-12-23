@@ -1,4 +1,4 @@
-import { everyRow } from "../../lib/react/every-row";
+import { readAll } from "@handijitcom/app-kit/program-react";
 import { expect, it } from "vitest";
 
 import { copier } from "../support/history";
@@ -16,34 +16,10 @@ const answer =
 /** A list, a sum or a paper past the most rows one answer brings: nothing is left out in silence. */
 const MANY = 205;
 
-it("reads a list to its end, and stops when a row went meanwhile", async () => {
-  const all = Array.from({ length: 450 }, (_, index) => index);
-  const asked: number[] = [];
-  const page = await everyRow(
-    answer((_, input) => {
-      const { offset = 0, limit } = input as { offset?: number; limit: number };
-      asked.push(offset);
-      return { rows: all.slice(offset, offset + limit), total: all.length };
-    }),
-    "numbers"
-  );
-  expect(page).toEqual({ rows: all, total: 450 });
-  expect(asked).toEqual([0, 200, 400]);
-  await expect(
-    everyRow(
-      answer((_, input) => ({
-        rows: "offset" in input ? [] : [1, 2],
-        total: 3,
-      })),
-      "numbers"
-    )
-  ).resolves.toEqual({ rows: [1, 2], total: 2 });
-});
-
 it("reaches the first closed day, the first delivery and the last product", async () => {
   const salon = openSalon();
   const every = (channel: string) =>
-    everyRow<Row>(
+    readAll<Row>(
       answer((name, input) => salon.call(name, input)),
       channel
     );
@@ -56,16 +32,24 @@ it("reaches the first closed day, the first delivery and the last product", asyn
         lines: [{ product: id, quantity: 10_000 }],
       }).id
   );
-  const received = (await every("stock.receive.list")).rows.map(({ id }) => id);
+  const received = (await every("stock.receive.list")).map(({ id }) => id);
   expect(received).toHaveLength(rest.length + 1);
   expect(received).toContain(first);
-  const products = await everyRow<Row>(
+  const products = await readAll<Row>(
     answer((_, input) => salon.list("catalog.product", input)),
     "catalog.product:list",
     { filters: { active: true } }
   );
-  expect(products.total).toBe(MANY);
-  expect(products.rows.at(-1)).toMatchObject({ id: goods.at(-1)?.id });
+  expect(products).toHaveLength(MANY);
+  expect(products.at(-1)).toMatchObject({ id: goods.at(-1)?.id });
+
+  // The other lists the pages read this way take the same page.
+  for (const channel of [
+    "stock.used",
+    "followups.list",
+    "party.account.debtors",
+  ])
+    expect(await every(channel)).toEqual([]);
 
   const { tills } = salon.call<{
     tills: { summary: { session: { id: string } } }[];
@@ -76,7 +60,7 @@ it("reaches the first closed day, the first delivery and the last product", asyn
   const session = copier(data.db, "treasury_session", sessionId);
   for (let index = 0; index < MANY; index += 1)
     session({ opened_at: "2027-01-01T06:00:00.000Z" });
-  const days = (await every("treasury.session.list")).rows;
+  const days = await every("treasury.session.list");
   expect(days).toHaveLength(MANY + 1);
   expect(days.at(-1)?.id).toBe(sessionId);
 });

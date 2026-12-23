@@ -18,11 +18,14 @@ All notable changes to this package are documented here. The format follows
 - No list stops in silence where the rest cannot be reached: the closed days and the deliveries past the
   200th, a client's cards past the 100th, the birthdays past the 50th and the printed calls past the
   500th are there; a card's materials and a form's services are chosen among all of them.
+- A list longer than 200 rows brings the rest with "Daha fazla göster" (app-kit 8.15), in every page's list
+  and in a client's receipts and packages; a longer one could only be narrowed by a search, and those of
+  a client not at all. The choices and names of the screens are read whole.
 - Bugün's collected money and a client's statement read every payment and invoice, not the first 1.000.
 
 ### Changed
 
-- Requires app-kit ^8.14.0, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.12.0 and electron ^2.6.1.
+- Requires app-kit ^8.15.0, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.12.0 and electron ^2.6.1.
 
 ## [1.0.3] - 2026-12-23
 

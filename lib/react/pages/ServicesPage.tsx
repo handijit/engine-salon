@@ -5,10 +5,12 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
   sayError,
   useEngine,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import {
   DataTable,
@@ -21,7 +23,7 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
-import { countText, LIST_LIMIT } from "../kit";
+import { searched } from "../kit";
 import type { ProgramPart } from "@handijitcom/engine-salon";
 import type { Page } from "../kit";
 import { useSalon } from "../context";
@@ -132,13 +134,9 @@ const ServicesPage = ({
     readonly row: ServiceRow | null;
     readonly part: Part;
   } | null>(null);
-  const page = useLoad(
-    () =>
-      call<Page<ServiceRow>>("catalog.service:list", {
-        limit: LIST_LIMIT,
-        ...(search === "" ? {} : { search }),
-      }),
-    [search]
+  const page = useMoreList<ServiceRow>(
+    "catalog.service:list",
+    searched(search)
   );
   const count = useLoad(
     () => call<Page<unknown>>("catalog.service:list", { limit: 1 }),
@@ -187,7 +185,7 @@ const ServicesPage = ({
         }}
         search={{ value: search, onChange: setSearch, placeholder: "Ad" }}
         footer={{
-          count: countText(page.data, lower("service")),
+          count: <ListCount list={page} noun={lower("service")} />,
           hint: "Fiyatlar KDV dahildir; fişte ve faturada böyle geçer.",
         }}
         isLoading={page.isLoading && page.data === null}

@@ -8,10 +8,12 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
   useEngine,
   useFormSave,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import { FOLLOWUP_STATUS_TONES } from "@handijitcom/domain-reminder";
 import type { FollowupResult } from "@handijitcom/domain-reminder";
@@ -45,7 +47,7 @@ import { useState } from "react";
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
-import { act, ClientField, countText, LIST_LIMIT, useOpen } from "../kit";
+import { act, ClientField, useOpen } from "../kit";
 import type { Named, Page } from "../kit";
 import { ValueList } from "../lists";
 import type { FollowupsTab, Route } from "../routes";
@@ -134,6 +136,9 @@ const PANELS: Readonly<Partial<Record<FollowupsTab, ReactNode>>> = {
   ),
 };
 
+/** The applications still waited for. */
+const OPEN = { filters: { stage: OPEN_STAGES } };
+
 /** Takip: whom to call today and why, those put off, what came of the calls, and who asked. */
 const FollowupsPage = ({
   tab = "due",
@@ -154,39 +159,31 @@ const FollowupsPage = ({
   const view = VIEWS[tab] ?? "due";
   const panel = PANELS[tab];
 
-  const read = (which: View, limit: number, text = ""): Promise<Followups> =>
-    call("followups.list", {
-      view: which,
-      kinds: kind === EVERY ? [] : [kind],
-      search: text,
-      limit,
-    });
-  const leads = (limit: number, text = ""): Promise<Page<LeadRow>> =>
-    call("leads.lead:list", {
-      limit,
-      // A search looks among the closed ones too.
-      ...(text === "" ? { filters: { stage: OPEN_STAGES } } : { search: text }),
-    });
+  const kindsAsked = kind === EVERY ? [] : [kind];
+  const read = (which: View): Promise<Followups> =>
+    call("followups.list", { view: which, kinds: kindsAsked, limit: 1 });
   const counts = useLoad(
     () =>
       Promise.all([
-        read("due", 1),
-        read("later", 1),
-        read("done", 1),
-        hasLeads ? leads(1) : Promise.resolve({ rows: [], total: 0 }),
+        read("due"),
+        read("later"),
+        read("done"),
+        hasLeads
+          ? call<Page<unknown>>("leads.lead:list", { ...OPEN, limit: 1 })
+          : Promise.resolve(null),
       ]),
     [kind, revision]
   );
-  const calls = useLoad(
-    () =>
-      isLeads || panel !== undefined
-        ? Promise.resolve(null)
-        : read(view, LIST_LIMIT, search),
-    [tab, kind, search, revision]
+  const calls = useMoreList<FollowupRow>(
+    isLeads || panel !== undefined ? null : "followups.list",
+    { view, kinds: kindsAsked, search },
+    [revision]
   );
-  const asked = useLoad(
-    () => (isLeads ? leads(LIST_LIMIT, search) : Promise.resolve(null)),
-    [tab, search, revision]
+  const asked = useMoreList<LeadRow>(
+    isLeads ? "leads.lead:list" : null,
+    // A search looks among the closed ones too.
+    search === "" ? OPEN : { search },
+    [revision]
   );
   const current = isLeads ? asked : calls;
   const close = (): void => setDialog(null);
@@ -306,7 +303,9 @@ const FollowupsPage = ({
               ]
         }
         footer={{
-          count: countText(current.data, isLeads ? "başvuru" : "kişi"),
+          count: (
+            <ListCount list={current} noun={isLeads ? "başvuru" : "kişi"} />
+          ),
         }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}

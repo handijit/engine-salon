@@ -5,7 +5,11 @@ import {
   useOnScreen,
   Wizard,
 } from "@handijitcom/app-kit/react";
-import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import {
+  readAll,
+  useEngine,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { addDays, addMonths } from "@handijitcom/date";
 import {
   Checkbox,
@@ -26,8 +30,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { ServicePicker } from "../dialogs/service-picker";
-import { ClientField, LIST_LIMIT, useWizardSave, useStaff } from "../kit";
-import type { ClientRow, Named, Page } from "../kit";
+import { ClientField, useWizardSave, useStaff } from "../kit";
+import type { ClientRow, Named } from "../kit";
 import { NumberField } from "../number-field";
 import type { Route } from "../routes";
 
@@ -98,16 +102,15 @@ const SellPackagePage = ({
   const save = useWizardSave();
   const start = useLoad(async () => {
     const [templates, card] = await Promise.all([
-      call<Page<Template>>("catalog.package-template:list", {
+      readAll<Template>(call, "catalog.package-template:list", {
         filters: { active: true },
-        limit: LIST_LIMIT,
       }),
       clientId === undefined
         ? Promise.resolve(null)
         : call<ClientRow>("party.client:get", clientId),
     ]);
     if (card !== null) setClient({ id: card.id, name: card.name });
-    return templates.rows;
+    return templates;
   }, [clientId]);
   const card = useLoad(
     () =>

@@ -10,10 +10,13 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
+  readAll,
   useEngine,
   useFormSave,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import { CommissionTab } from "@handijitcom/domain-commission/react";
 import {
@@ -47,7 +50,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
-import { act, countText, LIST_LIMIT, useStaff } from "../kit";
+import { act, searched, useStaff } from "../kit";
 import type { Page } from "../kit";
 import { CommissionRuleList, SkillList, ValueList } from "../lists";
 import { Personnel } from "../personnel";
@@ -100,11 +103,11 @@ const labelOf = (
 const useNames = (channel: string): ((id: string) => string) => {
   const { call } = useEngine();
   const list = useLoad(
-    () => call<Page<Listed>>(`${channel}:list`, { limit: LIST_LIMIT }),
+    () => readAll<Listed>(call, `${channel}:list`),
     [channel]
   );
   return (id) => {
-    const row = list.data?.rows.find((each) => each.id === id);
+    const row = list.data?.find((each) => each.id === id);
     return String(row?.["label"] ?? row?.["name"] ?? "");
   };
 };
@@ -146,24 +149,13 @@ const StaffPage = ({
   const panel = PANELS[tab];
   const [isAdding, setAdding] = useState(false);
   const roleOf = useNames("core.staff-role");
-  const read = (
-    active: boolean,
-    limit: number,
-    text = ""
-  ): Promise<Page<EmployeeRow>> =>
-    call("staff.employee:list", {
-      filters: { active },
-      limit,
-      ...(text === "" ? {} : { search: text }),
-    });
-  const counts = useLoad(
-    () => Promise.all([read(true, 1), read(false, 1)]),
-    []
-  );
-  const list = useLoad(
-    () => read(isActive, LIST_LIMIT, search),
-    [isActive, search]
-  );
+  const read = (active: boolean): Promise<Page<EmployeeRow>> =>
+    call("staff.employee:list", { filters: { active }, limit: 1 });
+  const counts = useLoad(() => Promise.all([read(true), read(false)]), []);
+  const list = useMoreList<EmployeeRow>("staff.employee:list", {
+    filters: { active: isActive },
+    ...searched(search),
+  });
   const owed = useLoad(
     () =>
       call<{ rows: readonly { id: string; remaining: number }[] }>(
@@ -229,7 +221,7 @@ const StaffPage = ({
           onChange: setSearch,
           placeholder: "Ad",
         }}
-        footer={{ count: countText(list.data, "kişi") }}
+        footer={{ count: <ListCount list={list} noun="kişi" /> }}
         isLoading={list.isLoading && list.data === null}
         error={list.error}
         onRetry={list.reload}

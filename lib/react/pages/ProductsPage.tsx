@@ -7,10 +7,12 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
   useEngine,
   useFormSave,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import { omit, STOCK_KINDS } from "@handijitcom/engine-salon";
 import {
@@ -26,8 +28,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useSalon } from "../context";
-import { everyRow } from "../every-row";
-import { countText, LIST_LIMIT, useOpen } from "../kit";
+import { searched, useOpen } from "../kit";
 import type { Page } from "../kit";
 import { CARD_FIELDS } from "../product";
 import type { ProductRow } from "../product";
@@ -72,10 +73,9 @@ type Counted = {
 
 const EVERY = "all";
 /** A choice of the list: what is sold, what the salon uses, or all of it. */
-const KINDS: Readonly<Record<string, readonly string[] | undefined>> = {
-  all: undefined,
-  sold: ["retail", "both"],
-  used: ["cabin", "both"],
+const KINDS: Readonly<Record<string, object>> = {
+  sold: { filters: { "stock-kind": ["retail", "both"] } },
+  used: { filters: { "stock-kind": ["cabin", "both"] } },
 };
 /** The tabs whose rows a search narrows. */
 const SEARCHED: readonly ProductsTab[] = ["products", "used", "count"];
@@ -97,20 +97,10 @@ const ProductsPage = ({
   const [isSaving, setSaving] = useState(false);
   const hasStock = program.isModuleOn("stock");
 
-  const products = (
-    limit: number,
-    text = "",
-    kinds: readonly string[] | undefined = undefined
-  ): Promise<Page<ProductRow>> =>
-    call("catalog.product:list", {
-      limit,
-      ...(kinds === undefined ? {} : { filters: { "stock-kind": kinds } }),
-      ...(text === "" ? {} : { search: text }),
-    });
   const counts = useLoad(
     () =>
       Promise.all([
-        products(1),
+        call<Page<unknown>>("catalog.product:list", { limit: 1 }),
         ...(hasStock
           ? [
               call<Page<unknown>>("stock.used", { limit: 1 }),
@@ -123,31 +113,20 @@ const ProductsPage = ({
       ]),
     []
   );
-  const list = useLoad(
-    () =>
-      tab === "products" || tab === "count"
-        ? products(LIST_LIMIT, search, KINDS[kind])
-        : Promise.resolve(null),
-    [tab, search, kind]
+  const list = useMoreList<ProductRow>(
+    tab === "products" || tab === "count" ? "catalog.product:list" : null,
+    { ...KINDS[kind], ...searched(search) }
   );
-  const used = useLoad(
-    () =>
-      tab === "used"
-        ? call<Page<UsedRow>>("stock.used", { search, limit: LIST_LIMIT })
-        : Promise.resolve(null),
-    [tab, search]
-  );
+  const used = useMoreList<UsedRow>(tab === "used" ? "stock.used" : null, {
+    search,
+  });
   const toOrder = useLoad(async (): Promise<Page<ToOrder> | null> => {
     if (tab !== "to-order") return null;
     const rows = await call<readonly ToOrder[]>("stock.toOrder");
     return { rows, total: rows.length };
   }, [tab]);
-  const goods = useLoad(
-    () =>
-      tab === "goods"
-        ? everyRow<GoodsRow>(call, "stock.receive.list")
-        : Promise.resolve(null),
-    [tab]
+  const goods = useMoreList<GoodsRow>(
+    tab === "goods" ? "stock.receive.list" : null
   );
   const current = {
     products: list,
@@ -275,13 +254,17 @@ const ProductsPage = ({
             tab === "used" ? "Ürün ya da kişi adı" : "Ad ya da barkod",
         }}
         footer={{
-          count: countText(
-            current.data,
-            tab === "used"
-              ? "sarf"
-              : tab === "goods"
-                ? "mal kabul"
-                : lower("product")
+          count: (
+            <ListCount
+              list={current}
+              noun={
+                tab === "used"
+                  ? "sarf"
+                  : tab === "goods"
+                    ? "mal kabul"
+                    : lower("product")
+              }
+            />
           ),
         }}
         isLoading={current.isLoading && current.data === null}

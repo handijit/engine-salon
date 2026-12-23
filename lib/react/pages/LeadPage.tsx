@@ -10,6 +10,7 @@ import {
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  readAll,
   ReasonDialog,
   useEngine,
   useFormSave,
@@ -35,9 +36,8 @@ import { useState } from "react";
 
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
-import { everyRow } from "../every-row";
-import { act, LIST_LIMIT, useOpen, useValues, useBusy } from "../kit";
-import type { Page } from "../kit";
+import { act, useOpen, useValues, useBusy } from "../kit";
+
 import type { Route } from "../routes";
 import { leadBadge } from "./FollowupsPage";
 
@@ -117,13 +117,12 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
   const load = useLoad(async () => {
     const [lead, talks, services] = await Promise.all([
       call<Lead>("leads.lead:get", id),
-      call<Page<Consultation>>("leads.consultation:list", {
+      readAll<Consultation>(call, "leads.consultation:list", {
         filters: { lead: [id] },
-        limit: LIST_LIMIT,
       }),
-      everyRow<{ id: string; name: string }>(call, "catalog.service:list"),
+      readAll<{ id: string; name: string }>(call, "catalog.service:list"),
     ]);
-    return { lead, talks: talks.rows, services: services.rows };
+    return { lead, talks, services };
   }, [id, revision]);
   const lead = load.data?.lead ?? null;
   const talks = load.data?.talks ?? [];

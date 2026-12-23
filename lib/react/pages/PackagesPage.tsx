@@ -7,9 +7,11 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import { EVENT_STATUSES } from "@handijitcom/engine-salon";
 import {
@@ -27,7 +29,7 @@ import { useState } from "react";
 import { CollectFor } from "../dialogs/collect";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
-import { countText, LIST_LIMIT, useOpen } from "../kit";
+import { searched, useOpen } from "../kit";
 import type { Page } from "../kit";
 import { INSTALLMENT_BADGES, isUsable, packageBadge } from "../package";
 import type { DueInstallment, PackageRow } from "../package";
@@ -169,6 +171,9 @@ const PANELS: Readonly<Partial<Record<PackagesTab, ReactNode>>> = {
   rules: <PackageRules />,
 };
 
+/** The event files not done yet. */
+const OPEN = { filters: { status: ["open"] } };
+
 /** Paketler: those being used, the instalments to come, the frozen ones and the event files. */
 const PackagesPage = ({
   tab = "packages",
@@ -188,46 +193,36 @@ const PackagesPage = ({
   const packageColumns = usePackageColumns();
   const hasEvents = program.isModuleOn("leads");
 
-  const packages = (
-    status: readonly string[],
-    limit: number,
-    text = ""
-  ): Promise<Page<PackageRow>> =>
-    call("packages.package:list", {
-      filters: { status },
-      limit,
-      ...(text === "" ? {} : { search: text }),
-    });
-  const events = (limit: number, text = ""): Promise<Page<EventRow>> =>
-    call("leads.event:list", {
-      filters: { status: ["open"] },
-      limit,
-      ...(text === "" ? {} : { search: text }),
-    });
+  const packages = (status: readonly string[]): Promise<Page<unknown>> =>
+    call("packages.package:list", { filters: { status }, limit: 1 });
   const installments = (): Promise<readonly DueInstallment[]> =>
     call("packages.installments.due");
   const counts = useLoad(
     () =>
       Promise.all([
-        packages(STATUSES.packages, 1),
-        packages(STATUSES.frozen, 1),
-        packages(STATUSES.finished, 1),
+        packages(STATUSES.packages),
+        packages(STATUSES.frozen),
+        packages(STATUSES.finished),
         installments(),
-        hasEvents ? events(1) : Promise.resolve({ rows: [], total: 0 }),
+        hasEvents
+          ? call<Page<unknown>>("leads.event:list", { ...OPEN, limit: 1 })
+          : Promise.resolve(null),
       ]),
     [revision]
   );
-  const list = useLoad(
-    () =>
-      tab === "packages" || tab === "frozen" || tab === "finished"
-        ? packages(STATUSES[tab], LIST_LIMIT, search)
-        : Promise.resolve(null),
-    [tab, search, revision]
+  const status =
+    tab === "packages" || tab === "frozen" || tab === "finished"
+      ? STATUSES[tab]
+      : null;
+  const list = useMoreList<PackageRow>(
+    status === null ? null : "packages.package:list",
+    { filters: { status }, ...searched(search) },
+    [revision]
   );
-  const files = useLoad(
-    () =>
-      tab === "events" ? events(LIST_LIMIT, search) : Promise.resolve(null),
-    [tab, search, revision]
+  const files = useMoreList<EventRow>(
+    tab === "events" ? "leads.event:list" : null,
+    { ...OPEN, ...searched(search) },
+    [revision]
   );
   const due = useLoad(async (): Promise<Page<DueInstallment> | null> => {
     if (tab !== "installments") return null;
@@ -346,13 +341,17 @@ const PackagesPage = ({
               ]
         }
         footer={{
-          count: countText(
-            current.data,
-            tab === "events"
-              ? "dosya"
-              : tab === "installments"
-                ? "taksit"
-                : lower("package")
+          count: (
+            <ListCount
+              list={current}
+              noun={
+                tab === "events"
+                  ? "dosya"
+                  : tab === "installments"
+                    ? "taksit"
+                    : lower("package")
+              }
+            />
           ),
         }}
         isLoading={current.isLoading && current.data === null}

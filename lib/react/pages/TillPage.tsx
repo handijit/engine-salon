@@ -6,9 +6,11 @@ import {
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
+  ListCount,
   ProgramRecordDialog,
   useEngine,
   useLoad,
+  useMoreList,
 } from "@handijitcom/app-kit/program-react";
 import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
@@ -23,7 +25,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { act, countText, LIST_LIMIT, receiptBadge, useOpen } from "../kit";
+import { act, searched, receiptBadge, useOpen } from "../kit";
 import type { Page, ReceiptListRow } from "../kit";
 import type { Route, TillTab } from "../routes";
 import { useSalon } from "../context";
@@ -138,19 +140,13 @@ const TillPage = ({
   const receiptColumns = useReceiptColumns();
   const today = todayIso();
   const receipts = (
-    filters: Readonly<Record<string, unknown>>,
-    limit: number,
-    text = ""
-  ): Promise<Page<ReceiptListRow>> =>
-    call("billing.receipt:list", {
-      filters,
-      limit,
-      ...(text === "" ? {} : { search: text }),
-    });
+    filters: Readonly<Record<string, unknown>>
+  ): Promise<Page<unknown>> =>
+    call("billing.receipt:list", { filters, limit: 1 });
   const counts = useLoad(async () => {
     const [pending, day, invoices] = await Promise.all([
-      receipts({ status: ["open"] }, 1),
-      receipts({ date: { from: today, to: today } }, 1),
+      receipts({ status: ["open"] }),
+      receipts({ date: { from: today, to: today } }),
       call<Page<unknown>>("billing.invoice:list", { limit: 1 }),
     ]);
     return {
@@ -159,21 +155,19 @@ const TillPage = ({
       invoices: invoices.total,
     };
   }, []);
-  const list = useLoad(
-    () =>
-      tab === "invoices"
-        ? Promise.resolve(null)
-        : receipts(
-            tab === "pending"
-              ? { status: ["open"] }
-              : // A search looks at every day: an old receipt is found here too.
-                search === ""
-                ? { date: { from: today, to: today } }
-                : {},
-            LIST_LIMIT,
-            search
-          ),
-    [tab, search, revision]
+  const list = useMoreList<ReceiptListRow>(
+    tab === "invoices" ? null : "billing.receipt:list",
+    {
+      filters:
+        tab === "pending"
+          ? { status: ["open"] }
+          : // A search looks at every day: an old receipt is found here too.
+            search === ""
+            ? { date: { from: today, to: today } }
+            : {},
+      ...searched(search),
+    },
+    [revision]
   );
   // The visits that are done and have no receipt yet.
   const done = useLoad(
@@ -194,15 +188,9 @@ const TillPage = ({
       });
       navigation.navigate({ view: "receipt", id });
     });
-  const invoices = useLoad(
-    () =>
-      tab === "invoices"
-        ? call<Page<InvoiceRow>>("billing.invoice:list", {
-            limit: LIST_LIMIT,
-            ...(search === "" ? {} : { search }),
-          })
-        : Promise.resolve(null),
-    [tab, search]
+  const invoices = useMoreList<InvoiceRow>(
+    tab === "invoices" ? "billing.invoice:list" : null,
+    searched(search)
   );
   const current = tab === "invoices" ? invoices : list;
   const newReceipt = {
@@ -261,7 +249,12 @@ const TillPage = ({
           },
         ]}
         footer={{
-          count: countText(current.data, tab === "invoices" ? "fatura" : "fiş"),
+          count: (
+            <ListCount
+              list={current}
+              noun={tab === "invoices" ? "fatura" : "fiş"}
+            />
+          ),
         }}
         isLoading={current.isLoading && current.data === null}
         error={current.error}

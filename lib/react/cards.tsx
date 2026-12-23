@@ -7,6 +7,7 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   ProgramRecordDialog,
+  readAll,
   useEngine,
   useLoad,
 } from "@handijitcom/app-kit/program-react";
@@ -23,8 +24,7 @@ import { useState } from "react";
 
 import { CardDialog } from "./dialogs/card";
 import type { CardAsk } from "./dialogs/card";
-import { act, LIST_LIMIT } from "./kit";
-import type { Page } from "./kit";
+import { act } from "./kit";
 
 /** A written card as its reader sees it (`cards.recent`). */
 type CardView = {
@@ -98,14 +98,14 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
   const [writing, setWriting] = useState<CardAsk | null>(null);
   const [isAddingOld, setAddingOld] = useState(false);
   const kinds = useLoad(
-    () => call<Page<CardKind>>("cards.template:list", { limit: LIST_LIMIT }),
+    () => readAll<CardKind>(call, "cards.template:list"),
     []
   );
   const cards = useLoad(
     () => call<readonly CardView[]>("cards.recent", { client, limit: 1000 }),
     [client]
   );
-  const all = kinds.data?.rows ?? [];
+  const all = kinds.data ?? [];
   const template = chosen ?? cards.data?.[0]?.template ?? all[0]?.id ?? null;
   const rows = (cards.data ?? []).filter((card) => card.template === template);
   const kind = all.find(({ id }) => id === template);

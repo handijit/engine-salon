@@ -1,4 +1,5 @@
 import {
+  readAll,
   sayError,
   useEngine,
   useLoad,
@@ -20,8 +21,6 @@ import {
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useEffect, useState } from "react";
-
-import { everyRow } from "../every-row";
 
 /** Which card is written: a new one of a client's service, or one that is changed. */
 type CardAsk =
@@ -97,12 +96,12 @@ const Materials = ({
   const { call } = useEngine();
   const products = useLoad(
     () =>
-      everyRow<ProductChoice>(call, "catalog.product:list", {
+      readAll<ProductChoice>(call, "catalog.product:list", {
         filters: { active: true },
       }),
     []
   );
-  const rows = products.data?.rows ?? [];
+  const rows = products.data ?? [];
   const nameOf = (id: string): string =>
     rows.find((row) => row.id === id)?.name ?? "";
   return (

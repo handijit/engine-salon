@@ -1,8 +1,9 @@
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
-  type FormSave,
+  readAll,
   sayError,
+  type FormSave,
   useEngine,
   useFormSave,
   useLoad,
@@ -19,8 +20,9 @@ import type { Route } from "./routes";
 type Page<Row> = { readonly rows: readonly Row[]; readonly total: number };
 type Named = { readonly id: string; readonly name: string };
 
-/** The most rows a list draws; past it the search narrows. */
-const LIST_LIMIT = 200;
+/** A list's search; none while the box is empty. */
+const searched = (search: string): { readonly search?: string } =>
+  search === "" ? {} : { search };
 
 /** What opens a record's page, for a `Reference`; nothing without an id. */
 const useOpen = (): ReturnType<typeof useOpenRoute<Route>> =>
@@ -99,13 +101,12 @@ const useStaff = (): readonly StaffChoice[] => {
   const { call } = useEngine();
   const page = useLoad(
     () =>
-      call<Page<StaffChoice>>("staff.employee:list", {
+      readAll<StaffChoice>(call, "staff.employee:list", {
         filters: { active: true },
-        limit: LIST_LIMIT,
       }),
     []
   );
-  return page.data?.rows ?? [];
+  return page.data ?? [];
 };
 
 /** A wizard's finish: a refusal is said on its field and by the wizard itself. */
@@ -196,14 +197,6 @@ const ClientField = ({
   );
 };
 
-/** "12 kayıt", or how many of them are drawn when the list is longer. */
-const countText = (page: Page<unknown> | null, noun: string): string =>
-  page === null
-    ? ""
-    : page.total > page.rows.length
-      ? `${String(page.total)} ${noun}; ilk ${String(page.rows.length)} gösteriliyor, aramayla daraltın`
-      : `${String(page.total)} ${noun}`;
-
 /** Does an act of a page; a refusal is said in a message. */
 const act = async (work: () => Promise<unknown>): Promise<boolean> => {
   try {
@@ -239,13 +232,13 @@ const useValues = (
   const { call } = useEngine();
   const page = useLoad(
     () =>
-      call<Page<{ id: string; label: string; active?: boolean }>>(
-        `${channel}:list`,
-        { limit: LIST_LIMIT }
+      readAll<{ id: string; label: string; active?: boolean }>(
+        call,
+        `${channel}:list`
       ),
     [channel]
   );
-  return (page.data?.rows ?? []).filter(({ active }) => active !== false);
+  return (page.data ?? []).filter(({ active }) => active !== false);
 };
 
 export type {
@@ -260,11 +253,10 @@ export type {
 export {
   act,
   ClientField,
-  countText,
-  LIST_LIMIT,
   METHOD_LABELS,
   METHOD_OF,
   receiptBadge,
+  searched,
   useBusy,
   useOpen,
   useWizardSave,

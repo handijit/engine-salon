@@ -9,6 +9,7 @@ import {
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
+  readAll,
   useEngine,
   useFormSave,
   useLoad,
@@ -43,9 +44,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useSalon } from "./context";
-import { everyRow } from "./every-row";
-import { act, LIST_LIMIT } from "./kit";
-import type { Page } from "./kit";
+import { act } from "./kit";
+
 import type { Route } from "./routes";
 
 /** The page's half of the clients' photos and papers; main keeps the files. */
@@ -472,14 +472,14 @@ const ChooseForm = ({
   const load = useLoad(
     () =>
       Promise.all([
-        call<Page<FormChoice>>("documents.form:list", { limit: LIST_LIMIT }),
-        everyRow<{ id: string; name: string }>(call, "catalog.service:list", {
+        readAll<FormChoice>(call, "documents.form:list"),
+        readAll<{ id: string; name: string }>(call, "catalog.service:list", {
           filters: { active: true },
         }),
       ]),
     []
   );
-  const forms = load.data?.[0].rows ?? [];
+  const forms = load.data?.[0] ?? [];
   const isOfService =
     forms.find(({ id }) => id === form)?.kind === "info_consent";
   const isReady = form !== null && (!isOfService || service !== null);
@@ -530,7 +530,7 @@ const ChooseForm = ({
                   id={id}
                   label={term("service")}
                   placeholder="Seçin"
-                  options={(load.data?.[1].rows ?? []).map((each) => ({
+                  options={(load.data?.[1] ?? []).map((each) => ({
                     value: each.id,
                     label: each.name,
                   }))}

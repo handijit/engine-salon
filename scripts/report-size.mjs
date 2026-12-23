@@ -8,7 +8,7 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 const BUDGETS = {
   "build/index.mjs": 38_000,
   "build/sqlite.mjs": 120_000,
-  "build/react.mjs": 93_000,
+  "build/react.mjs": 92_000,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,
