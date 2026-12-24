@@ -28,8 +28,10 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires app-kit ^8.15.1, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.12.0, electron ^2.6.1
-  and ui ^4.22.7 (a narrow window's drawer has Ayarlar and Yardım too).
+- Requires app-kit ^8.17.0, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.14.1, electron ^2.7.0
+  and ui ^4.23.0: a page's tabs and the page behind a dialog stand still, Ayarlar marks the section being
+  read, a narrow window's drawer has Ayarlar and Yardım too, and Windows has no menu bar over the window.
+- The day end's report writes its total in a row of its own and no longer repeats the till's name.
 
 ## [1.0.3] - 2026-12-23
 
