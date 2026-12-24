@@ -6,6 +6,8 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
 ### Added
 
 - Every value a person fills is written in its table cell: the lists, a receipt's lines (with a line's discount), an
@@ -32,7 +34,11 @@ All notable changes to this package are documented here. The format follows
   VAT (`salon_goods_line`, schema step 2); they followed the card's rate.
 - Someone who left is not offered in a form or a cell; their name stays where it is written.
 - `color_role`, which nothing wrote, is dropped from three tables; the rows of a shipped file stay.
-- Needs app-kit 8.21, ui 4.25, data 2.19, domain-commercial-document 2.25, domain-product 4.0 and domain-stock 2.8.
+- A client's photos and papers are added as files (domain-attachment 2): a paper without one is not offered, as the
+  salon follows no paper's expiry day.
+- Needs app-kit ^8.21.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
+  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.20.0, domain-product ^4.0.0,
+  domain-stock ^2.8.0 and domain-treasury ^3.15.0.
 
 ### Fixed
 

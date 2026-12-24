@@ -144,3 +144,12 @@ test("a package is sold on one screen, its contract shown before the payment", a
   expect(document.body.textContent).toContain("satıldı");
   expect(screen.getAllByRole("dialog").length).toBeGreaterThan(0);
 }, 60_000);
+
+test("a client's photos and papers are added with their files alone", async () => {
+  const { salon, go } = await openProgram();
+  const { id } = salon.client("Elif Fotoğraf");
+  await go({ view: "client", id, tab: "photos" });
+  expect(screen.getByRole("button", { name: "Fotoğraf ekle" })).toBeTruthy();
+  expect(screen.getByText("Bütün fotoğraflar ve belgeler")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: /Dosyasız ekle/u })).toBeNull();
+}, 60_000);

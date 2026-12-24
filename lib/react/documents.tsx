@@ -298,6 +298,7 @@ const ClientPhotos = ({
           title="Bütün fotoğraflar ve belgeler"
           hasOpenButton
           isAddPrimary={false}
+          canAddWithoutFile={false}
         />
       </ContentCard>
       {isAdding && (
