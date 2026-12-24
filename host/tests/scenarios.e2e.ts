@@ -138,18 +138,18 @@ scenario("S09: a visit waits for the form its service needs", async (page) => {
   await closed(page);
   await button(page, "Randevuyu aç").click();
   await button(page, "Geldi").click();
-  await button(page, "Başlat").click();
+  await more(page, "Ödemeyi al");
   await expect(dialog(page)).toContainText(
     "İmzalanmamış form: Cilt bakımı bilgilendirmesi"
   );
   await button(dialog(page), "Vazgeç").click();
-  await button(page, "İmzalat").click();
+  await button(page, "Formu imzalat").click();
   await field(page, /^İmzalayan/).fill("Fatma Şahin");
   await drawSignature(page);
   await button(page, "İmzalandı olarak kaydet").click();
   await said(page, "İmzalandı");
-  await button(page, "Başlat").click();
-  await said(page, "Tamamla");
+  await button(page, "Ödemeyi al").click();
+  await expect(dialog(page)).toContainText("Ödemeyi al");
 });
 
 scenario(
@@ -198,12 +198,9 @@ scenario(
     await button(page, "Paket sat").click();
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
-    await button(page, "İleri").click();
-    await button(page, "İleri").click();
-    await button(page, "Satışı kaydet").click();
+    await button(page, "Sat ve ödemeyi al").click();
     await said(page, "Hizmet paketi sözleşmesi");
     await button(dialog(page), "Kapat").click();
-    await button(page, "Ödemeyi al").click();
     await button(dialog(page), "Ödemeyi al").click();
     await said(page, "Ödendi");
     await menu(page, "Raporlar");
@@ -338,11 +335,9 @@ scenario(
     await client(page, page, "Fatma");
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
-    await button(page, "İleri").click();
-    await button(page, "İleri").click();
     expect(await slowDown(app)).toBeGreaterThan(0);
-    await button(page, "Satışı kaydet").click();
-    await goesOn(page, /satıldı; ödemesini/);
+    await button(page, "Sat ve ödemeyi al").click();
+    await goesOn(page, /satıldı\.$/);
   }
 );
 
@@ -371,13 +366,14 @@ scenario(
     await button(page, /Derya Öztürk/).click();
     await button(page, "Geldi").dblclick({ delay: 40 });
     await page.waitForTimeout(500);
-    await expect(button(page, "Başlat")).toBeEnabled();
+    await expect(button(page, "Ödemeyi al")).toBeEnabled();
     await button(page, "Randevuyu aç").click();
     await slowDown(app);
-    await button(page, "Başlat").dblclick({ delay: 40 });
-    await expect(button(page, "Başlat")).toBeDisabled();
-    await expect(button(page, "Tamamla")).toBeEnabled();
+    await button(page, "Ödemeyi al").dblclick({ delay: 40 });
+    await expect(button(page, "Ödemeyi al")).toBeDisabled();
+    // One receipt, waiting to be paid.
+    await expect(dialog(page)).toContainText("Ödemeyi al");
     await page.waitForTimeout(700);
-    await expect(button(page, "Tamamla")).toBeEnabled();
+    await expect(dialog(page)).toContainText("Ödemeyi al");
   }
 );

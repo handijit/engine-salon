@@ -239,7 +239,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
     onClick: () => setDialog("deposit"),
   };
   const toTill = {
-    label: "Kasaya gönder",
+    label: "Ödemeyi al",
     isWrite: true,
     isLoading: isBusy,
     onClick: () =>
@@ -249,7 +249,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
             appointment: planned[0]?.appointment?.id,
           })
         );
-        navigation.navigate({ view: "receipt", id: receipt });
+        navigation.navigate({ view: "receipt", id: receipt, isPaying: true });
       }),
   };
   const addPeople = {

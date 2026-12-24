@@ -327,9 +327,25 @@ const calendarModule = (
     );
     const receipt = db
       .prepare(
-        "SELECT id FROM salon_receipt WHERE appointment_id = ? AND kind = 'sale' AND deleted_at IS NULL"
+        `SELECT id, status FROM salon_receipt
+         WHERE appointment_id = ?1 AND kind = 'sale' AND deleted_at IS NULL
+         UNION ALL
+         SELECT r.id, r.status FROM salon_appointment a
+         JOIN salon_booking_group g ON g.id = a.group_id AND g.kind = 'event_day'
+         JOIN salon_receipt r ON r.event_file_id = g.origin_id AND r.kind = 'sale' AND r.deleted_at IS NULL
+         WHERE a.id = ?1`
       )
-      .get(appointmentId) as { id: string } | undefined;
+      .get(appointmentId) as { id: string; status: string } | undefined;
+    // An event's people have one receipt, when the last of them is done.
+    const { others } = db
+      .prepare(
+        `SELECT COUNT(*) AS others FROM salon_appointment a
+         JOIN salon_booking_group g ON g.id = a.group_id AND g.kind = 'event_day'
+         JOIN salon_appointment o ON o.group_id = g.id AND o.id <> a.id AND o.deleted_at IS NULL
+           AND o.status IN ('planned', 'confirmed', 'arrived', 'in_service')
+         WHERE a.id = ?`
+      )
+      .get(appointmentId) as { others: number };
     return {
       appointment: row,
       phone: (own.client_id === null
@@ -410,6 +426,9 @@ const calendarModule = (
           .get(appointmentId) as { amount: number }
       ).amount,
       receipt: receipt?.id ?? null,
+      isPaid: receipt !== undefined && receipt.status !== "open",
+      /** Whether its event has other visits to finish before their one receipt. */
+      awaitsOthers: others > 0,
     };
   };
 
@@ -487,7 +506,7 @@ const calendarModule = (
       : [
           {
             action: "appointments",
-            text: `${String(count)} randevu kapanmadı; tamamlayıp fişini kesin ya da iptal edin.`,
+            text: `${String(count)} randevu kapanmadı; ödemesini alın ya da iptal edin.`,
           },
         ];
   });

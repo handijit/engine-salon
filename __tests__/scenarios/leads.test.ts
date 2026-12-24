@@ -335,7 +335,28 @@ describe("an event file (S12)", () => {
     expect(refusal("billing.receipt.open", { appointment: ids[0] })).toBe(
       "WRONG_STATUS"
     );
-    move(salon, ids[2] as string, "complete");
+    // Asked of the one still going on, but another is too: it is not completed either.
+    move(salon, ids[1] as string, "undo");
+    expect(refusal("billing.receipt.open", { appointment: ids[2] })).toBe(
+      "WRONG_STATUS"
+    );
+    const visit = (id: string | undefined) =>
+      call<{ awaitsOthers: boolean; appointment: Row; isPaid: boolean }>(
+        "calendar.appointment.detail",
+        { appointment: id }
+      );
+    expect(visit(ids[2])).toMatchObject({
+      awaitsOthers: true,
+      appointment: { status: "in_service" },
+    });
+    move(salon, ids[1] as string, "complete");
+    expect(visit(ids[2]).awaitsOthers).toBe(false);
+    // The last of them is completed with the receipt.
+    call("billing.receipt.open", { appointment: ids[2] });
+    expect(visit(ids[2])).toMatchObject({
+      appointment: { status: "completed" },
+      isPaid: false,
+    });
     const { id: receipt } = call<{ id: string }>("billing.receipt.open", {
       appointment: ids[1],
     });
@@ -349,6 +370,7 @@ describe("an event file (S12)", () => {
     expect(shown.lines).toHaveLength(3);
     expect(shown.totals["payable"]).toBe(tl(12_000));
     pay(receipt, 9000, { deposits: [paid.deposit] });
+    expect(visit(ids[0])).toMatchObject({ receipt, isPaid: true });
     expect(get("leads.event", file.id)).toMatchObject({
       status: "done",
       remaining: 0,

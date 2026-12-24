@@ -351,7 +351,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "till":
         return <TillPage {...omit(route, "view")} />;
       case "receipt":
-        return <ReceiptPage key={route.id} id={route.id} />;
+        return <ReceiptPage key={route.id} {...omit(route, "view")} />;
       case "invoice":
         return <InvoicePage key={route.id} id={route.id} />;
       case "day-end":

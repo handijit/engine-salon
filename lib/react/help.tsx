@@ -34,17 +34,26 @@ const helpOf = ({
     },
     {
       id: "visit",
-      title: "Geldi, Başlat, Tamamla",
+      title: "Geldi ve Ödemeyi al",
       summary: "Randevunun üstündeki düğme sıradaki adımı gösterir.",
       body: (
         <p>
-          {one} gelince Geldi&apos;ye, işlem başlarken Başlat&apos;a, bitince
-          Tamamla&apos;ya basın; sonra Fişini aç ile ödemeyi alın. Gelmediyse
-          Diğer işlemler&apos;den Gelmedi&apos;yi seçin. Randevusu olmayanı
-          Sıraya al ile bugünün listesine ekleyin.
+          {one} gelince Geldi&apos;ye, iş bitince Ödemeyi al&apos;a basın:
+          randevu tamamlanır, fişi açılır ve ödeme penceresi gelir. İşin
+          süresini tutmak isterseniz Diğer işlemler&apos;den Başlat&apos;a
+          basın. Uyarısı olanda önce Uyarıyı okudum gelir. Gelmediyse Diğer
+          işlemler&apos;den Gelmedi&apos;yi seçin. Randevusu olmayanı Sıraya al
+          ile bugünün listesine ekleyin.
         </p>
       ),
-      keywords: ["geldi", "gelmedi", "kapıdan gelen", "sıra", "başlat"],
+      keywords: [
+        "geldi",
+        "gelmedi",
+        "kapıdan gelen",
+        "sıra",
+        "başlat",
+        "ödeme",
+      ],
       screens: ["calendar", "appointment"],
       route: { view: "calendar" },
     },
@@ -71,9 +80,11 @@ const helpOf = ({
       summary: "Paketler > Paket sat; seans her gelişte paketten düşer.",
       body: (
         <p>
-          Paket sat&apos;ta kişiyi, hizmetleri ve seans sayısını seçin; ödemeyi
-          peşin ya da taksitle alın. Paketi olanın fişinde o hizmet 0 TL yazılır
-          ve bir seans düşer; randevusuz gelen için paketin sayfasında Seans
+          Paket sat&apos;ta kişiyi, paketi ve taksit sayısını seçip Sat ve
+          ödemeyi al&apos;a basın: sözleşme yazdırılır, ödeme penceresi gelir.
+          Peşinat, ilk taksitin günü ve son kullanma tarihi Diğer
+          koşullar&apos;dadır. Paketi olanın fişinde o hizmet 0 TL yazılır ve
+          bir seans düşer; randevusuz gelen için paketin sayfasında Seans
           kullan&apos;a basın. Dondurma, süre uzatma ve kalan seansların iadesi
           paketin Diğer işlemler menüsündedir.
         </p>

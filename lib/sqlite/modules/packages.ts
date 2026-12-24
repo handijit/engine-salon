@@ -1,7 +1,9 @@
 import { addDays, daysBetween } from "@handijitcom/date";
+import { checkRecordInput } from "@handijitcom/engine-kit";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   APPOINTMENT_STATUSES,
+  CLIENT,
   MAX_SESSIONS,
   PACKAGE,
   PACKAGE_TEMPLATE,
@@ -258,6 +260,13 @@ const packagesModule = (
           expiresOn: day.nullable().optional(),
           seller: id.nullable().default(null),
           note: z.string().trim().max(1000).default(""),
+          /** What the contract of a sale by instalments must say of the buyer, for their card. */
+          buyer: z
+            .object({
+              address: z.string().optional(),
+              tax_number: z.string().optional(),
+            })
+            .optional(),
           plan: z
             .object({
               downPayment: z.number().int().min(0),
@@ -296,6 +305,18 @@ const packagesModule = (
               `Bu paket en çok ${String(most)} taksitle satılır.`,
               "count"
             );
+          if (input.buyer !== undefined) {
+            const card = needClient(world, input.client);
+            const { issues, ...save } = checkRecordInput(CLIENT, {
+              id: input.client,
+              version: card.version,
+              ...input.buyer,
+            });
+            const [issue] = issues;
+            if (issue !== undefined)
+              throw salonError("INVALID", issue.message, issue.field);
+            world.record(CLIENT.id).save(save, card);
+          }
           const validity = (template?.["validity_days"] ?? null) as
             number | null;
           const packageId = packages.create({

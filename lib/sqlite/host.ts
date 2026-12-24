@@ -137,7 +137,12 @@ const createSalonDataHost = ({
         ...cardsModule(world, keeper, cards),
         ...packagesModule(world, packages),
         ...stockModule(world, materials),
-        ...billingModule(world, { account, packages, receipts }),
+        ...billingModule(world, {
+          account,
+          appointments,
+          packages,
+          receipts,
+        }),
         ...personnelModule(world, ledger),
         ...commissionModule(world, periods),
         ...leadsModule(world, leads),

@@ -91,7 +91,12 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
     detail?.isUnpaid === true && receipt !== null
       ? {
           label: "Ödemesini al",
-          onClick: () => navigation.navigate({ view: "receipt", id: receipt }),
+          onClick: () =>
+            navigation.navigate({
+              view: "receipt",
+              id: receipt,
+              isPaying: true,
+            }),
         }
       : asked !== undefined
         ? collect

@@ -46,7 +46,14 @@ type Route =
       readonly service?: string;
     }
   | { readonly view: "till"; readonly tab?: TillTab }
-  | { readonly view: "receipt"; readonly id: string }
+  | {
+      readonly view: "receipt";
+      readonly id: string;
+      /** Opened to be paid: the payment's window comes with it. */
+      readonly isPaying?: boolean;
+      /** The package just sold on it: its contract is shown over the payment, to be signed first. */
+      readonly contractOf?: string;
+    }
   | { readonly view: "invoice"; readonly id: string }
   | { readonly view: "day-end" }
   | { readonly view: "day-ends" }

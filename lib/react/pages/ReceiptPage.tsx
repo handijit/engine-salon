@@ -34,7 +34,7 @@ import {
 import type { DataTableColumn } from "@handijitcom/ui";
 import { moneyCell, numberCell, selectCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   closedColumns,
@@ -263,17 +263,33 @@ const useLineCells = (
 };
 
 /** Fiş: what was done and sold, how it was paid, what is left; then its refund and invoice. */
-const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
+const ReceiptPage = ({
+  id,
+  isPaying = false,
+  contractOf,
+}: {
+  readonly id: string;
+  readonly isPaying?: boolean;
+  readonly contractOf?: string;
+}): ReactElement => {
   const { call, print, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(
+    isPaying ? { kind: "pay" } : null
+  );
   const load = useLoad(
     () => call<ReceiptDetail>("billing.receipt.detail", { receipt: id }),
     [id]
   );
   const detail = load.data;
   const receipt = detail?.receipt ?? null;
+  // After the payment's window is there, so the contract stands over it.
+  const isRead = detail !== null;
+  useEffect(() => {
+    if (isRead && contractOf !== undefined)
+      void print({ output: "package-contract", record: contractOf });
+  }, [contractOf, isRead, print]);
   const isOpen = receipt?.status === "open";
   const isSale = receipt?.kind === "sale";
   // A package's own receipt is changed on the package.
@@ -665,19 +681,22 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
         ]}
       />
       {detail === null || dialog === null ? null : dialog.kind === "pay" ? (
-        <PayDialog
-          detail={detail}
-          onClose={close}
-          onPaid={() => {
-            changed();
-            toast.success("Fiş kapandı.", {
-              action: {
-                label: "Fişi yazdır",
-                onClick: () => void print({ output: "receipt", record: id }),
-              },
-            });
-          }}
-        />
+        isOpen &&
+        detail.lines.length > 0 && (
+          <PayDialog
+            detail={detail}
+            onClose={close}
+            onPaid={() => {
+              changed();
+              toast.success("Fiş kapandı.", {
+                action: {
+                  label: "Fişi yazdır",
+                  onClick: () => void print({ output: "receipt", record: id }),
+                },
+              });
+            }}
+          />
+        )
       ) : dialog.kind === "line" ? (
         <LineDialog
           receipt={id}

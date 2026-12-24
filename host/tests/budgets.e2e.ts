@@ -156,11 +156,10 @@ task("U3: the colour is finished with the last one's card", 6, async (page) => {
   await page.keyboard.press("F2");
   await button(page, /Ayşe Yılmaz/).click();
   await button(page, "Uyarıyı okudum").click();
-  await button(page, "Başlat").click();
   await button(page, "Aynısını kullan").click();
   await said(page, "Son kaydın aynısı yazıldı.");
-  await button(page, "Tamamla").click();
-  await said(page, "Kasaya gönder");
+  await button(page, "Ödemeyi al").click();
+  await expect(dialog(page)).toContainText("Ödemeyi al");
 });
 
 task("U4: a part in cash, the rest by card and a tip", 5, async (page) => {
@@ -300,14 +299,14 @@ task(
     await client(page, page, "Fatma");
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
-    await button(page, "İleri").click();
-    await page.getByRole("radio", { name: "Taksitle" }).click();
+    await page.getByRole("combobox", { name: "Taksit", exact: true }).click();
+    await page.getByRole("option", { name: "3 taksit", exact: true }).click();
+    await page.getByText("Diğer koşullar").click();
     await field(page, /Peşinat/).fill("1800");
-    await button(page, "İleri").click();
     // The contract carries them; both copies are printed and signed by hand.
     await field(page, /adresi/).fill("Karşıyaka, İzmir");
     await field(page, /TC kimlik/).fill("10000000146");
-    await button(page, "Satışı kaydet").click();
+    await button(page, "Sat ve ödemeyi al").click();
     await said(page, /satıldı/);
     await said(page, "Ödemeyi al");
     await expect(page.getByText(/Belge basılamıyor/)).toHaveCount(0);
@@ -341,8 +340,7 @@ task(
     await button(page, /Ceren Aktaş/).click();
     await button(page, "Aynısını kullan").click();
     await said(page, "Son kaydın aynısı yazıldı.");
-    await button(page, "Tamamla").click();
-    await button(page, "Kasaya gönder").click();
+    await button(page, "Ödemeyi al").click();
     await said(page, /paket/i);
   }
 );

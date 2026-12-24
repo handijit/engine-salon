@@ -504,4 +504,38 @@ describe("packages (S03)", () => {
       totals: { payable: tl(800) },
     });
   });
+
+  it("write what the contract says of the buyer with the sale, or neither", () => {
+    const salon = openSalon();
+    const derya = salon.client("Derya Kaya");
+    const laser = salon.service("Lazer kol", 2500);
+    const { sell } = packagesOf(salon);
+    const sale = (buyer: object, count = 3) => ({
+      client: derya.id,
+      name: "6 seans",
+      lines: [{ service: laser.id, sessions: 6 }],
+      amount: tl(12_000),
+      buyer,
+      plan: { downPayment: tl(3000), count, firstDue: "2027-01-22" },
+    });
+    const card = () => salon.get("party.client", derya.id);
+    const none = { address: null, tax_number: null };
+    // A number too long stops the sale, a plan refused leaves the card as it was.
+    expect(
+      salon.refusal("packages.sell", sale({ tax_number: "1".repeat(80) }))
+    ).toBe("INVALID");
+    expect(
+      salon.refusal("packages.sell", {
+        ...sale({ address: "Moda" }),
+        plan: { downPayment: tl(12_000), count: 3, firstDue: "2027-01-22" },
+      })
+    ).toBe("INVALID");
+    expect(card()).toMatchObject(none);
+    expect(salon.list("packages.package").total).toBe(0);
+    sell(sale({ address: "Moda Cad. 1", tax_number: "10000000146" }));
+    expect(card()).toMatchObject({
+      address: "Moda Cad. 1",
+      tax_number: "10000000146",
+    });
+  });
 });

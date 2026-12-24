@@ -671,14 +671,20 @@ const createAppointments = (world: SalonWorld): Appointments => {
             "WRONG_STATUS",
             "Randevunun fişi açılmış; önce fişi silin."
           );
-        patch(row, { status: "in_service" });
+        // Completed without being started: back to where it was.
+        const wasStarted = rows.some((step) => step.actual_start_at !== null);
+        if (!wasStarted)
+          for (const step of rows)
+            patchStep(step, { status: "planned", actual_end_at: null });
+        const status = wasStarted ? "in_service" : "arrived";
+        patch(row, { status });
         setSchedule(row, "arrived");
         hooks.events.emit({
           type: "salon.appointment.reopened",
           appointmentId: row.id,
         });
         refresh(row);
-        return "in_service";
+        return status;
       }
       case "no_show":
         for (const each of noShows.list({
@@ -747,7 +753,7 @@ const createAppointments = (world: SalonWorld): Appointments => {
           if (step.status === "started" || step.status === "planned")
             patchStep(step, {
               status: "done",
-              actual_start_at: step.actual_start_at ?? now,
+              // One nobody started keeps no moment: its delay would be that of the payment.
               actual_end_at: now,
             });
         patch(row, { status: "completed" });

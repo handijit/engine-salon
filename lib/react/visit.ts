@@ -72,6 +72,9 @@ type VisitDetail = {
   readonly needsDeposit: boolean;
   readonly deposit: number;
   readonly receipt: string | null;
+  readonly isPaid: boolean;
+  /** Its event has other visits to finish before their one receipt. */
+  readonly awaitsOthers: boolean;
 };
 
 /** A visit of a list (`dashboard.today`, a client's coming ones). */

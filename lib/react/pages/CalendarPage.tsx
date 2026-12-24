@@ -183,6 +183,10 @@ const VisitDrawer = ({
                 variant={UIVariant.PRIMARY}
                 isWrite={nextStep.isWrite === true}
                 isLoading={nextStep.isLoading === true}
+                disabled={nextStep.isDisabled === true}
+                {...(nextStep.disabledReason === undefined
+                  ? {}
+                  : { disabledReason: nextStep.disabledReason })}
                 // The second press of a double click lands on the step after this one.
                 onClick={(event) => {
                   if (event.detail < 2) nextStep.onClick();

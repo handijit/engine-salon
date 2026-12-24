@@ -89,7 +89,8 @@ type VisitView = {
 };
 
 /**
- * A visit on its page and in the calendar's drawer: Geldi, Başlat, Tamamla and its receipt, the
+ * A visit on its page and in the calendar's drawer: Geldi, then Ödemeyi al, which completes it and
+ * opens its receipt at once; Başlat, for who times the work, is among the other actions. The
  * steps with their timers, the forms to sign and the cards to write.
  */
 const useVisit = (
@@ -140,17 +141,13 @@ const useVisit = (
         transition,
         override,
       });
-  const openReceipt = (): void =>
-    void act(async () => {
-      const receipt =
-        visit?.receipt ??
-        (
-          await during(() =>
-            call<{ id: string }>("billing.receipt.open", { appointment: id })
-          )
-        ).id;
-      navigation.navigate({ view: "receipt", id: receipt });
+  const takePayment = async (override: string | null): Promise<void> => {
+    const receipt = await call<{ id: string }>("billing.receipt.open", {
+      appointment: id,
+      override,
     });
+    navigation.navigate({ view: "receipt", id: receipt.id, isPaying: true });
+  };
   const base = {
     dialogs: null,
     nextStep: null,
@@ -181,19 +178,54 @@ const useVisit = (
       });
       changed();
     });
+  const sign = ({ form, service }: AskedForm): void =>
+    navigation.navigate({
+      view: "sign",
+      form,
+      client: appointment.client as string,
+      appointment: id,
+      service,
+    });
+  const paying = write("Ödemeyi al", () => void forward(takePayment));
+  // A consent is signed before the work, not found missing when it is paid.
+  const unsigned = visit.forms.find(
+    ({ isRequired, signing }) => isRequired && signing === null
+  );
+  const toSign =
+    unsigned === undefined || appointment.client === null
+      ? null
+      : write("Formu imzalat", () => sign(unsigned));
+  // The people of an event have one receipt, opened when the last of them is done.
+  const finishing = visit.awaitsOthers
+    ? write("Tamamla", () => void forward(step("complete")))
+    : paying;
   const nextStep: RecordNextStep =
     status === "planned" || status === "confirmed"
       ? write("Geldi", () => void forward(step("arrive")))
       : status === "arrived"
         ? unread.length > 0
           ? write("Uyarıyı okudum", read)
-          : write("Başlat", () => void forward(step("start")))
+          : (toSign ?? finishing)
         : status === "in_service"
-          ? write("Tamamla", () => void forward(step("complete")))
+          ? finishing
           : status === "completed" || status === "invoiced"
-            ? visit.receipt === null
-              ? write("Kasaya gönder", openReceipt)
-              : { label: "Fişini aç", onClick: openReceipt }
+            ? visit.receipt !== null && visit.isPaid
+              ? {
+                  label: "Fişini aç",
+                  onClick: () =>
+                    navigation.navigate({
+                      view: "receipt",
+                      id: visit.receipt as string,
+                    }),
+                }
+              : visit.awaitsOthers
+                ? {
+                    ...paying,
+                    isDisabled: true,
+                    disabledReason:
+                      "Önce organizasyonun bütün randevularını tamamlayın.",
+                  }
+                : paying
             : write("Yeniden randevu ver", () =>
                 book({ client, items: visit.items, onBooked: changed })
               );
@@ -234,6 +266,27 @@ const useVisit = (
             isWrite: true,
             onSelect: () => setDialog({ kind: "deposit" }),
           },
+        ]
+      : []),
+    ...(status === "arrived" && unread.length === 0
+      ? [
+          {
+            id: "start",
+            label: "Başlat",
+            isWrite: true,
+            onSelect: () => void forward(step("start")),
+          },
+          // Without the form: its reason is asked, and kept.
+          ...(toSign === null
+            ? []
+            : [
+                {
+                  id: "finish",
+                  label: finishing.label,
+                  isWrite: true,
+                  onSelect: finishing.onClick,
+                },
+              ]),
         ]
       : []),
     {

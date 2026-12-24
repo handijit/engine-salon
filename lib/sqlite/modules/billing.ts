@@ -34,6 +34,7 @@ import { day, id, kurus, nothing, reason } from "../input";
 import { PAY_METHODS } from "../receipts";
 import type { LineRow, ReceiptRow, Receipts } from "../receipts";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
+import type { Appointments } from "../appointments";
 import type { Packages } from "../packages";
 import type { SalonWorld } from "../world";
 import { SALON_TABLE } from "../schema";
@@ -189,9 +190,15 @@ const billingModule = (
   world: SalonWorld,
   {
     account,
+    appointments,
     packages,
     receipts,
-  }: { account: ClientAccount; packages: Packages; receipts: Receipts }
+  }: {
+    account: ClientAccount;
+    appointments: Appointments;
+    packages: Packages;
+    receipts: Receipts;
+  }
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, outputs, services } = world;
   const { documents, employee, invoices, party, plan, treasury } = services;
@@ -617,10 +624,19 @@ const billingModule = (
         input: z.object({ receipt: id }),
         run: ({ receipt }) => detail(receipt),
       }),
+      // Ödemeyi al: a visit still going on is completed with it, or neither happens.
       "billing.receipt.open": operation({
-        input: z.object({ appointment: id }),
+        input: z.object({
+          appointment: id,
+          override: reason.nullable().default(null),
+        }),
         write: true,
-        run: ({ appointment }) => ({ id: receipts.openFor(appointment) }),
+        run: ({ appointment, override }) => {
+          const { status } = appointments.need(appointment);
+          if (status === "arrived" || status === "in_service")
+            appointments.transition(appointment, "complete", { override });
+          return { id: receipts.openFor(appointment) };
+        },
       }),
       "billing.receipt.cover": operation({
         input: z.object({ receipt: id, line: id, packageLine: id.nullable() }),

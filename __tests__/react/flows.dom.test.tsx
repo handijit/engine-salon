@@ -3,6 +3,7 @@ import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
 import { openProgram, settle } from "../support/program";
+import { tl } from "../support/salon";
 
 const press = async (name: string | RegExp, scope = screen): Promise<void> => {
   fireEvent.click(scope.getByRole("button", { name }));
@@ -59,4 +60,87 @@ test("an invoice made out to the wrong one is cancelled and made out to another"
     client_name: "Ali Yanlış",
     document: { party: { name: "Veli Doğru" } },
   });
+}, 60_000);
+
+test("a visit goes from Geldi to its payment; one left half way goes on", async () => {
+  const { salon, go } = await openProgram();
+  const service = salon.service("Fön", 80);
+  const book = (name: string): string =>
+    salon.call<{ id: string }>("calendar.appointment.book", {
+      client: salon.client(name).id,
+      items: [{ service: service.id }],
+      startsAt: "2026-12-28T13:00",
+      override: "Deneme",
+    }).id;
+  const first = book("Aylin Kısa");
+  await go({ view: "appointment", id: first });
+  await press("Geldi");
+  await press("Ödemeyi al");
+  // The receipt is there with the payment's window over it.
+  const paying = within(screen.getByRole("dialog"));
+  await press("Ödemeyi al", paying as typeof screen);
+  const status = (id: string) =>
+    salon.call<{ appointment: { status: string } }>(
+      "calendar.appointment.detail",
+      { appointment: id }
+    ).appointment.status;
+  expect(status(first)).toBe("invoiced");
+
+  // Başlat is for who times the work; a visit an older version left there goes on from it.
+  const half = book("Berna Yarım");
+  await go({ view: "appointment", id: half });
+  await press("Geldi");
+  await choose("Başlat");
+  expect(status(half)).toBe("in_service");
+  await press("Ödemeyi al");
+  expect(status(half)).toBe("completed");
+  const done = book("Canan Bitmiş");
+  for (const transition of ["start", "complete"])
+    salon.call("calendar.appointment.transition", {
+      appointment: done,
+      transition,
+    });
+  await go({ view: "appointment", id: done });
+  await press("Ödemeyi al");
+  expect(screen.getByRole("dialog")).toBeTruthy();
+}, 60_000);
+
+test("a package is sold on one screen, its contract shown before the payment", async () => {
+  const { salon, go } = await openProgram();
+  const buyer = salon.client("Derya Paket");
+  salon.add("catalog.package-template", {
+    name: "Deneme paketi",
+    price: tl(1_500),
+    max_installments: 3,
+    lines: [{ service: salon.service("Bakım", 300).id, sessions: 5 }],
+  });
+  await go({ view: "package-sell", client: buyer.id });
+  const pick = async (name: string, option: RegExp): Promise<void> => {
+    fireEvent.click(screen.getByRole("combobox", { name }));
+    await settle();
+    fireEvent.click(screen.getByRole("option", { name: option }));
+    await settle();
+  };
+  await pick("Hazır paket", /Deneme paketi/u);
+  await pick("Taksit", /^2 taksit/u);
+  // What the law asks for is in sight; without it the sale is not made.
+  await press("Sat ve ödemeyi al");
+  expect(document.body.textContent).toContain(
+    "Taksitli satışın sözleşmesinde adres yazar."
+  );
+  fireEvent.change(screen.getByLabelText(/adresi/u), {
+    target: { value: "Moda Cad. 1" },
+  });
+  fireEvent.change(screen.getByLabelText(/TC kimlik/u), {
+    target: { value: "10000000146" },
+  });
+  await press("Sat ve ödemeyi al");
+  await settle(600);
+  const sold = salon.list("packages.package", { search: "derya paket" }).rows;
+  expect(sold).toHaveLength(1);
+  expect(salon.get("party.client", buyer.id)).toMatchObject({
+    address: "Moda Cad. 1",
+  });
+  expect(document.body.textContent).toContain("satıldı");
+  expect(screen.getAllByRole("dialog").length).toBeGreaterThan(0);
 }, 60_000);

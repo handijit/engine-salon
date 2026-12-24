@@ -125,8 +125,8 @@ const toursOf = (program: Program): readonly Tour[] => {
     },
     {
       id: "visit",
-      title: "İşi başlatın ve tamamlayın",
-      summary: "Geldi, Başlat, Tamamla.",
+      title: "Geleni karşılayın, ödemesini alın",
+      summary: "Geldi, sonra Ödemeyi al.",
       steps: [
         {
           id: "waiting",
@@ -142,7 +142,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           target: nextStep,
           title: "Düğme sıradaki adımı söyler",
           content:
-            "Sağ üstteki düğme Geldi, Başlat, Tamamla ve Kasaya gönder diye ilerler. Yapılanı yazmanız gerekiyorsa Aynısını kullan son kaydı getirir.",
+            "Sağ üstteki düğme önce Geldi, sonra Ödemeyi al olur; randevu tamamlanır ve fişi açılır. Süre tutmak için Diğer işlemler’de Başlat durur. Yapılanı yazmanız gerekiyorsa Aynısını kullan son kaydı getirir.",
           route: { view: "today" },
           open: WAITING_ROW,
         },
@@ -312,7 +312,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           target: action(`${term("package")} sat`),
           title: `${term("package")} sat`,
           content:
-            "Üç adım: seanslar ve tutar, peşin ya da taksit, sözleşme. Seans her gelişte paketten kendiliğinden düşer.",
+            "Kişiyi, paketi ve taksit sayısını seçin; Sat ve ödemeyi al sözleşmeyi yazdırır, ödemeye geçer. Seans her gelişte paketten kendiliğinden düşer.",
           route: { view: "packages" },
           animation: CLICK,
         },

@@ -21,6 +21,11 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
+- A visit goes from Geldi to Ödemeyi al: `billing.receipt.open` completes it and opens its receipt in one transaction,
+  and the payment's window comes with it. Başlat is in Diğer işlemler, for who times the work. A required form still to
+  be signed is asked for before the work. A step nobody started keeps no start.
+- Paket sat is one screen (`NewRecordPage`) with "Sat ve ödemeyi al"; its contract is shown, then the payment. What the
+  contract says of the buyer is written with the sale (`packages.sell` `buyer`).
 - The VAT rate of a service and a product is optional, in the closed "Diğer bilgiler" of its form. Schema step 3 takes the
   company's rate off the cards that have the same one.
 - Goods receipt asks the VAT once, under its lines, as the supplier's paper has it. A delivery keeps its prices, rates and

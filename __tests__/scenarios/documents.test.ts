@@ -22,6 +22,46 @@ const step = (salon: Salon, appointment: string, transition: string) =>
   salon.call("calendar.appointment.transition", { appointment, transition });
 
 describe("forms (S09)", () => {
+  it("completes a visit with its receipt in one press, or does neither", () => {
+    const salon = openSalon();
+    const derya = salon.client("Derya Kaya");
+    salon.employee("Seda");
+    const laser = salon.service("Lazer kol", 900, TEXTS);
+    form(salon, {
+      name: "Lazer onayı",
+      services: [{ service: laser.id, scope: "first_session", required: true }],
+    });
+    const id = book(salon, derya, laser);
+    const visit = () =>
+      salon.call<{
+        appointment: Row;
+        steps: Row[];
+        receipt: string | null;
+        overrideReason: string | null;
+      }>("calendar.appointment.detail", { appointment: id });
+    const open = (more: Values = {}) => ({ appointment: id, ...more });
+    expect(salon.refusal("billing.receipt.open", open())).toBe("WRONG_STATUS");
+    step(salon, id, "arrive");
+    expect(salon.refusal("billing.receipt.open", open())).toBe("BLOCKED");
+    expect(visit()).toMatchObject({
+      appointment: { status: "arrived" },
+      receipt: null,
+    });
+    const { id: receipt } = salon.call<{ id: string }>(
+      "billing.receipt.open",
+      open({ override: "Kâğıtta imzaladı" })
+    );
+    expect(visit()).toMatchObject({
+      appointment: { status: "completed" },
+      receipt,
+      overrideReason: "Kâğıtta imzaladı",
+      // Nobody timed it: the payment's moment is not the work's.
+      steps: [{ status: "done", startedAt: null }],
+    });
+    salon.pay(receipt, 900);
+    expect(visit().appointment["status"]).toBe("invoiced");
+  });
+
   it("keep an appointment from starting until they are signed", () => {
     const salon = openSalon();
     const derya = salon.client("Derya Kaya");

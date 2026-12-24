@@ -1,9 +1,10 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  ContentCard,
+  NewRecordPage,
   TableCard,
   useNavigation,
   useOnScreen,
-  Wizard,
 } from "@handijitcom/app-kit/react";
 import {
   readAll,
@@ -13,7 +14,6 @@ import {
 import { addDays, addMonths } from "@handijitcom/date";
 import {
   Checkbox,
-  ChipGroup,
   DataTable,
   DateField,
   Field,
@@ -22,7 +22,6 @@ import {
   formatMoney,
   Input,
   MoneyInput,
-  ReadOnlyValue,
   Select,
   toast,
 } from "@handijitcom/ui";
@@ -50,6 +49,8 @@ type Line = {
   readonly sessions: number | null;
 };
 
+/** "Taksit": paid at once. */
+const AT_ONCE = "0";
 const OWN = "";
 const NOBODY = "";
 /** A year's sessions of a package put together at the counter. */
@@ -73,7 +74,10 @@ const planOf = (
   }));
 };
 
-/** Paket sat: what is in it, how it is paid, then the contract; the money is taken on its receipt. */
+/**
+ * Paket sat, on one screen: who, which package and in how many instalments; the rest comes filled in
+ * under "Diğer koşullar". Sold, its contract is printed and the receipt opens to be paid.
+ */
 const SellPackagePage = ({
   client: clientId,
 }: {
@@ -91,16 +95,16 @@ const SellPackagePage = ({
   const [amount, setAmount] = useState<number | null>(null);
   const [expiresOn, setExpiresOn] = useState("");
   const [seller, setSeller] = useState(NOBODY);
-  const [way, setWay] = useState<"cash" | "plan">("cash");
   const [cashPrice, setCashPrice] = useState<number | null>(null);
   const [downPayment, setDownPayment] = useState<number | null>(0);
-  const [count, setCount] = useState<number | null>(3);
+  /** The instalments; 0: paid at once. */
+  const [count, setCount] = useState(0);
   const [firstDue, setFirstDue] = useState(addMonths(today, 1));
   const [address, setAddress] = useState("");
   const [identity, setIdentity] = useState("");
   const [isPrinted, setPrinted] = useState(true);
   const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
-  const save = useWizardSave();
+  const save = useWizardSave(["address", "tax_number"]);
   const start = useLoad(async () => {
     const [templates, card] = await Promise.all([
       readAll<Template>(call, "catalog.package-template:list", {
@@ -129,17 +133,9 @@ const SellPackagePage = ({
   const most = chosen?.max_installments ?? 36;
   const total = amount ?? 0;
   const rest = Math.max(0, total - (downPayment ?? 0));
-  const isPlanned = way === "plan";
+  const isPlanned = count > 0;
   const plan =
-    isPlanned && count !== null && count > 0 && firstDue !== ""
-      ? planOf(rest, count, firstDue)
-      : [];
-  const check = (found: Readonly<Record<string, string>>): string | null => {
-    setErrors(found);
-    return Object.keys(found).length === 0
-      ? null
-      : "İşaretli alanları doldurun.";
-  };
+    isPlanned && firstDue !== "" ? planOf(rest, count, firstDue) : [];
   const pickTemplate = (id: string): void => {
     setTemplate(id);
     const next = (start.data ?? []).find((each) => each.id === id);
@@ -148,8 +144,9 @@ const SellPackagePage = ({
     setExpiresOn(
       next.validity_days === null ? "" : addDays(today, next.validity_days)
     );
-    setCount(Math.min(count ?? 1, next.max_installments));
-    if (next.max_installments === 1) setWay("cash");
+    setCount(
+      next.max_installments === 1 ? 0 : Math.min(count, next.max_installments)
+    );
   };
   const back = (): void =>
     clientId === undefined
@@ -162,23 +159,49 @@ const SellPackagePage = ({
   const needsAddress = isPlanned && !card.data?.address;
   const needsIdentity = isPlanned && !card.data?.tax_number;
 
+  const problems = (): Readonly<Record<string, string>> => ({
+    ...(client === null ? { client: `${term("client")} seçin.` } : {}),
+    ...(template === OWN && name.trim() === ""
+      ? { name: "Paketin adını yazın." }
+      : {}),
+    ...(template === OWN && lines.length === 0
+      ? { lines: `En az bir ${lower("service")} ekleyin.` }
+      : {}),
+    ...(template === OWN && lines.some(({ sessions }) => (sessions ?? 0) < 1)
+      ? { sessions: "Seans sayısını yazın." }
+      : {}),
+    ...(total < 1 ? { amount: "Paketin tutarını yazın." } : {}),
+    ...(isPlanned && total > 0 && (downPayment ?? 0) >= total
+      ? { downPayment: "Peşinat, paketin tutarından az olmalı." }
+      : {}),
+    ...(isPlanned && firstDue === ""
+      ? { firstDue: "İlk taksitin gününü seçin." }
+      : {}),
+    ...(isPlanned && cashPrice !== null && cashPrice > total
+      ? { cashPrice: "Peşin fiyat, taksitli tutardan çok olamaz." }
+      : {}),
+    ...(isPrinted && needsAddress && address.trim() === ""
+      ? { address: "Taksitli satışın sözleşmesinde adres yazar." }
+      : {}),
+    ...(isPrinted && needsIdentity && identity.trim() === ""
+      ? {
+          tax_number: "Taksitli satışın sözleşmesinde kimlik numarası yazar.",
+        }
+      : {}),
+  });
+  const errorOf = (field: string): string | undefined =>
+    errors[field] ?? save.fieldError(field);
+  const buyer = {
+    ...(needsAddress && address.trim() !== "" ? { address } : {}),
+    ...(needsIdentity && identity.trim() !== ""
+      ? { tax_number: identity }
+      : {}),
+  };
+
   const sell = async (): Promise<void> => {
-    let receipt: string | null = null;
-    let sold = "";
+    let made = { id: "", receipt: null as string | null };
     await save.attempt(async () => {
-      if (
-        card.data !== null &&
-        ((needsAddress && address !== "") || (needsIdentity && identity !== ""))
-      ) {
-        await call("party.client:save", {
-          id: card.data.id,
-          version: card.data.version,
-          ...(needsAddress && address !== "" ? { address } : {}),
-          ...(needsIdentity && identity !== "" ? { tax_number: identity } : {}),
-        });
-        card.reload();
-      }
-      const made = await call<{ id: string; receipt: string | null }>(
+      made = await call<{ id: string; receipt: string | null }>(
         "packages.sell",
         {
           client: client?.id,
@@ -197,442 +220,336 @@ const SellPackagePage = ({
           ...(isPlanned && cashPrice !== null ? { cashPrice } : {}),
           expiresOn: expiresOn === "" ? null : expiresOn,
           seller: seller === NOBODY ? null : seller,
+          ...(Object.keys(buyer).length === 0 ? {} : { buyer }),
           plan: isPlanned
             ? { downPayment: downPayment ?? 0, count, firstDue }
             : null,
         }
       );
-      ({ receipt, id: sold } = made);
     });
-    toast.success(`${term("package")} satıldı; ödemesini fişinden alın.`);
-    if (isPrinted) void print({ output: "package-contract", record: sold });
-    if (isOnScreen())
-      navigation.navigate(
-        receipt === null
-          ? { view: "package", id: sold }
-          : { view: "receipt", id: receipt }
-      );
+    toast.success(`${term("package")} satıldı.`);
+    const { id: sold, receipt } = made;
+    const contract = { output: "package-contract", record: sold };
+    if (!isOnScreen() || receipt === null) {
+      if (isPrinted) void print(contract);
+      if (isOnScreen()) navigation.navigate({ view: "package", id: sold });
+      return;
+    }
+    navigation.navigate({
+      view: "receipt",
+      id: receipt,
+      isPaying: true,
+      ...(isPrinted ? { contractOf: sold } : {}),
+    });
   };
 
   return (
-    <Wizard
+    <NewRecordPage
       title={`${term("package")} sat`}
-      steps={[
-        {
-          id: "lines",
-          label: "Kalemler",
-          validate: () =>
-            check({
-              ...(client === null
-                ? { client: `${term("client")} seçin.` }
-                : {}),
-              ...(template === OWN && name.trim() === ""
-                ? { name: "Paketin adını yazın." }
-                : {}),
-              ...(template === OWN && lines.length === 0
-                ? { lines: `En az bir ${lower("service")} ekleyin.` }
-                : {}),
-              ...(template === OWN &&
-              lines.some(({ sessions }) => (sessions ?? 0) < 1)
-                ? { sessions: "Seans sayısını yazın." }
-                : {}),
-              ...(total < 1 ? { amount: "Paketin tutarını yazın." } : {}),
-            }),
-          render: () => (
-            <FormGrid>
-              <FormGridItem span={6}>
-                <ClientField
-                  label={term("client")}
-                  value={client}
-                  onChange={setClient}
-                  error={errors["client"]}
-                  isRequired
+      saveLabel="Sat ve ödemeyi al"
+      isDirty={client !== null || lines.length > 0 || template !== OWN}
+      validate={() => {
+        const found = problems();
+        setErrors(found);
+        return Object.keys(found).length === 0
+          ? null
+          : "İşaretli alanları doldurun.";
+      }}
+      onSave={sell}
+      onCancel={back}
+      summary={
+        isPlanned
+          ? `${formatMoney(total)}: ${formatMoney(downPayment ?? 0)} peşin, ${String(count)} taksit`
+          : `Alınacak ${formatMoney(total)}`
+      }
+      moreLabel="Diğer koşullar"
+      hasMoreProblem={["downPayment", "firstDue", "cashPrice"].some(
+        (field) => errors[field] !== undefined
+      )}
+      more={
+        <FormGrid>
+          <FormGridItem span={4}>
+            <Field label="Son kullanma" hint="Boş bırakılırsa süresi dolmaz.">
+              {(props) => (
+                <DateField
+                  {...props}
+                  min={today}
+                  value={expiresOn}
+                  onChange={(event) => setExpiresOn(event.target.value)}
                 />
-              </FormGridItem>
-              <FormGridItem span={6}>
-                <Field
-                  label="Hazır paket"
-                  hint="Listede yoksa seansları kendiniz seçin."
-                >
-                  {({ id }) => (
-                    <Select<string>
-                      id={id}
-                      label="Hazır paket"
-                      options={[
-                        { value: OWN, label: "Seansları kendim seçeceğim" },
-                        ...(start.data ?? []).map((each) => ({
-                          value: each.id,
-                          label: `${each.name} · ${formatMoney(each.price)}`,
-                        })),
-                      ]}
-                      value={template}
-                      onChange={pickTemplate}
+              )}
+            </Field>
+          </FormGridItem>
+          <FormGridItem span={4}>
+            <Field label="Satan">
+              {({ id }) => (
+                <Select<string>
+                  id={id}
+                  label="Satan"
+                  options={[
+                    { value: NOBODY, label: "Seçilmedi" },
+                    ...staff.map((person) => ({
+                      value: person.id,
+                      label: person.name,
+                    })),
+                  ]}
+                  value={seller}
+                  onChange={setSeller}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+          {isPlanned && (
+            <>
+              <FormGridItem span={4}>
+                <Field label="Peşinat" error={errors["downPayment"]}>
+                  {(props) => (
+                    <MoneyInput
+                      {...props}
+                      minorDigits={2}
+                      currency="TL"
+                      value={downPayment}
+                      onChange={setDownPayment}
                     />
                   )}
                 </Field>
               </FormGridItem>
-              {template === OWN && (
-                <>
-                  <FormGridItem span={12}>
-                    <Field
-                      label="Paketin adı"
-                      isRequired
-                      error={errors["name"]}
-                    >
-                      {(props) => (
-                        <Input
-                          {...props}
-                          value={name}
-                          onChange={(event) => setName(event.target.value)}
-                        />
-                      )}
-                    </Field>
-                  </FormGridItem>
-                  <FormGridItem span={12}>
-                    <ServicePicker
-                      value={{ items: lines, set: null }}
-                      hasSets={false}
-                      error={errors["lines"]}
-                      onChange={({ items }) =>
-                        setLines(
-                          items.map((item) => ({
-                            service: item.service,
-                            attribute: item.attribute,
-                            label: item.label,
-                            sessions:
-                              (item as Partial<Line>).sessions ??
-                              FIRST_SESSIONS,
-                          }))
-                        )
-                      }
-                    />
-                  </FormGridItem>
-                  {lines.map((line, index) => (
-                    <FormGridItem
-                      key={`${line.service}/${line.attribute ?? ""}/${String(index)}`}
-                      span={4}
-                    >
-                      <NumberField
-                        label={`Seans · ${line.label}`}
-                        value={line.sessions}
-                        isRequired
-                        error={
-                          (line.sessions ?? 0) < 1
-                            ? errors["sessions"]
-                            : undefined
-                        }
-                        onChange={(sessions) =>
-                          setLines(
-                            lines.map((each, at) =>
-                              at === index ? { ...each, sessions } : each
-                            )
-                          )
-                        }
-                      />
-                    </FormGridItem>
-                  ))}
-                </>
-              )}
               <FormGridItem span={4}>
+                <Field label="İlk taksit" isRequired error={errors["firstDue"]}>
+                  {(props) => (
+                    <DateField
+                      {...props}
+                      min={today}
+                      value={firstDue}
+                      onChange={(event) => setFirstDue(event.target.value)}
+                    />
+                  )}
+                </Field>
+              </FormGridItem>
+              <FormGridItem span={12}>
                 <Field
-                  label="Tutar (KDV dahil)"
-                  isRequired
-                  error={errors["amount"]}
+                  label="Peşin fiyatı"
+                  hint="Taksitli tutardan farklıysa yazın; sözleşmede vade farkı gösterilir."
+                  error={errors["cashPrice"]}
                 >
                   {(props) => (
                     <MoneyInput
                       {...props}
                       minorDigits={2}
                       currency="TL"
-                      value={amount}
-                      onChange={setAmount}
+                      value={cashPrice}
+                      onChange={setCashPrice}
                     />
                   )}
                 </Field>
               </FormGridItem>
-              <FormGridItem span={4}>
-                <Field
-                  label="Son kullanma"
-                  hint="Boş bırakılırsa süresi dolmaz."
-                >
-                  {(props) => (
-                    <DateField
-                      {...props}
-                      min={today}
-                      value={expiresOn}
-                      onChange={(event) => setExpiresOn(event.target.value)}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-              <FormGridItem span={4}>
-                <Field label="Satan">
-                  {({ id }) => (
-                    <Select<string>
-                      id={id}
-                      label="Satan"
-                      options={[
-                        { value: NOBODY, label: "Seçilmedi" },
-                        ...staff.map((person) => ({
-                          value: person.id,
-                          label: person.name,
-                        })),
-                      ]}
-                      value={seller}
-                      onChange={setSeller}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
-            </FormGrid>
-          ),
-        },
-        {
-          id: "plan",
-          label: "Ödeme planı",
-          validate: () =>
-            check(
-              isPlanned
-                ? {
-                    ...((downPayment ?? 0) >= total
-                      ? {
-                          downPayment: "Peşinat, paketin tutarından az olmalı.",
-                        }
-                      : {}),
-                    ...(count === null || count < 1 || count > most
-                      ? {
-                          count: `1 ile ${String(most)} arasında bir sayı yazın.`,
-                        }
-                      : {}),
-                    ...(firstDue === ""
-                      ? { firstDue: "İlk taksitin gününü seçin." }
-                      : {}),
-                    ...(cashPrice !== null && cashPrice > total
-                      ? {
-                          cashPrice:
-                            "Peşin fiyat, taksitli tutardan çok olamaz.",
-                        }
-                      : {}),
-                  }
-                : {}
-            ),
-          render: () => (
-            <>
-              <FormGrid>
-                <FormGridItem span={12}>
-                  <Field label="Ödeme">
-                    {({ id }) => (
-                      <ChipGroup<"cash" | "plan">
-                        id={id}
-                        label="Ödeme"
-                        options={[
-                          { value: "cash", label: "Peşin" },
-                          ...(most > 1
-                            ? [{ value: "plan" as const, label: "Taksitle" }]
-                            : []),
-                        ]}
-                        value={way}
-                        onChange={(next) => {
-                          if (next !== null) setWay(next);
-                        }}
-                      />
-                    )}
-                  </Field>
-                </FormGridItem>
-                {isPlanned && (
-                  <>
-                    <FormGridItem span={4}>
-                      <Field label="Peşinat" error={errors["downPayment"]}>
-                        {(props) => (
-                          <MoneyInput
-                            {...props}
-                            minorDigits={2}
-                            currency="TL"
-                            value={downPayment}
-                            onChange={setDownPayment}
-                          />
-                        )}
-                      </Field>
-                    </FormGridItem>
-                    <FormGridItem span={4}>
-                      <NumberField
-                        label="Taksit sayısı"
-                        isRequired
-                        value={count}
-                        onChange={setCount}
-                        error={errors["count"]}
-                      />
-                    </FormGridItem>
-                    <FormGridItem span={4}>
-                      <Field
-                        label="İlk taksit"
-                        isRequired
-                        error={errors["firstDue"]}
-                      >
-                        {(props) => (
-                          <DateField
-                            {...props}
-                            min={today}
-                            value={firstDue}
-                            onChange={(event) =>
-                              setFirstDue(event.target.value)
-                            }
-                          />
-                        )}
-                      </Field>
-                    </FormGridItem>
-                    <FormGridItem span={12}>
-                      <Field
-                        label="Peşin fiyatı"
-                        hint="Taksitli tutardan farklıysa yazın; sözleşmede vade farkı gösterilir."
-                        error={errors["cashPrice"]}
-                      >
-                        {(props) => (
-                          <MoneyInput
-                            {...props}
-                            minorDigits={2}
-                            currency="TL"
-                            value={cashPrice}
-                            onChange={setCashPrice}
-                          />
-                        )}
-                      </Field>
-                    </FormGridItem>
-                  </>
-                )}
-                {!isPlanned && (
-                  <FormGridItem span={12}>
-                    <ReadOnlyValue
-                      label="Alınacak"
-                      value={formatMoney(total)}
-                    />
-                  </FormGridItem>
-                )}
-              </FormGrid>
-              {plan.length > 0 && (
-                <TableCard title="Taksitler">
-                  <DataTable<(typeof plan)[number]>
-                    label="Taksitler"
-                    rows={plan}
-                    getRowKey={(row) => String(row.seq)}
-                    columns={closedColumns<(typeof plan)[number]>("computed", [
-                      {
-                        key: "seq",
-                        label: "Taksit",
-                        isAlwaysVisible: true,
-                        render: (row) => `${String(row.seq)}. taksit`,
-                      },
-                      {
-                        key: "due",
-                        label: "Ödeme tarihi",
-                        render: (row) => formatDay(row.dueOn),
-                      },
-                      {
-                        key: "amount",
-                        label: "Tutar",
-                        isMoney: true,
-                        render: (row) => formatMoney(row.amount),
-                      },
-                    ])}
-                  />
-                </TableCard>
-              )}
             </>
-          ),
-        },
-        {
-          id: "contract",
-          label: "Sözleşme ve imza",
-          validate: () =>
-            check({
-              ...(isPrinted && needsAddress && address.trim() === ""
-                ? { address: "Taksitli satışın sözleşmesinde adres yazar." }
-                : {}),
-              ...(isPrinted && needsIdentity && identity.trim() === ""
-                ? {
-                    identity:
-                      "Taksitli satışın sözleşmesinde kimlik numarası yazar.",
-                  }
-                : {}),
-            }),
-          render: () => (
-            <FormGrid>
-              <FormGridItem span={4}>
-                <ReadOnlyValue
-                  label={term("client")}
-                  value={client?.name ?? null}
+          )}
+          <FormGridItem span={12}>
+            <Checkbox
+              label="Sözleşmeyi iki nüsha yazdır"
+              hint={`${term("client")} imzalar, bir nüshası kendisinde kalır. Sonradan paketin sayfasından da yazdırabilirsiniz.`}
+              checked={isPrinted}
+              onChange={(event) => setPrinted(event.target.checked)}
+            />
+          </FormGridItem>
+        </FormGrid>
+      }
+      testId="sell-package"
+    >
+      <ContentCard title="Satış">
+        <FormGrid>
+          <FormGridItem span={6}>
+            <ClientField
+              label={term("client")}
+              value={client}
+              onChange={setClient}
+              error={errors["client"]}
+              isRequired
+            />
+          </FormGridItem>
+          <FormGridItem span={6}>
+            <Field
+              label="Hazır paket"
+              hint="Listede yoksa seansları kendiniz seçin."
+            >
+              {({ id }) => (
+                <Select<string>
+                  id={id}
+                  label="Hazır paket"
+                  options={[
+                    { value: OWN, label: "Seansları kendim seçeceğim" },
+                    ...(start.data ?? []).map((each) => ({
+                      value: each.id,
+                      label: `${each.name} · ${formatMoney(each.price)}`,
+                    })),
+                  ]}
+                  value={template}
+                  onChange={pickTemplate}
                 />
-              </FormGridItem>
-              <FormGridItem span={4}>
-                <ReadOnlyValue
-                  label={term("package")}
-                  value={chosen?.name ?? name}
-                />
-              </FormGridItem>
-              <FormGridItem span={4}>
-                <ReadOnlyValue
-                  label="Tutar (KDV dahil)"
-                  value={
-                    isPlanned
-                      ? `${formatMoney(total)}, ${formatMoney(downPayment ?? 0)} peşin ve ${String(count)} taksit`
-                      : formatMoney(total)
-                  }
-                />
+              )}
+            </Field>
+          </FormGridItem>
+          {template === OWN && (
+            <>
+              <FormGridItem span={12}>
+                <Field label="Paketin adı" isRequired error={errors["name"]}>
+                  {(props) => (
+                    <Input
+                      {...props}
+                      value={name}
+                      onChange={(event) => setName(event.target.value)}
+                    />
+                  )}
+                </Field>
               </FormGridItem>
               <FormGridItem span={12}>
-                <Checkbox
-                  label="Sözleşmeyi iki nüsha yazdır"
-                  hint={`${term("client")} imzalar, bir nüshası kendisinde kalır. Sonradan paketin sayfasından da yazdırabilirsiniz.`}
-                  checked={isPrinted}
-                  onChange={(event) => setPrinted(event.target.checked)}
+                <ServicePicker
+                  value={{ items: lines, set: null }}
+                  hasSets={false}
+                  error={errors["lines"]}
+                  onChange={({ items }) =>
+                    setLines(
+                      items.map((item) => ({
+                        service: item.service,
+                        attribute: item.attribute,
+                        label: item.label,
+                        sessions:
+                          (item as Partial<Line>).sessions ?? FIRST_SESSIONS,
+                      }))
+                    )
+                  }
                 />
               </FormGridItem>
-              {needsAddress && (
-                <FormGridItem span={6}>
-                  <Field
-                    label={`${term("client")} adresi`}
-                    isRequired={isPrinted}
-                    error={errors["address"]}
-                  >
-                    {(props) => (
-                      <Input
-                        {...props}
-                        value={address}
-                        onChange={(event) => setAddress(event.target.value)}
-                      />
-                    )}
-                  </Field>
+              {lines.map((line, index) => (
+                <FormGridItem
+                  key={`${line.service}/${line.attribute ?? ""}/${String(index)}`}
+                  span={4}
+                >
+                  <NumberField
+                    label={`Seans · ${line.label}`}
+                    value={line.sessions}
+                    isRequired
+                    error={
+                      (line.sessions ?? 0) < 1 ? errors["sessions"] : undefined
+                    }
+                    onChange={(sessions) =>
+                      setLines(
+                        lines.map((each, at) =>
+                          at === index ? { ...each, sessions } : each
+                        )
+                      )
+                    }
+                  />
                 </FormGridItem>
+              ))}
+            </>
+          )}
+          <FormGridItem span={4}>
+            <Field
+              label="Tutar (KDV dahil)"
+              isRequired
+              error={errors["amount"]}
+            >
+              {(props) => (
+                <MoneyInput
+                  {...props}
+                  minorDigits={2}
+                  currency="TL"
+                  value={amount}
+                  onChange={setAmount}
+                />
               )}
-              {needsIdentity && (
-                <FormGridItem span={6}>
-                  <Field
-                    label="TC kimlik numarası"
-                    isRequired={isPrinted}
-                    error={errors["identity"]}
-                  >
-                    {(props) => (
-                      <Input
-                        {...props}
-                        inputMode="numeric"
-                        maxLength={11}
-                        value={identity}
-                        onChange={(event) => setIdentity(event.target.value)}
-                      />
-                    )}
-                  </Field>
-                </FormGridItem>
-              )}
-            </FormGrid>
-          ),
-        },
-      ]}
-      finishLabel="Satışı kaydet"
-      isDirty={client !== null || lines.length > 0 || template !== OWN}
-      onFinish={sell}
-      onCancel={back}
-      testId="sell-package"
-    />
+            </Field>
+          </FormGridItem>
+          {most > 1 && (
+            <FormGridItem span={4}>
+              <Field label="Taksit">
+                {({ id }) => (
+                  <Select<string>
+                    id={id}
+                    label="Taksit"
+                    options={[
+                      { value: AT_ONCE, label: "Peşin" },
+                      ...Array.from({ length: most }, (_, index) => ({
+                        value: String(index + 1),
+                        label: `${String(index + 1)} taksit`,
+                      })),
+                    ]}
+                    value={String(count)}
+                    onChange={(value) => setCount(Number(value))}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+          {needsAddress && (
+            <FormGridItem span={6}>
+              <Field
+                label={`${term("client")} adresi`}
+                isRequired={isPrinted}
+                error={errorOf("address")}
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    value={address}
+                    onChange={(event) => setAddress(event.target.value)}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+          {needsIdentity && (
+            <FormGridItem span={6}>
+              <Field
+                label="TC kimlik numarası"
+                isRequired={isPrinted}
+                error={errorOf("tax_number")}
+              >
+                {(props) => (
+                  <Input
+                    {...props}
+                    inputMode="numeric"
+                    maxLength={11}
+                    value={identity}
+                    onChange={(event) => setIdentity(event.target.value)}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+        </FormGrid>
+      </ContentCard>
+      {plan.length > 0 && (
+        <TableCard title="Taksitler">
+          <DataTable<(typeof plan)[number]>
+            label="Taksitler"
+            rows={plan}
+            getRowKey={(row) => String(row.seq)}
+            columns={closedColumns<(typeof plan)[number]>("computed", [
+              {
+                key: "seq",
+                label: "Taksit",
+                isAlwaysVisible: true,
+                render: (row) => `${String(row.seq)}. taksit`,
+              },
+              {
+                key: "due",
+                label: "Ödeme tarihi",
+                render: (row) => formatDay(row.dueOn),
+              },
+              {
+                key: "amount",
+                label: "Tutar",
+                isMoney: true,
+                render: (row) => formatMoney(row.amount),
+              },
+            ])}
+          />
+        </TableCard>
+      )}
+    </NewRecordPage>
   );
 };
 

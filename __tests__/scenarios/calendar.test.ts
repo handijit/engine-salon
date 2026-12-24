@@ -281,7 +281,12 @@ describe("calendar", () => {
         receipts: [],
       },
     ]);
-    expect(cal.go(id, "undo")).toBe("in_service");
+    // Completed without being started: back to arrived, its steps with it.
+    expect(cal.go(id, "undo")).toBe("arrived");
+    expect(
+      cal.detail(id).steps.every((each) => each.status === "planned")
+    ).toBe(true);
+    expect(cal.go(id, "start")).toBe("in_service");
     expect(salon.get("party.client", elif.id)).toMatchObject({
       visit_count: 0,
       last_visit: null,
