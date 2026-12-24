@@ -342,7 +342,9 @@ const registerOutputs = (
   };
   outputs.register({
     code: "account-statement",
-    layouts: { A4: accountStatementTemplate() },
+    layouts: {
+      A4: accountStatementTemplate({ partyLabel: program.term("client") }),
+    },
     data: (clientId, company, params) => ({
       company,
       ...accountStatementData(statementOf(clientId, params)),

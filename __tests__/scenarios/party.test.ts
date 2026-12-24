@@ -2,6 +2,7 @@ import {
   createSqliteReminderStore,
   createTaskService,
 } from "@handijitcom/domain-reminder/sqlite";
+import { defineSalonProgram } from "@handijitcom/engine-salon";
 import { describe, expect, it } from "vitest";
 
 import { openSalon, tl, versionOf } from "../support/salon";
@@ -189,6 +190,19 @@ describe("a client", () => {
         to: "2026-12-31",
       })
     ).toMatchObject({ rows: [], closing: 0 });
+  });
+
+  it("is called on the statement as the program calls them", () => {
+    const salon = openSalon({
+      program: defineSalonProgram({
+        id: "test",
+        name: "Test",
+        glyph: "program-frame",
+        terms: { client: "Danışan" },
+      }),
+    });
+    const { html } = salon.print("account-statement", salon.client("Veli").id);
+    expect(salon.text(html)).toContain("DANIŞAN Danışan Veli");
   });
 
   it("has a statement on paper and in Excel, and a line in the searches", () => {

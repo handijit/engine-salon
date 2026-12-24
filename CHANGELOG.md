@@ -19,6 +19,7 @@ All notable changes to this package are documented here. The format follows
 
 - A contract or a form only looked at is not kept: it follows its record until it is printed or saved as a
   PDF (`outputs.keep`, app-kit 8.18).
+- The statement given to a client calls them as the program does ("Danışan").
 - The calendar reads the days it shows, by their index: it read every appointment the file has held
   since its first year. So do the list of appointments of a day and, with domain-scheduling 1.5, the
   search for a free time and the check a booking makes.
