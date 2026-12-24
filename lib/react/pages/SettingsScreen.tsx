@@ -73,10 +73,10 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             </>
           ),
         },
-        { id: "documents", ...documents },
         ...(MESSAGE_TEXTS.length === 0
           ? []
           : [{ id: "messages" as const, ...messages }]),
+        { id: "documents", ...documents },
         {
           id: "transfer",
           content: (
