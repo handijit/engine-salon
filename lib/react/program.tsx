@@ -103,6 +103,8 @@ const KEYS: readonly {
   readonly shortcut: string;
   readonly label: string;
   readonly command: Command["do"];
+  /** It opens a form: while the program is read-only app-kit says why it does not. */
+  readonly writes?: true;
 }[] = [
   {
     id: "salon.calendar",
@@ -115,12 +117,14 @@ const KEYS: readonly {
     shortcut: "Mod+N",
     label: "Randevu ver",
     command: "book",
+    writes: true,
   },
   {
     id: "salon.walk-in",
     shortcut: "F3",
     label: "Kapıdan gelen",
     command: "walkIn",
+    writes: true,
   },
   { id: "salon.till", shortcut: "F4", label: "Kasa", command: "till" },
   {
@@ -257,6 +261,13 @@ const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
   "goods",
   "day-end",
 ]);
+
+/** The screens that are a form from the start; a delivery that is written is read by its id. */
+const isWriteRoute = (route: Route): boolean =>
+  route.view === "sign" ||
+  route.view === "package-sell" ||
+  route.view === "import" ||
+  (route.view === "goods" && route.id === undefined);
 
 /** A whole program on the engine: app-kit's frame with the program's menu and screens. */
 const SalonProgram: FC<SalonProgramProps> = ({
@@ -419,6 +430,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
       items={items}
       settings={SETTINGS_ITEM}
       shortcuts={shortcuts}
+      isWriteRoute={isWriteRoute}
       search={
         <ProgramSearch<Route>
           routeOf={routeOf}

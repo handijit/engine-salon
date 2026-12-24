@@ -43,7 +43,8 @@ const LICENSE = {
   isLocal: true,
   activation: { pending: false, error: null },
 };
-/** The window's own channels: the license is active, the others (theme, updates) stay silent. */
+const licensed = { status: "active" };
+/** The window's own channels: the license is the test's, the others (theme, updates) stay silent. */
 const everyChannel = (answerOf: (channel: string) => unknown): object =>
   new Proxy(
     {},
@@ -61,7 +62,7 @@ Object.assign(window, {
     invoke: everyChannel(
       (channel) => () =>
         channel === "license:get-state"
-          ? Promise.resolve(LICENSE)
+          ? Promise.resolve({ ...LICENSE, status: licensed.status })
           : new Promise(() => undefined)
     ),
     on: everyChannel(() => () => () => undefined),
@@ -81,7 +82,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
 });
-const openProgram = async () => {
+const openProgram = async (license: "active" | "expired" = "active") => {
+  licensed.status = license;
   const salon = openSalon({ sector: { sample: SAMPLE } });
   salon.call("sample.load");
   const bridge: ProgramBridge = {

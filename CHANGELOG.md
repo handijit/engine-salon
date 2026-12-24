@@ -47,6 +47,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A program that is read-only for want of a valid license opens no form by a key or a link: Randevu ver, Kapıdan gelen,
+  Mal kabul yap, Paket sat, a form to sign and the import say why instead.
 - A visit of ten minutes shows its line whole in the calendar.
 - The used materials, the deliveries and the count of new applications read an index, not the whole table.
 
