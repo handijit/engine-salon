@@ -50,7 +50,7 @@ import { useState } from "react";
 
 import { closedColumns, saveCell, useCanWrite } from "../cells";
 import { ClientCards } from "../cards";
-import { MergeDialog } from "../dialogs/client";
+import { MergeDialog, useMergeBack } from "../dialogs/client";
 import { CollectFor } from "../dialogs/collect";
 import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
@@ -218,6 +218,11 @@ const ClientPage = ({
     close();
     setRound((value) => value + 1);
   };
+  const mergeBack = useMergeBack(
+    id,
+    `${String(round)}:${String(revision)}`,
+    changed
+  );
   const newReceipt = {
     label: "Yeni fiş",
     onClick: () => setDialog({ kind: "receipt" }),
@@ -331,6 +336,7 @@ const ClientPage = ({
             isWrite: true,
             onSelect: () => setDialog({ kind: "merge" }),
           },
+          ...mergeBack.actions,
           {
             id: "remove",
             label: `${term("client.acc").charAt(0).toLocaleUpperCase("tr-TR")}${term("client.acc").slice(1)} sil`,
@@ -433,6 +439,7 @@ const ClientPage = ({
           },
         ]}
       />
+      {mergeBack.dialog}
       {client === null || dialog === null ? null : dialog.kind === "edit" ? (
         <ProgramRecordDialog
           record="client"

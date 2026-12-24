@@ -31,6 +31,8 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "outputs.keep": "write",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",
+    "party.duplicates.merged": "read",
+    "party.duplicates.unmerge": "write",
     "party.alert.close": "write",
     "party.alert.ack": "write",
     "party.account.state": "read",

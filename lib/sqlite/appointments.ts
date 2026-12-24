@@ -819,6 +819,9 @@ const createAppointments = (world: SalonWorld): Appointments => {
   hooks.events.on("salon.client.merged", ({ to }) => {
     refreshStats(world, to.clientId);
   });
+  hooks.events.on("salon.client.unmerged", ({ clients }) => {
+    for (const client of clients) refreshStats(world, client);
+  });
   hooks.events.on("salon.receipt.closed", ({ receiptId }) => {
     const { appointment } = db
       .prepare(

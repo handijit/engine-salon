@@ -1,5 +1,9 @@
 import type { Pct2 } from "@handijitcom/decimal";
-import { mergeRecords, readCompany } from "@handijitcom/data/sqlite";
+import {
+  createStore,
+  mergeRecords,
+  readCompany,
+} from "@handijitcom/data/sqlite";
 import { mergePermissions } from "@handijitcom/access";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
 import type { AssetService } from "@handijitcom/domain-asset/sqlite";
@@ -173,16 +177,17 @@ const createServices = (
     moveReferences(data, CONTACT_REFERENCES, fromContact, toContact);
     const from = clientOf(fromContact) as ClientKeys;
     const to = clientOf(toContact) as ClientKeys;
-    // Whom both prefer is one link; the one that goes would meet it.
-    data.db
-      .prepare(
-        `UPDATE salon_client_staff SET deleted_at = ?1, updated_at = ?1, version = version + 1
-         WHERE client_id = ?2 AND deleted_at IS NULL AND EXISTS (
-           SELECT 1 FROM salon_client_staff k WHERE k.client_id = ?3 AND k.deleted_at IS NULL
-             AND k.kind = salon_client_staff.kind
-             AND (k.kind = 'preferred' OR k.staff_id = salon_client_staff.staff_id))`
-      )
-      .run(data.now(), from.clientId, to.clientId);
+    // Whom both prefer is one link; the one that goes would meet it. In the journal, as a merge
+    // taken back puts it back from there.
+    const links = createStore(data, SALON_TABLE.client_staff);
+    for (const link of links.list({
+      where: `client_id = ? AND EXISTS (
+        SELECT 1 FROM salon_client_staff k WHERE k.client_id = ? AND k.deleted_at IS NULL
+          AND k.kind = salon_client_staff.kind
+          AND (k.kind = 'preferred' OR k.staff_id = salon_client_staff.staff_id))`,
+      params: [from.clientId, to.clientId],
+    }))
+      links.remove(link["id"] as string, link["version"] as number);
     moveDerived(data, DERIVED_CLIENT_REFERENCES, from.clientId, to.clientId);
     mergeRecords(data, {
       table: SALON_TABLE.client,
@@ -248,6 +253,13 @@ const createServices = (
         ? null
         : "Randevusu, paketi ya da fişi olan kayıt silinmez; durumunu Pasif yapın.",
     onContactMerge: mergeClients,
+    onContactUnmerge: (contact, kept) =>
+      hooks.events.emit({
+        type: "salon.client.unmerged",
+        clients: [contact, kept].map(
+          (id) => (clientOf(id) as ClientKeys).clientId
+        ),
+      }),
     onAccountMerge: (from, to) => {
       moveCard(ACCOUNT_SUBJECT, from, to);
     },

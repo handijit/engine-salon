@@ -112,6 +112,11 @@ const createSalonDataHost = ({
       });
       const leads = createLeads(world, appointments);
       const followups = createFollowups(world);
+      // Two clients again: each has the follow-ups of their own.
+      if (program.isModuleOn("followups"))
+        world.hooks.events.on("salon.client.unmerged", () => {
+          followups.scan();
+        });
       const startDay = (): void => {
         if (program.isModuleOn("personnel")) ledger.accrueRent();
         if (program.isModuleOn("followups")) followups.scan();

@@ -20,6 +20,10 @@ All notable changes to this package are documented here. The format follows
 - `billing.invoice.cancel`: an issued invoice is cancelled and stays in the list with "İptal"; its receipt, debt, payment,
   stock and commission do not change and another invoice is made out. `billing.invoice.draft` takes a `client`: who the
   invoice is made out to when it is not the receipt's own (`salon_cancelled_invoice`).
+- Birleştirmeyi geri al, in a client's Diğer işlemler and beside the message of a merge: the client that went opens again
+  with their visits, packages, forms, photos and debts, until something new is written for the one that stayed
+  (`party.duplicates.merged`, `party.duplicates.unmerge`). The follow-ups the day's scan opens do not count, and are
+  found again for both. A merge made before 1.1.0 is not offered.
 
 ### Changed
 
@@ -36,6 +40,7 @@ All notable changes to this package are documented here. The format follows
 - `color_role`, which nothing wrote, is dropped from three tables; the rows of a shipped file stay.
 - A client's photos and papers are added as files (domain-attachment 2): a paper without one is not offered, as the
   salon follows no paper's expiry day.
+- `goodsPaper`, `goodsSums` and `GoodsLineInput` are domain-commercial-document's; the engine exports no copy.
 - Needs app-kit ^8.21.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
   domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.20.0, domain-product ^4.0.0,
   domain-stock ^2.8.0 and domain-treasury ^3.15.0.

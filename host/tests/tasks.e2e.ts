@@ -226,6 +226,12 @@ test("the found card is only taken into the merge, which waits for its button", 
   await expect(page.getByText("İki kayıt birleştirildi.")).toHaveCount(0);
   await button(box, "Birleştir").click();
   await expect(page.getByText("İki kayıt birleştirildi.")).toBeVisible();
+  // The wrong two were chosen: the one that went opens again.
+  await more(page, "Birleştirmeyi geri al");
+  await button(dialog(page), "Birleştirmeyi geri al").click();
+  await expect(page.getByText(/Selin Arslan yeniden açıldı/)).toBeVisible();
+  await menu(page, "Müşteriler");
+  await expect(page.getByRole("row", { name: /Selin Arslan/ })).toHaveCount(2);
   await app.close();
 });
 

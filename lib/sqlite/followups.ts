@@ -588,7 +588,7 @@ const createFollowups = (world: SalonWorld): Followups => {
     });
   });
 
-  const scan: Followups["scan"] = () => {
+  const scanAll: Followups["scan"] = () => {
     refreshRhythms();
     releaseBookings();
     const { added, reopened, closed, failed } = service.scan();
@@ -596,6 +596,9 @@ const createFollowups = (world: SalonWorld): Followups => {
     if (first !== undefined) throw first.error;
     return { added, reopened, closed };
   };
+  // Nobody wrote what a scan opens: it does not stop a merge from being taken back.
+  const scan: Followups["scan"] = () =>
+    world.services.party.contacts.derived(scanAll);
 
   return { service, scan };
 };

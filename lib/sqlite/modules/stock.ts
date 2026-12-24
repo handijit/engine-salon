@@ -2,7 +2,8 @@ import { newId } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { Pct2, Price4, Qty4 } from "@handijitcom/decimal";
 import type { VatCorrection } from "@handijitcom/domain-commercial-document";
-import { goodsPaper, goodsSums, salonError } from "@handijitcom/engine-salon";
+import { goodsPaper, goodsSums } from "@handijitcom/domain-commercial-document";
+import { salonError } from "@handijitcom/engine-salon";
 import {
   operation,
   operationTable,
@@ -284,11 +285,15 @@ const stockModule = (
         });
         const paper = (corrections: readonly VatCorrection[]) =>
           goodsSums(
-            goodsPaper(
-              on,
-              arrived.map((line) => ({ ...line, unitPrice: line.price ?? 0 })),
-              corrections
-            )
+            goodsPaper({
+              date: on,
+              lines: arrived.map((line) => ({
+                ...line,
+                unitPrice: line.price ?? 0,
+              })),
+              vatCorrections: corrections,
+              itemType: "product",
+            })
           ).lines;
         const plain = paper([]);
         const written = paper(vatCorrections as unknown as VatCorrection[]);

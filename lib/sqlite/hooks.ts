@@ -61,6 +61,11 @@ type SalonEvent =
       readonly type: "salon.client.merged";
       readonly from: ClientKeys;
       readonly to: ClientKeys;
+    }
+  /** They are two again: what is worked out from their records is worked out for both. */
+  | {
+      readonly type: "salon.client.unmerged";
+      readonly clients: readonly string[];
     };
 
 type ClientKeys = {

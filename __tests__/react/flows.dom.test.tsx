@@ -153,3 +153,39 @@ test("a client's photos and papers are added with their files alone", async () =
   expect(screen.getByText("Bütün fotoğraflar ve belgeler")).toBeTruthy();
   expect(screen.queryByRole("button", { name: /Dosyasız ekle/u })).toBeNull();
 }, 60_000);
+
+test("two records of one person are merged and taken apart again", async () => {
+  const { salon, go } = await openProgram();
+  const keep = salon.client("Zerrin Kaya");
+  const going = salon.client("Zerrin Kayaa");
+  salon.receipt(going, [salon.service("Yıkama", 50)]);
+  await go({ view: "client", id: keep.id });
+  await choose("Aynı kişiyi birleştir");
+  const dialog = within(screen.getByRole("dialog"));
+  expect(dialog.getByText(/“Birleştirmeyi geri al” ile/u)).toBeTruthy();
+  const field = dialog.getByRole("combobox", { name: /Birleştirilecek/u });
+  fireEvent.click(field);
+  await settle();
+  fireEvent.change(field, { target: { value: "Zerrin Kayaa" } });
+  await settle(600);
+  fireEvent.click(screen.getByRole("option", { name: /Zerrin Kayaa/u }));
+  await settle();
+  await press("Birleştir", dialog as typeof screen);
+  const receipts = (id: string): number =>
+    salon.list("billing.receipt", { filters: { client: [id] } }).total;
+  expect([receipts(keep.id), receipts(going.id)]).toEqual([1, 0]);
+  expect(screen.getByText("İki kayıt birleştirildi.")).toBeTruthy();
+
+  await choose("Birleştirmeyi geri al");
+  const question = within(screen.getByRole("dialog"));
+  expect(question.getByText(/Zerrin Kayaa yeniden açılır/u)).toBeTruthy();
+  await press("Birleştirmeyi geri al", question as typeof screen);
+  expect([receipts(keep.id), receipts(going.id)]).toEqual([0, 1]);
+  // Nothing is left to take back, in the message of the merge neither.
+  expect(screen.queryByText("İki kayıt birleştirildi.")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /Diğer işlemler/u }));
+  await settle();
+  expect(
+    screen.queryByRole("menuitem", { name: "Birleştirmeyi geri al" })
+  ).toBeNull();
+});

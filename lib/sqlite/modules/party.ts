@@ -17,6 +17,7 @@ import type { ClientAlert, ClientKeys } from "../hooks";
 import { day, id, reason } from "../input";
 import { SALON_TABLE } from "../schema";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
+import { mergePlace, refuseLaterWrites } from "../unmerge";
 import type { SalonWorld } from "../world";
 
 /** The person a client prefers (`salon_client_staff`), at most one. */
@@ -194,6 +195,7 @@ const partyModule = (
   const { party } = services;
   const alerts = createStore(data, SALON_TABLE.client_alert);
   const acks = createStore(data, SALON_TABLE.alert_ack);
+  const clients = createStore(data, SALON_TABLE.client);
   const clientOps = bridge(
     CLIENT,
     lists.named(
@@ -341,6 +343,43 @@ const partyModule = (
             ).version,
           });
           return need(keep);
+        },
+      }),
+      /** The last client merged into this one, while it can come back. */
+      "party.duplicates.merged": operation({
+        input: z.object({ client: id }),
+        run: ({ client }) => {
+          const merged = party.contacts.lastMerged(contactOf(client));
+          return merged === null || mergePlace(data, merged.id) === null
+            ? null
+            : {
+                id: (
+                  data.db
+                    .prepare("SELECT id FROM salon_client WHERE contact_id = ?")
+                    .get(merged.id) as { id: string }
+                ).id,
+                name: merged.name,
+              };
+        },
+      }),
+      "party.duplicates.unmerge": operation({
+        input: z.object({ merge: id }),
+        write: true,
+        run: ({ merge }) => {
+          const going = clients.require(merge, { deleted: true });
+          const mergeId = going["contact_id"] as ContactId;
+          const place = mergePlace(data, mergeId);
+          const kept = data.db
+            .prepare(
+              `SELECT new_id AS id FROM data_merge_map
+               WHERE table_name = 'salon_client' AND old_id = ? AND deleted_at IS NULL`
+            )
+            .get(merge) as { id: string } | undefined;
+          // Never merged, or by a version that did not write it: domain-party says which.
+          if (place !== null && kept !== undefined)
+            refuseLaterWrites(data, place, kept.id);
+          party.contacts.unmerge({ mergeId });
+          return need(merge);
         },
       }),
       "party.alert.close": operation({

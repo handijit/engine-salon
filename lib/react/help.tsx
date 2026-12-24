@@ -217,7 +217,9 @@ const helpOf = ({
         <p>
           Kalacak kişinin sayfasını açın, Diğer işlemler&apos;den Aynı kişiyi
           birleştir&apos;i seçin ve öteki kaydı gösterin. Fişler, borç, kapora
-          ve uyarılar kalan kayda geçer; öteki kayıt silinir.
+          ve uyarılar kalan kayda geçer; öteki kayıt silinir. Yanlış kaydı
+          seçtiyseniz, kalan kayda yeni bir işlem yazılana kadar Diğer
+          işlemler&apos;den Birleştirmeyi geri al&apos;ı seçin.
         </p>
       ),
       keywords: ["birleştir", "mükerrer", "çift kayıt"],

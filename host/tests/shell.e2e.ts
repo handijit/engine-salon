@@ -162,13 +162,14 @@ test("what is typed on a page is not dropped without a question", async () => {
   await menu(page, "Ürün ve stok");
   await page.getByRole("tab", { name: /^Sayım/ }).click();
   const counted = page.getByRole("row").nth(1);
-  await counted.locator('[data-ui-cell-stop="open"]').first().click();
+  // The barcode is written in its cell too: what is counted is the row's last one.
+  await counted.locator('[data-ui-cell-stop="open"]').last().click();
   await counted.getByRole("textbox").fill("7");
   await page.keyboard.press("Enter");
   await menu(page, "Kasa");
   await stay.click();
   await expect(
-    counted.locator('[data-ui-cell-stop="open"]').first()
+    counted.locator('[data-ui-cell-stop="open"]').last()
   ).toContainText("7");
   await page.getByRole("button", { name: "Sayımı kaydet" }).click();
   await page
