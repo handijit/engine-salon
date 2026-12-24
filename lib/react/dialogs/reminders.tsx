@@ -11,6 +11,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "../cells";
 import { timeOf } from "../visit";
 import type { VisitRow } from "../visit";
 import { Message, visitAsks } from "./message";
@@ -50,7 +51,7 @@ const RemindersDrawer = ({
           isLoading={list.isLoading && list.data === null}
           error={list.error}
           emptyMessage="Yarın için hatırlatılacak randevu kalmadı."
-          columns={[
+          columns={closedColumns<VisitRow>("page", [
             {
               key: "time",
               label: "Saat",
@@ -96,7 +97,7 @@ const RemindersDrawer = ({
                 </Button>
               ),
             },
-          ]}
+          ])}
         />
       </Drawer>
       {message !== null && (

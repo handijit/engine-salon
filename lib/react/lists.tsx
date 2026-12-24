@@ -1,22 +1,23 @@
 import {
   RecordListSettings,
   useEngine,
-  useFormSave,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
-import { WriteButton, WriteFormDialog } from "@handijitcom/app-kit/react";
+
 import {
   CARD_KINDS,
   COMMISSION_KINDS,
   FORM_KINDS,
   RESOURCE_KINDS,
 } from "@handijitcom/engine-salon";
-import { formatMoney, StatusBadge, UISize, UIVariant } from "@handijitcom/ui";
+import { formatMoney, StatusBadge } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
+import { numberCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { saveCell, useCanWrite } from "./cells";
 import { useSalon } from "./context";
-import { NumberField } from "./number-field";
 
 // The small lists of the pages' tabs (TASARIM section 2): each row changed in a dialog.
 
@@ -82,140 +83,79 @@ const ValueList = ({
   );
 };
 
-/** The counter of a device as its own screen shows it. */
-const CounterDialog = ({
-  device,
-  onClose,
-  onSaved,
-}: {
-  readonly device: PlaceRow;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [counter, setCounter] = useState<number | null>(device.counter);
-  const save = useFormSave(["counter"]);
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Sayacı yaz · ${device.name}`}
-      submitLabel="Kaydet"
-      isSubmitting={save.isSaving}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("resources.counter.post", {
-            resource: device.id,
-            counter: counter ?? -1,
-          })
-        );
-        if (isDone) onSaved();
-      }}
-      size="compact"
-      testId="counter-dialog"
-    >
-      <NumberField
-        label="Cihazın gösterdiği sayı"
-        hint="Başlık değiştiyse yeni başlığın sayısını yazın."
-        value={counter}
-        onChange={setCounter}
-        isRequired
-        error={save.fieldError("counter")}
-      />
-    </WriteFormDialog>
-  );
-};
-
 /** Yerler ve cihazlar: the places, and each device's counter against its maintenance. */
 const PlaceList = (): ReactElement => {
-  const { term } = useEngine();
+  const { call, term } = useEngine();
   const { program } = useSalon();
-  const [device, setDevice] = useState<PlaceRow | null>(null);
+  const canWrite = useCanWrite();
   const [round, setRound] = useState(0);
   return (
-    <>
-      <RecordListSettings<PlaceRow>
-        key={round}
-        record="resource"
-        fields={[
-          "name",
-          "kind",
-          "capacity",
-          "prep_min",
-          // A salon of chairs alone keeps no room to put a device in.
-          ...(program.menu.includes("places") ? ["room"] : []),
-          ...(program.shows("skinTypes") ? ["tags", "counter_limit"] : []),
-          "active",
-        ]}
-        label={term("resource.plural")}
-        addLabel={`Yeni ${term("resource").toLocaleLowerCase("tr-TR")}`}
-        emptyMessage={`Henüz ${term("resource").toLocaleLowerCase("tr-TR")} yok.`}
-        columns={[
-          nameColumn,
-          {
-            key: "kind",
-            label: "Tür",
-            render: (row) =>
-              term(
-                RESOURCE_KINDS.find(({ value }) => value === row.kind)?.label
-                  .term ?? ""
-              ),
-          },
-          {
-            key: "capacity",
-            label: "Aynı anda",
-            isNumeric: true,
-            render: (row) => `${String(row.capacity)} kişi`,
-          },
-          {
-            key: "counter",
-            label: "Sayaç",
-            isNumeric: true,
-            render: (row) =>
-              row.counter === null ? (
-                "–"
-              ) : row.counter_limit !== null &&
-                row.counter >= row.counter_limit * COUNTER_WARNING ? (
-                <StatusBadge tone="warning">
-                  {`${row.counter.toLocaleString("tr-TR")}, bakım yaklaştı`}
-                </StatusBadge>
-              ) : (
-                row.counter.toLocaleString("tr-TR")
-              ),
-          },
-          used(),
-          {
-            key: "actions",
-            srLabel: "İşlemler",
-            render: (row) =>
-              row.kind !== "device" ? null : (
-                <WriteButton
-                  type="button"
-                  variant={UIVariant.SECONDARY}
-                  size={UISize.XSMALL}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setDevice(row);
-                  }}
-                >
-                  Sayacı yaz
-                </WriteButton>
-              ),
-          },
-        ]}
-      />
-      {device !== null && (
-        <CounterDialog
-          device={device}
-          onClose={() => setDevice(null)}
-          onSaved={() => {
-            setDevice(null);
-            setRound((value) => value + 1);
-          }}
-        />
-      )}
-    </>
+    <RecordListSettings<PlaceRow>
+      key={round}
+      record="resource"
+      fields={[
+        "name",
+        "kind",
+        "capacity",
+        "prep_min",
+        // A salon of chairs alone keeps no room to put a device in.
+        ...(program.menu.includes("places") ? ["room"] : []),
+        ...(program.shows("skinTypes") ? ["tags", "counter_limit"] : []),
+        "active",
+      ]}
+      label={term("resource.plural")}
+      addLabel={`Yeni ${term("resource").toLocaleLowerCase("tr-TR")}`}
+      emptyMessage={`Henüz ${term("resource").toLocaleLowerCase("tr-TR")} yok.`}
+      columns={[
+        nameColumn,
+        {
+          key: "kind",
+          label: "Tür",
+          render: (row) =>
+            term(
+              RESOURCE_KINDS.find(({ value }) => value === row.kind)?.label
+                .term ?? ""
+            ),
+        },
+        {
+          key: "capacity",
+          label: "Aynı anda",
+          isNumeric: true,
+          render: (row) => `${String(row.capacity)} kişi`,
+        },
+        {
+          key: "counter",
+          label: "Sayaç",
+          isNumeric: true,
+          // What the device's own screen shows; after a new head, the new head's number.
+          edit: numberCell<PlaceRow>({
+            canEdit: (row) => canWrite && row.kind === "device",
+            min: 0,
+            value: (row) => row.counter,
+            onSave: (row, counter) =>
+              saveCell(async () => {
+                await call("resources.counter.post", {
+                  resource: row.id,
+                  counter: counter ?? -1,
+                });
+                setRound((value) => value + 1);
+              }),
+          }),
+          render: (row) =>
+            row.counter === null ? (
+              "–"
+            ) : row.counter_limit !== null &&
+              row.counter >= row.counter_limit * COUNTER_WARNING ? (
+              <StatusBadge tone="warning">
+                {`${row.counter.toLocaleString("tr-TR")}, bakım yaklaştı`}
+              </StatusBadge>
+            ) : (
+              row.counter.toLocaleString("tr-TR")
+            ),
+        },
+        used(),
+      ]}
+    />
   );
 };
 
@@ -240,7 +180,7 @@ const ServiceSetList = (): ReactElement => {
           render: (row) => `${String(row.duration)} dk`,
         },
         {
-          key: "total",
+          key: "price",
           label: "Fiyat",
           isMoney: true,
           render: (row) => formatMoney(row.total),
@@ -270,7 +210,7 @@ const IntervalRuleList = (): ReactElement => {
       columns={[
         nameColumn,
         {
-          key: "days",
+          key: "wait_days",
           label: "Aralık",
           isNumeric: true,
           render: (row) => `${String(row.wait_days)} gün`,
@@ -294,42 +234,56 @@ const SkillList = (): ReactElement => {
   );
 };
 
+type CommissionRow = NamedRow & {
+  readonly applies_to: string;
+  readonly method: string;
+  readonly rate: number | null;
+  readonly amount: number | null;
+};
+
 /** Prim kuralları: what a person earns from a work. */
-const CommissionRuleList = (): ReactElement => (
-  <RecordListSettings<
-    NamedRow & {
-      readonly applies_to: string;
-      readonly method: string;
-      readonly rate: number | null;
-      readonly amount: number | null;
-    }
-  >
-    record="commission_rule"
-    label="Prim kuralları"
-    addLabel="Yeni prim kuralı"
-    emptyMessage="Henüz prim kuralı yok."
-    columns={[
-      nameColumn,
-      {
-        key: "applies",
-        label: "Neyden",
-        render: (row) =>
-          COMMISSION_KINDS.find(({ value }) => value === row.applies_to)
-            ?.label ?? "",
-      },
-      {
-        key: "rate",
-        label: "Prim",
-        isNumeric: true,
-        render: (row) =>
-          row.method === "percent"
-            ? `%${((row.rate ?? 0) / 100).toLocaleString("tr-TR")}`
-            : formatMoney(row.amount ?? 0),
-      },
-      used(),
-    ]}
-  />
-);
+const CommissionRuleList = (): ReactElement => {
+  const [round, setRound] = useState(0);
+  const cells = useProgramRecordCells<CommissionRow>("commission_rule", {
+    onChanged: () => setRound((value) => value + 1),
+  });
+  return (
+    <RecordListSettings<CommissionRow>
+      key={round}
+      record="commission_rule"
+      label="Prim kuralları"
+      addLabel="Yeni prim kuralı"
+      emptyMessage="Henüz prim kuralı yok."
+      columns={[
+        nameColumn,
+        {
+          key: "applies_to",
+          label: "Neyden",
+          render: (row) =>
+            COMMISSION_KINDS.find(({ value }) => value === row.applies_to)
+              ?.label ?? "",
+        },
+        {
+          key: "earns",
+          label: "Prim",
+          isNumeric: true,
+          // A share or an amount, as the rule's way says.
+          edit: {
+            draw: (slot) =>
+              cells(
+                slot.row.method === "percent" ? "rate" : "amount"
+              ).edit?.draw(slot) ?? slot.render(slot.row),
+          },
+          render: (row) =>
+            row.method === "percent"
+              ? `%${((row.rate ?? 0) / 100).toLocaleString("tr-TR")}`
+              : formatMoney(row.amount ?? 0),
+        },
+        used(),
+      ]}
+    />
+  );
+};
 
 /** Şablonlar: what the salon sells ready. */
 const PackageTemplateList = (): ReactElement => (

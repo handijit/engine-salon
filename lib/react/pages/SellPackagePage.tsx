@@ -29,6 +29,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "../cells";
 import { ServicePicker } from "../dialogs/service-picker";
 import { ClientField, useWizardSave, useStaff } from "../kit";
 import type { ClientRow, Named } from "../kit";
@@ -514,7 +515,7 @@ const SellPackagePage = ({
                     label="Taksitler"
                     rows={plan}
                     getRowKey={(row) => String(row.seq)}
-                    columns={[
+                    columns={closedColumns<(typeof plan)[number]>("computed", [
                       {
                         key: "seq",
                         label: "Taksit",
@@ -532,7 +533,7 @@ const SellPackagePage = ({
                         isMoney: true,
                         render: (row) => formatMoney(row.amount),
                       },
-                    ]}
+                    ])}
                   />
                 </TableCard>
               )}

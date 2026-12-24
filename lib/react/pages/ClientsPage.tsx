@@ -12,12 +12,14 @@ import {
   useEngine,
   useLoad,
   useMoreList,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import { DataTable, formatPhone, StatusBadge } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import type { SalonModule } from "@handijitcom/engine-salon";
+import { nameLink } from "../cells";
 import { NewClientDialog } from "../dialogs/client";
 import { useSalon } from "../context";
 import { searched } from "../kit";
@@ -114,6 +116,11 @@ const ClientsPage = ({
     searched(search)
   );
   const current = tab === "debtors" ? debtors : clients;
+  const cells = useProgramRecordCells<ClientRow>("client", {
+    onChanged: clients.reload,
+  });
+  const openClient = ({ id }: ClientRow): void =>
+    navigation.navigate({ view: "client", id });
   const newClient = {
     label: `Yeni ${lower("client")}`,
     onClick: () => setAdding(true),
@@ -180,25 +187,26 @@ const ClientsPage = ({
             label={term("client.plural")}
             rows={clients.data?.rows ?? []}
             getRowKey={(row) => row.id}
-            onRowActivate={(row) =>
-              navigation.navigate({ view: "client", id: row.id })
-            }
+            onRowActivate={openClient}
             columns={[
               {
                 key: "name",
                 label: "Ad",
                 isAlwaysVisible: true,
-                render: (row) => row.name,
+                readOnly: "page",
+                render: (row) => nameLink(row.name, () => openClient(row)),
               },
               {
                 key: "phone",
                 label: "Telefon",
+                ...cells("phone"),
                 render: (row) =>
                   row.phone === null ? "–" : formatPhone(row.phone),
               },
               {
                 key: "last",
                 label: "Son ziyaret",
+                readOnly: "computed",
                 render: (row) =>
                   row.last_visit === null ? "–" : formatDay(row.last_visit),
               },
@@ -206,11 +214,13 @@ const ClientsPage = ({
                 key: "visits",
                 label: "Ziyaret",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => row.visit_count ?? 0,
               },
               {
                 key: "status",
                 label: "Durum",
+                ...cells("client_status"),
                 render: (row) =>
                   row.client_status === "blocked" ? (
                     <StatusBadge tone="danger">Randevu verilmez</StatusBadge>
@@ -224,6 +234,7 @@ const ClientsPage = ({
                 key: "balance",
                 label: "Hesap",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => formatBalance(row.balance ?? 0),
               },
             ]}

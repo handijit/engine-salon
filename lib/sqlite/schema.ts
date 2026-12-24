@@ -941,6 +941,21 @@ const TABLES: Readonly<Record<string, Table>> = {
   },
 };
 
+/** The tables of the second step: a program has shipped with the first. */
+const LATER_TABLES: Readonly<Record<string, Table>> = {
+  // stock
+  goods_line: {
+    class: "ledger",
+    columns: {
+      stock_movement_id: ref("stock_movement"),
+      unit_price: scaled("price4"),
+      vat_rate: scaled("pct2"),
+      vat: scaled("kurus"),
+    },
+    unique: [["stock_movement_id"]],
+  },
+};
+
 const isDerived = (table: Table): boolean => table.class === "derived";
 
 /** A table's `CREATE TABLE` with its indexes. */
@@ -1000,11 +1015,16 @@ const SALON_SCHEMA_V1_SQL = [
   ...Object.entries(TABLES).map(([short, table]) => sqlOf(short, table)),
 ].join("\n\n");
 
+/** What a delivery's lines cost with their VAT, and the VAT the supplier wrote. */
+const SALON_SCHEMA_V2_SQL = Object.entries(LATER_TABLES)
+  .map(([short, table]) => sqlOf(short, table))
+  .join("\n\n");
+
 /** The declarations of the tables by their short name, for the store. */
 const SALON_TABLE = Object.freeze({
   setting: SETTING.table,
   ...Object.fromEntries(
-    Object.entries(TABLES).map(([short, table]) => [
+    Object.entries({ ...TABLES, ...LATER_TABLES }).map(([short, table]) => [
       short,
       declared(short, table),
     ])
@@ -1065,7 +1085,8 @@ type SalonTableName =
   | "event_file"
   | "event_person"
   | "visit_rhythm"
-  | "gap_offer";
+  | "gap_offer"
+  | "goods_line";
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const SALON_TABLES: readonly TableDefinition[] = Object.freeze(
@@ -1078,6 +1099,7 @@ export type { SalonTableName };
 export {
   ENGINE,
   SALON_SCHEMA_V1_SQL,
+  SALON_SCHEMA_V2_SQL,
   SALON_TABLE,
   SALON_TABLES,
   SETTING_TABLE,

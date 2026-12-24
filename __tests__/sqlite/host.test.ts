@@ -37,8 +37,8 @@ describe("the migration chain", () => {
     expect(made.sort()).toEqual(
       [...SALON_TABLES.map(({ name }) => name), "salon_schema"].sort()
     );
-    // The document's 53 tables, each with the columns its declaration names.
-    expect(SALON_TABLES).toHaveLength(53);
+    // The document's 54 tables, each with the columns its declaration names.
+    expect(SALON_TABLES).toHaveLength(54);
     for (const { columns, name } of SALON_TABLES)
       expect(
         db

@@ -31,6 +31,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "./cells";
 import { VisitCards } from "./cards";
 import { useSalon } from "./context";
 import { DepositDialog } from "./dialogs/deposit";
@@ -397,7 +398,7 @@ const VisitBody = ({
           label="Adımlar"
           rows={[...steps]}
           getRowKey={(row) => row.id}
-          columns={[
+          columns={closedColumns<VisitStep>("page", [
             {
               key: "time",
               label: "Saat",
@@ -457,7 +458,7 @@ const VisitBody = ({
                   },
                 ]
               : []),
-          ]}
+          ])}
         />
       </TableCard>
       {forms.length > 0 && (
@@ -466,7 +467,7 @@ const VisitBody = ({
             label="Formlar"
             rows={[...forms]}
             getRowKey={(row) => `${row.form}/${row.service}`}
-            columns={[
+            columns={closedColumns<AskedForm>("computed", [
               {
                 key: "name",
                 label: "Form",
@@ -512,7 +513,7 @@ const VisitBody = ({
                     </WriteButton>
                   ) : null,
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}

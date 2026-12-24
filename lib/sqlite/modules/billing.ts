@@ -397,6 +397,10 @@ const billingModule = (
         gross: document.lines.reduce((sum, line) => sum + line.grossAmount, 0),
         discount: document.totals.documentDiscount,
         vat: document.totals.vatTotal,
+        /** Told apart only when there is more than one rate. */
+        vatRates: document.taxes
+          .filter((tax) => tax.type === "kdv" && tax.amount !== 0)
+          .map(({ rate, amount }) => ({ rate, amount })),
         payable: document.totals.payable,
       },
       payments: movesOf(receiptId),

@@ -31,7 +31,6 @@ import {
   Alert,
   ConfirmDialog,
   DataTable,
-  DateField,
   Field,
   FormGrid,
   FormGridItem,
@@ -44,10 +43,12 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import { dateCell } from "@handijitcom/ui/table-cells";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns, saveCell, useCanWrite } from "../cells";
 import { ClientCards } from "../cards";
 import { MergeDialog } from "../dialogs/client";
 import { CollectFor } from "../dialogs/collect";
@@ -182,8 +183,7 @@ type Dialog =
     }
   | { readonly kind: "close-alert"; readonly alert: AlertRow }
   | { readonly kind: "forfeit"; readonly deposit: Deposit }
-  | { readonly kind: "payment"; readonly movement: string }
-  | { readonly kind: "due"; readonly debt: Debt };
+  | { readonly kind: "payment"; readonly movement: string };
 
 /** Müşteri: the card, the visits and the account; what must be known stands on top. */
 const ClientPage = ({
@@ -426,7 +426,7 @@ const ClientPage = ({
                 onPayment={(movement) =>
                   setDialog({ kind: "payment", movement })
                 }
-                onDue={(debt) => setDialog({ kind: "due", debt })}
+                onDue={load.reload}
                 onForfeit={(deposit) => setDialog({ kind: "forfeit", deposit })}
               />
             ),
@@ -492,13 +492,6 @@ const ClientPage = ({
           movement={dialog.movement}
           onClose={close}
           onChanged={changed}
-        />
-      ) : dialog.kind === "due" ? (
-        <DueDialog
-          client={id}
-          debt={dialog.debt}
-          onClose={close}
-          onSaved={changed}
         />
       ) : dialog.kind === "close-alert" ? (
         <ReasonDialog
@@ -647,7 +640,7 @@ const SummaryTab = ({
             onRowActivate={(row) =>
               navigation.navigate({ view: "appointment", id: row.id })
             }
-            columns={[
+            columns={closedColumns<ComingVisit>("page", [
               {
                 key: "when",
                 label: "Gün ve saat",
@@ -673,7 +666,7 @@ const SummaryTab = ({
                   return <StatusBadge tone={tone}>{label}</StatusBadge>;
                 },
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -686,7 +679,7 @@ const SummaryTab = ({
             onRowActivate={(row) =>
               navigation.navigate({ view: "product", id: row.product })
             }
-            columns={[
+            columns={closedColumns<Advised>("log", [
               {
                 key: "name",
                 label: term("product"),
@@ -731,7 +724,7 @@ const SummaryTab = ({
                   </WriteButton>
                 ),
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -948,7 +941,7 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
           isLoading={visits.isLoading}
           error={visits.error}
           emptyMessage="Henüz ziyareti yok."
-          columns={[
+          columns={closedColumns<VisitDay>("log", [
             {
               key: "day",
               label: "Tarih",
@@ -985,7 +978,7 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
                       .map(({ number }) => number || "Açık fiş")
                       .join(", "),
             },
-          ]}
+          ])}
         />
       </TableCard>
       <TableCard title="Fişler" footer={<ListCount list={receipts} />}>
@@ -1015,7 +1008,8 @@ const AccountTab = ({
 }: {
   readonly client: string;
   readonly onPayment: (movement: string) => void;
-  readonly onDue: (debt: Debt) => void;
+  /** The day of a debt changed: what is late may read otherwise. */
+  readonly onDue: () => void;
   readonly onForfeit: (deposit: Deposit) => void;
 }): ReactElement => {
   const { call, print, excel } = useEngine();
@@ -1050,6 +1044,17 @@ const AccountTab = ({
     params: { from: range.from, to: range.to },
   };
   const debts = state.data?.debts ?? [];
+  const canWrite = useCanWrite();
+  const saveDue = (
+    { movement }: Debt,
+    dueOn: string | null
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("party.account.due", { client, movement, dueOn });
+      state.reload();
+      statement.reload();
+      onDue();
+    });
   const taken = deposits.data ?? [];
   return (
     <>
@@ -1063,6 +1068,7 @@ const AccountTab = ({
               {
                 key: "label",
                 label: "Belge",
+                readOnly: "final",
                 isAlwaysVisible: true,
                 render: (row) => (
                   <Reference
@@ -1074,11 +1080,19 @@ const AccountTab = ({
               {
                 key: "date",
                 label: "Tarih",
+                readOnly: "final",
                 render: (row) => formatDay(row.date),
               },
               {
                 key: "due",
                 label: "Ödeme tarihi",
+                edit: dateCell<Debt>({
+                  canEdit: () => canWrite,
+                  min: todayIso(),
+                  placeholder: "Tarih yazın",
+                  value: (row) => row.dueOn,
+                  onSave: saveDue,
+                }),
                 render: (row) =>
                   row.dueOn === null ? (
                     "–"
@@ -1094,22 +1108,8 @@ const AccountTab = ({
                 key: "open",
                 label: "Kalan",
                 isMoney: true,
+                readOnly: "computed",
                 render: (row) => formatMoney(row.open),
-              },
-              {
-                key: "actions",
-                srLabel: "İşlemler",
-                isPrintHidden: true,
-                render: (row) => (
-                  <WriteButton
-                    type="button"
-                    variant={UIVariant.SECONDARY}
-                    size={UISize.XSMALL}
-                    onClick={() => onDue(row)}
-                  >
-                    Tarihi değiştir
-                  </WriteButton>
-                ),
               },
             ]}
           />
@@ -1122,7 +1122,7 @@ const AccountTab = ({
             rows={taken}
             getRowKey={(row) => row.id}
             onRowActivate={(row) => onPayment(row.movement)}
-            columns={[
+            columns={closedColumns<Deposit>("log", [
               {
                 key: "date",
                 label: "Tarih",
@@ -1163,7 +1163,7 @@ const AccountTab = ({
                     </WriteButton>
                   ) : null,
               },
-            ]}
+            ])}
           />
         </TableCard>
       )}
@@ -1188,60 +1188,6 @@ const AccountTab = ({
         emptyText="Bu tarihler arasında hareket yok."
       />
     </>
-  );
-};
-
-/** Ödeme tarihi: when an open debt is to be paid; blank leaves it without a day. */
-const DueDialog = ({
-  client,
-  debt,
-  onClose,
-  onSaved,
-}: {
-  readonly client: string;
-  readonly debt: Debt;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [dueOn, setDueOn] = useState(debt.dueOn ?? "");
-  const save = useFormSave(["dueOn"]);
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={`Ödeme tarihi · ${debt.label}`}
-      submitLabel="Kaydet"
-      isSubmitting={save.isSaving}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("party.account.due", {
-            client,
-            movement: debt.movement,
-            dueOn: dueOn === "" ? null : dueOn,
-          })
-        );
-        if (isDone) onSaved();
-      }}
-      size="compact"
-      testId="due-dialog"
-    >
-      <Field
-        label="Ödeme tarihi"
-        hint={`Kalan borç ${formatMoney(debt.open)}. Boş bırakılırsa tarihsiz kalır.`}
-        error={save.fieldError("dueOn")}
-      >
-        {(props) => (
-          <DateField
-            {...props}
-            min={todayIso()}
-            value={dueOn}
-            onChange={(event) => setDueOn(event.target.value)}
-          />
-        )}
-      </Field>
-    </WriteFormDialog>
   );
 };
 

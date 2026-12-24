@@ -13,20 +13,22 @@ import {
   useFormSave,
   useLoad,
   useMoreList,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import { omit, STOCK_KINDS } from "@handijitcom/engine-salon";
 import {
   DataTable,
   formatMoney,
-  ScaledInput,
   Select,
   StatusBadge,
   toast,
   TotalsList,
 } from "@handijitcom/ui";
+import { numberCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns, nameLink, useActiveCell, useCanWrite } from "../cells";
 import { useSalon } from "../context";
 import { searched, useOpen } from "../kit";
 import type { Page } from "../kit";
@@ -96,6 +98,7 @@ const ProductsPage = ({
   const [counted, setCounted] = useState<Readonly<Record<string, number>>>({});
   const [isSaving, setSaving] = useState(false);
   const hasStock = program.isModuleOn("stock");
+  const canWrite = useCanWrite();
 
   const counts = useLoad(
     () =>
@@ -128,6 +131,21 @@ const ProductsPage = ({
   const goods = useMoreList<GoodsRow>(
     tab === "goods" ? "stock.receive.list" : null
   );
+  const cells = useProgramRecordCells<ProductRow>("product", {
+    onChanged: list.reload,
+  });
+  const orderCells = useProgramRecordCells<ToOrder>("product", {
+    onChanged: () => {
+      toOrder.reload();
+      counts.reload();
+    },
+  });
+  const activeCell = useActiveCell<ProductRow>(
+    "catalog.product:save",
+    list.reload
+  );
+  const openProduct = ({ id }: { readonly id: string }): void =>
+    navigation.navigate({ view: "product", id });
   const current = {
     products: list,
     used,
@@ -276,7 +294,7 @@ const ProductsPage = ({
             label="Kabin sarfı"
             rows={used.data?.rows ?? []}
             getRowKey={(row) => row.id}
-            columns={[
+            columns={closedColumns<UsedRow>("log", [
               {
                 key: "date",
                 label: "Tarih",
@@ -310,39 +328,41 @@ const ProductsPage = ({
                 isMoney: true,
                 render: (row) => formatMoney(row.amount),
               },
-            ]}
+            ])}
           />
         ) : tab === "to-order" ? (
           <DataTable<ToOrder>
             label="Sipariş edilecekler"
             rows={toOrder.data?.rows ?? []}
             getRowKey={(row) => row.id}
-            onRowActivate={(row) =>
-              navigation.navigate({ view: "product", id: row.id })
-            }
+            onRowActivate={openProduct}
             columns={[
               {
                 key: "name",
                 label: term("product"),
                 isAlwaysVisible: true,
-                render: (row) => row.name,
+                readOnly: "page",
+                render: (row) => nameLink(row.name, () => openProduct(row)),
               },
               {
                 key: "held",
                 label: "Stokta",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => quantityText(row.onHand),
               },
               {
                 key: "critical",
                 label: "Kritik seviye",
                 isNumeric: true,
+                ...orderCells("critical"),
                 render: (row) => quantityText(row.critical),
               },
               {
                 key: "missing",
                 label: "En az alınacak",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => quantityText(row.missing),
               },
             ]}
@@ -355,7 +375,7 @@ const ProductsPage = ({
             onRowActivate={(row) =>
               navigation.navigate({ view: "goods", id: row.id })
             }
-            columns={[
+            columns={closedColumns<GoodsRow>("log", [
               {
                 key: "date",
                 label: "Tarih",
@@ -385,7 +405,7 @@ const ProductsPage = ({
                 isMoney: true,
                 render: (row) => formatMoney(row.value),
               },
-            ]}
+            ])}
           />
         ) : tab === "count" ? (
           <DataTable<ProductRow>
@@ -397,17 +417,20 @@ const ProductsPage = ({
                 key: "name",
                 label: term("product"),
                 isAlwaysVisible: true,
-                render: (row) => row.name,
+                readOnly: "page",
+                render: (row) => nameLink(row.name, () => openProduct(row)),
               },
               {
                 key: "barcode",
                 label: "Barkod",
+                ...cells("barcode"),
                 render: (row) => row.barcode ?? "–",
               },
               {
                 key: "held",
                 label: "Stokta",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => quantityText(row.on_hand ?? 0),
               },
               {
@@ -415,26 +438,32 @@ const ProductsPage = ({
                 label: "Sayılan",
                 isAlwaysVisible: true,
                 isNumeric: true,
-                render: (row) => (
-                  <ScaledInput
-                    id={`count-${row.id}`}
-                    aria-label={`${row.name}, sayılan`}
-                    scaleDigits={4}
-                    value={counted[row.id] ?? null}
-                    onChange={(value) =>
-                      setCounted((all) =>
-                        value === null
-                          ? omit(all, row.id)
-                          : { ...all, [row.id]: value }
-                      )
-                    }
-                  />
-                ),
+                edit: numberCell<ProductRow>({
+                  canEdit: () => canWrite,
+                  scaleDigits: 4,
+                  min: 0,
+                  placeholder: "Sayın",
+                  value: (row) => counted[row.id] ?? null,
+                  // Kept here; the whole count is written with "Sayımı kaydet".
+                  onSave: (row, value) => {
+                    setCounted((all) =>
+                      value === null
+                        ? omit(all, row.id)
+                        : { ...all, [row.id]: value }
+                    );
+                    return null;
+                  },
+                }),
+                render: (row) => {
+                  const value = counted[row.id];
+                  return value === undefined ? "" : quantityText(value);
+                },
               },
               {
                 key: "difference",
                 label: "Fark",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => {
                   const value = counted[row.id];
                   return value === undefined
@@ -449,24 +478,25 @@ const ProductsPage = ({
             label={term("product.plural")}
             rows={list.data?.rows ?? []}
             getRowKey={(row) => row.id}
-            onRowActivate={(row) =>
-              navigation.navigate({ view: "product", id: row.id })
-            }
+            onRowActivate={openProduct}
             columns={[
               {
                 key: "name",
                 label: "Ad",
                 isAlwaysVisible: true,
-                render: (row) => row.name,
+                readOnly: "page",
+                render: (row) => nameLink(row.name, () => openProduct(row)),
               },
               {
                 key: "brand",
                 label: "Marka",
+                ...cells("brand"),
                 render: (row) => row.brand ?? "–",
               },
               {
                 key: "kind",
                 label: "Kullanım",
+                ...cells("stock_kind"),
                 render: (row) =>
                   STOCK_KINDS.find(({ value }) => value === row.stock_kind)
                     ?.label ?? "–",
@@ -475,11 +505,13 @@ const ProductsPage = ({
                 key: "held",
                 label: "Stokta",
                 isNumeric: true,
+                readOnly: "computed",
                 render: (row) => quantityText(row.on_hand ?? 0),
               },
               {
                 key: "state",
                 label: "Durum",
+                edit: activeCell,
                 render: (row) =>
                   !row.active ? (
                     <StatusBadge tone="neutral">Kullanılmıyor</StatusBadge>
@@ -493,6 +525,7 @@ const ProductsPage = ({
                 key: "price",
                 label: "Fiyat",
                 isMoney: true,
+                ...cells("sale_price"),
                 render: (row) =>
                   row.sale_price === null
                     ? ""

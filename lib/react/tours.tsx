@@ -6,6 +6,9 @@ import { TourMotion } from "@handijitcom/ui";
 import { MENU, SETTINGS_ITEM } from "./menu";
 import type { Route } from "./routes";
 
+/** A person who waits on Bugün: the name is the way in. */
+const WAITING_ROW = ".hd-home__row-title";
+
 type Tour = GuidedTour<Route>;
 type Program = Pick<
   SalonProgramDefinition,
@@ -127,10 +130,10 @@ const toursOf = (program: Program): readonly Tour[] => {
       steps: [
         {
           id: "waiting",
-          target: action("Aç"),
+          target: WAITING_ROW,
           title: "Sıradaki kişiyi açın",
           content:
-            "Bugün’de bekleyen kişinin yanındaki Aç’a basın. Uyarısı varsa önce onu okursunuz.",
+            "Bugün’de bekleyen kişinin adına basın. Uyarısı varsa önce onu okursunuz.",
           route: { view: "today" },
           animation: CLICK,
         },
@@ -141,7 +144,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           content:
             "Sağ üstteki düğme Geldi, Başlat, Tamamla ve Kasaya gönder diye ilerler. Yapılanı yazmanız gerekiyorsa Aynısını kullan son kaydı getirir.",
           route: { view: "today" },
-          open: button("Aç"),
+          open: WAITING_ROW,
         },
       ],
     },

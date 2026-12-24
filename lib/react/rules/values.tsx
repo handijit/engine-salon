@@ -1,19 +1,35 @@
-import { useSettingsForm } from "@handijitcom/app-kit/program-react";
-import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
-import { WriteButton } from "@handijitcom/app-kit/react";
 import {
-  Alert,
+  useEngine,
+  useLoad,
+  useSettingsForm,
+} from "@handijitcom/app-kit/program-react";
+import type { SettingsSectionState } from "@handijitcom/app-kit/program-react";
+import {
+  LeaveQuestion,
+  PatternState,
+  TableCard,
+  WriteButton,
+} from "@handijitcom/app-kit/react";
+import { SETTINGS_CHANNELS } from "@handijitcom/engine-kit";
+import {
   DataTable,
   Field,
   FormGrid,
   FormGridItem,
   Input,
   PercentInput,
-  ScaledInput,
+  toast,
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import {
+  numberCell,
+  textCell,
+  useDraftRows,
+} from "@handijitcom/ui/table-cells";
+import type { ReactElement } from "react";
 
+import { saveCell, useCanWrite } from "../cells";
 import { NumberField } from "../number-field";
 
 /** A number of a setting: its key, its words and between what it stands. */
@@ -172,126 +188,152 @@ const usePublishPlace = (): SettingsSectionState => {
 };
 
 type EventStep = { readonly title: string; readonly days: number | null };
+type StepRow = EventStep & { readonly index: number };
+const STEPS = "leads.eventSteps";
+/** The latest an event's step stands before its day. */
+const FARTHEST = 730;
 
 /** What is done before an event, and how many days before it: a new file starts with them. */
-const useEventSteps = (): SettingsSectionState => {
-  const KEY = "leads.eventSteps";
-  const settings = useSettingsForm<readonly EventStep[]>({
-    keys: [KEY],
-    read: (values) => (values[KEY] ?? []) as readonly EventStep[],
-    write: (steps) => ({
-      [KEY]: [...steps].sort((a, b) => (b.days as number) - (a.days as number)),
-    }),
-    check: (steps) =>
-      Object.fromEntries(
-        steps.flatMap(({ title, days }, index) => [
-          ...(title.trim() === ""
-            ? [[`title${String(index)}`, "Adımı yazın."]]
-            : []),
-          ...(days === null || days > 730
-            ? [[`days${String(index)}`, "0 ile 730 arasında yazın."]]
-            : []),
-        ])
-      ),
-  });
-  const steps = settings.form ?? [];
-  const change = (index: number, next: Partial<EventStep>): void =>
-    settings.setForm(
+const EventSteps = (): ReactElement => {
+  const { call } = useEngine();
+  const canWrite = useCanWrite();
+  const load = useLoad(async () => {
+    const found = await call<
+      Readonly<
+        Record<
+          string,
+          { readonly value: unknown; readonly version?: number | null }
+        >
+      >
+    >(SETTINGS_CHANNELS.get, { keys: [STEPS] });
+    return {
+      steps: (found[STEPS]?.value ?? []) as readonly EventStep[],
+      version: found[STEPS]?.version ?? null,
+    };
+  }, []);
+  const steps = load.data?.steps ?? [];
+  /** The farthest from the day first, as a file lists them. */
+  const write = (next: readonly EventStep[]): Promise<string | null> =>
+    saveCell(async () => {
+      const version = load.data?.version ?? null;
+      await call(SETTINGS_CHANNELS.save, {
+        key: STEPS,
+        value: next
+          .map(({ title, days }) => ({ title, days }))
+          .sort((a, b) => (b.days ?? 0) - (a.days ?? 0)),
+        ...(version === null ? {} : { version }),
+      });
+      load.reload();
+    });
+  const change = (
+    index: number,
+    next: Partial<EventStep>
+  ): Promise<string | null> =>
+    write(
       steps.map((step, at) => (at === index ? { ...step, ...next } : step))
     );
-  return {
-    isDirty: settings.isDirty,
-    isSaving: settings.isSaving,
-    onSave: settings.save,
-    content: (
-      <FormGrid>
-        <FormGridItem span={12}>
-          <DataTable<{ readonly step: EventStep; readonly index: number }>
-            label="Adımlar"
-            rows={steps.map((step, index) => ({ step, index }))}
-            getRowKey={({ index }) => String(index)}
-            emptyMessage="Adım yazılmadı; yeni dosya boş açılır."
-            columns={[
-              {
-                key: "title",
-                label: "Adım",
-                isAlwaysVisible: true,
-                render: ({ step, index }) => (
-                  <Input
-                    aria-label={`${String(index + 1)}. adım`}
-                    value={step.title}
-                    maxLength={120}
-                    aria-invalid={`title${String(index)}` in settings.errors}
-                    onChange={(event) =>
-                      change(index, { title: event.target.value })
-                    }
-                  />
-                ),
-              },
-              {
-                key: "days",
-                label: "Kaç gün önce",
-                isAlwaysVisible: true,
-                render: ({ step, index }) => (
-                  <ScaledInput
-                    aria-label={`${String(index + 1)}. adım kaç gün önce`}
-                    scaleDigits={0}
-                    value={step.days}
-                    aria-invalid={`days${String(index)}` in settings.errors}
-                    onChange={(days) => change(index, { days })}
-                  />
-                ),
-              },
-              {
-                key: "actions",
-                srLabel: "İşlemler",
-                isAlwaysVisible: true,
-                render: ({ index }) => (
-                  <WriteButton
-                    type="button"
-                    variant={UIVariant.GHOST}
-                    size={UISize.XSMALL}
-                    onClick={() =>
-                      settings.setForm(
-                        steps.filter((_step, at) => at !== index)
-                      )
-                    }
-                  >
-                    Kaldır
-                  </WriteButton>
-                ),
-              },
-            ]}
-          />
-        </FormGridItem>
-        {Object.keys(settings.errors).length > 0 && (
-          <FormGridItem span={12}>
-            <Alert tone="danger">
-              Her adımın adını ve 0 ile 730 arasında gününü yazın.
-            </Alert>
-          </FormGridItem>
-        )}
-        <FormGridItem span={12}>
-          <WriteButton
-            type="button"
-            variant={UIVariant.SECONDARY}
-            onClick={() =>
-              settings.setForm([...steps, { title: "", days: null }])
-            }
-          >
-            Adım ekle
-          </WriteButton>
-        </FormGridItem>
-      </FormGrid>
-    ),
-  };
+  const drafts = useDraftRows<StepRow>({
+    blank: () => ({ index: -1, title: "", days: null }),
+    missing: ({ title, days }) =>
+      title === ""
+        ? "Adımı yazın."
+        : days === null
+          ? "Günden kaç gün önce olduğunu yazın."
+          : null,
+    onSave: (step) => write([...steps, step]),
+  });
+  return (
+    <TableCard
+      toolbar={
+        <WriteButton
+          type="button"
+          variant={UIVariant.SECONDARY}
+          onClick={drafts.add}
+        >
+          Adım ekle
+        </WriteButton>
+      }
+    >
+      <LeaveQuestion isDirty={drafts.hasUnsaved} />
+      <PatternState
+        isLoading={load.data === null}
+        error={load.error}
+        onRetry={load.reload}
+      >
+        <DataTable<StepRow>
+          label="Adımlar"
+          rows={steps.map((step, index) => ({ ...step, index }))}
+          getRowKey={({ index }) => String(index)}
+          draftRows={drafts}
+          emptyMessage="Adım yazılmadı; yeni dosya boş açılır."
+          columns={[
+            {
+              key: "title",
+              label: "Adım",
+              isAlwaysVisible: true,
+              edit: textCell<StepRow>({
+                canEdit: () => canWrite,
+                maxLength: 120,
+                placeholder: "Adımı yazın",
+                value: ({ title }) => title,
+                set: (step, title) => ({ ...step, title }),
+                onSave: ({ index }, title) =>
+                  title === "" ? "Adımı yazın." : change(index, { title }),
+              }),
+              render: ({ title }) => title,
+            },
+            {
+              key: "days",
+              label: "Kaç gün önce",
+              isNumeric: true,
+              isAlwaysVisible: true,
+              edit: numberCell<StepRow>({
+                canEdit: () => canWrite,
+                min: 0,
+                max: FARTHEST,
+                placeholder: "Gün",
+                value: ({ days }) => days,
+                set: (step, days) => ({ ...step, days }),
+                onSave: ({ index }, days) =>
+                  days === null
+                    ? `0 ile ${String(FARTHEST)} arasında yazın.`
+                    : change(index, { days }),
+              }),
+              render: ({ days }) => days,
+            },
+            {
+              key: "actions",
+              srLabel: "İşlemler",
+              isAlwaysVisible: true,
+              render: ({ index }) => (
+                <WriteButton
+                  type="button"
+                  variant={UIVariant.GHOST}
+                  size={UISize.XSMALL}
+                  onClick={() =>
+                    void write(steps.filter((_step, at) => at !== index)).then(
+                      (problem) => {
+                        if (problem !== null) toast.error(problem);
+                      }
+                    )
+                  }
+                >
+                  Kaldır
+                </WriteButton>
+              ),
+            },
+          ]}
+        />
+      </PatternState>
+    </TableCard>
+  );
 };
 
 export {
   DEPOSIT,
   DISCOUNT,
+  EventSteps,
   PACKAGES,
-  useEventSteps,
   useNumberSettings,
   usePublishPlace,
 };

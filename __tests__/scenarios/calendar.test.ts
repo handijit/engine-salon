@@ -437,9 +437,29 @@ describe("calendar", () => {
     expect(
       cal.detail(inOther.id).steps[0]?.resources.map(({ name }) => name)
     ).toContain("Bakım odası");
+    // Changed in its cells: the days it had give way to the new ones, all or nothing.
+    const [written] = call<{ ids: string[] }[]>("staff.absence.list", {
+      staff: izinli.id,
+    });
+    const away = { staff: izinli.id, ids: written?.ids, from: "2026-12-24" };
+    expect(
+      call("staff.absence.save", { ...away, to: "2026-12-25", note: "Rapor" })
+    ).toEqual({ appointments: 0 });
+    const kept = [{ from: "2026-12-24", to: "2026-12-25", note: "Rapor" }];
+    expect(
+      call<Row[]>("staff.absence.list", { staff: izinli.id })
+    ).toMatchObject(kept);
     const [absence] = call<{ ids: string[] }[]>("staff.absence.list", {
       staff: izinli.id,
     });
+    salon.refusal("staff.absence.save", {
+      ...away,
+      ids: absence?.ids,
+      to: "2026-12-20",
+    });
+    expect(
+      call<Row[]>("staff.absence.list", { staff: izinli.id })
+    ).toMatchObject(kept);
     call("staff.absence.remove", { staff: izinli.id, ids: absence?.ids });
     expect(call<Row[]>("staff.absence.list", { staff: izinli.id })).toEqual([]);
   });

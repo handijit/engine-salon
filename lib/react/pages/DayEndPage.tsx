@@ -32,6 +32,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "../cells";
 import type { Route } from "../routes";
 
 /** The day as `treasury.session.read` answers it: a blocker names what opens it. */
@@ -246,7 +247,7 @@ const DayEndsPage = (): ReactElement => {
         onRowActivate={(row) =>
           void print({ output: "cash-close", record: row.id })
         }
-        columns={[
+        columns={closedColumns<CashSession>("final", [
           {
             key: "day",
             label: "Gün",
@@ -273,7 +274,7 @@ const DayEndsPage = (): ReactElement => {
             render: (row) => formatCashDifference(row.difference ?? 0),
           },
           { key: "note", label: "Not", render: (row) => row.note ?? "–" },
-        ]}
+        ])}
       />
     </ListPage>
   );

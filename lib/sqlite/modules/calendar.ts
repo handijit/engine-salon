@@ -621,6 +621,32 @@ const calendarModule = (
     }
     return spans;
   };
+  /** The days or hours a person is away, as they are written. */
+  const awayInput = z.object({
+    staff: id,
+    from: day,
+    to: day,
+    start: timeOfDay.nullable().default(null),
+    end: timeOfDay.nullable().default(null),
+    note: z.string().max(200).nullable().default(null),
+  });
+  type AwayInput = z.output<typeof awayInput>;
+  /** Writes them and says how many appointments stand in that time. */
+  const markAway = ({ staff, ...away }: AwayInput) => {
+    planner.resourceOf(staff);
+    const { affected } = plan.markAbsent({ personId: staff, ...away });
+    return {
+      appointments: new Set(affected.map(({ group }) => group?.id)).size,
+    };
+  };
+  const removeAway = (staff: string, ids: readonly string[]): void => {
+    const wanted = new Set(ids);
+    for (const row of scheduling.availability.list({
+      resourceId: planner.resourceOf(staff),
+    }))
+      if (wanted.has(row.id))
+        scheduling.availability.remove(row.id, row.version);
+  };
 
   return {
     ...bridge(
@@ -985,33 +1011,23 @@ const calendarModule = (
         run: ({ staff }) => absencesOf(staff),
       }),
       "staff.absence.add": operation({
-        input: z.object({
-          staff: id,
-          from: day,
-          to: day,
-          start: timeOfDay.nullable().default(null),
-          end: timeOfDay.nullable().default(null),
-          note: z.string().max(200).nullable().default(null),
-        }),
+        input: awayInput,
         write: true,
-        run: ({ staff, ...away }) => {
-          planner.resourceOf(staff);
-          const { affected } = plan.markAbsent({ personId: staff, ...away });
-          return {
-            appointments: new Set(affected.map(({ group }) => group?.id)).size,
-          };
+        run: markAway,
+      }),
+      "staff.absence.save": operation({
+        input: awayInput.extend({ ids: z.array(id).min(1) }),
+        write: true,
+        run: ({ ids, ...away }) => {
+          removeAway(away.staff, ids);
+          return markAway(away);
         },
       }),
       "staff.absence.remove": operation({
         input: z.object({ staff: id, ids: z.array(id).min(1) }),
         write: true,
         run: ({ staff, ids }) => {
-          const wanted = new Set(ids);
-          for (const row of scheduling.availability.list({
-            resourceId: planner.resourceOf(staff),
-          }))
-            if (wanted.has(row.id))
-              scheduling.availability.remove(row.id, row.version);
+          removeAway(staff, ids);
         },
       }),
     }),

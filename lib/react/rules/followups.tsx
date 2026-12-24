@@ -1,18 +1,11 @@
-import {
-  PatternState,
-  TableCard,
-  WriteFormDialog,
-} from "@handijitcom/app-kit/react";
-import {
-  useEngine,
-  useFormSave,
-  useLoad,
-} from "@handijitcom/app-kit/program-react";
-import { DataTable, FormGrid, FormGridItem } from "@handijitcom/ui";
+import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
+import { PatternState, TableCard } from "@handijitcom/app-kit/react";
+import { DataTable } from "@handijitcom/ui";
+import type { DataTableCellEdit } from "@handijitcom/ui";
+import { numberCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
-import { useState } from "react";
 
-import { NumberField } from "../number-field";
+import { saveCell, useCanWrite } from "../cells";
 
 /** `followups.rules`. */
 type Rule = {
@@ -30,134 +23,81 @@ type Rule = {
 /** Takip kuralları: when each kind of client comes to the list of calls. */
 const FollowupRules = (): ReactElement => {
   const { call } = useEngine();
-  const [rule, setRule] = useState<Rule | null>(null);
+  const canWrite = useCanWrite();
   const load = useLoad(() => call<readonly Rule[]>("followups.rules"), []);
+  /** A measure of a rule, typed in its cell; an emptied one is refused in main's words. */
+  const measure = (
+    key: "maxAttempts" | "retryDays" | "value"
+  ): DataTableCellEdit<Rule> =>
+    numberCell<Rule>({
+      canEdit: () => canWrite,
+      value: (rule) => rule[key],
+      onSave: ({ id, version, value, maxAttempts, retryDays }, typed) =>
+        typed === null
+          ? "Bir sayı yazın."
+          : saveCell(async () => {
+              await call("followups.rule.save", {
+                id,
+                version,
+                value,
+                maxAttempts,
+                retryDays,
+                [key]: typed,
+              });
+              load.reload();
+            }),
+    });
   return (
-    <>
-      <TableCard>
-        <PatternState
-          isLoading={load.data === null}
-          error={load.error}
-          onRetry={load.reload}
-        >
-          <DataTable<Rule>
-            label="Takip kuralları"
-            rows={[...(load.data ?? [])]}
-            getRowKey={(row) => row.id}
-            onRowActivate={setRule}
-            columns={[
-              {
-                key: "label",
-                label: "Kim",
-                isAlwaysVisible: true,
-                render: (row) => row.label,
-              },
-              { key: "words", label: "Ölçü", render: (row) => row.words },
-              {
-                key: "value",
-                label: "Değer",
-                isNumeric: true,
-                isAlwaysVisible: true,
-                render: (row) => row.value,
-              },
-              {
-                key: "attempts",
-                label: "En çok arama",
-                isNumeric: true,
-                render: (row) => row.maxAttempts,
-              },
-              {
-                key: "retry",
-                label: "Yeniden arama",
-                isNumeric: true,
-                render: (row) => `${String(row.retryDays)} gün`,
-              },
-            ]}
-          />
-        </PatternState>
-      </TableCard>
-      {rule !== null && (
-        <RuleDialog
-          rule={rule}
-          onClose={() => setRule(null)}
-          onSaved={() => {
-            setRule(null);
-            load.reload();
-          }}
+    <TableCard>
+      <PatternState
+        isLoading={load.data === null}
+        error={load.error}
+        onRetry={load.reload}
+      >
+        <DataTable<Rule>
+          label="Takip kuralları"
+          rows={[...(load.data ?? [])]}
+          getRowKey={(row) => row.id}
+          columns={[
+            {
+              key: "label",
+              label: "Kim",
+              readOnly: "final",
+              isAlwaysVisible: true,
+              render: (row) => row.label,
+            },
+            {
+              key: "words",
+              label: "Ölçü",
+              readOnly: "final",
+              render: (row) => row.words,
+            },
+            {
+              key: "value",
+              label: "Değer",
+              isNumeric: true,
+              edit: measure("value"),
+              isAlwaysVisible: true,
+              render: (row) => row.value,
+            },
+            {
+              key: "attempts",
+              label: "En çok arama",
+              isNumeric: true,
+              edit: measure("maxAttempts"),
+              render: (row) => row.maxAttempts,
+            },
+            {
+              key: "retry",
+              label: "Yeniden arama",
+              isNumeric: true,
+              edit: measure("retryDays"),
+              render: (row) => `${String(row.retryDays)} gün`,
+            },
+          ]}
         />
-      )}
-    </>
-  );
-};
-
-const RuleDialog = ({
-  rule,
-  onClose,
-  onSaved,
-}: {
-  readonly rule: Rule;
-  readonly onClose: () => void;
-  readonly onSaved: () => void;
-}): ReactElement => {
-  const { call } = useEngine();
-  const [value, setValue] = useState<number | null>(rule.value);
-  const [attempts, setAttempts] = useState<number | null>(rule.maxAttempts);
-  const [retry, setRetry] = useState<number | null>(rule.retryDays);
-  const save = useFormSave(["value", "maxAttempts", "retryDays"]);
-  return (
-    <WriteFormDialog
-      isOpen
-      onClose={onClose}
-      title={rule.label}
-      submitLabel="Kaydet"
-      isSubmitting={save.isSaving}
-      error={save.error}
-      onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("followups.rule.save", {
-            id: rule.id,
-            version: rule.version,
-            value: value ?? -1,
-            maxAttempts: attempts ?? 0,
-            retryDays: retry ?? 0,
-          })
-        );
-        if (isDone) onSaved();
-      }}
-      size="compact"
-      testId="followup-rule"
-    >
-      <FormGrid>
-        <FormGridItem span={12}>
-          <NumberField
-            label={rule.words}
-            value={value}
-            onChange={setValue}
-            isRequired
-            error={save.fieldError("value")}
-          />
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <NumberField
-            label="En çok kaç kez aransın"
-            value={attempts}
-            onChange={setAttempts}
-            isRequired
-            error={save.fieldError("maxAttempts")}
-          />
-        </FormGridItem>
-        <FormGridItem span={6}>
-          <NumberField
-            label="Kaç gün sonra yeniden"
-            hint="Ulaşılamayan kişi için."
-            value={retry}
-            onChange={setRetry}
-            isRequired
-            error={save.fieldError("retryDays")}
-          />
-        </FormGridItem>
-      </FormGrid>
-    </WriteFormDialog>
+      </PatternState>
+    </TableCard>
   );
 };
 

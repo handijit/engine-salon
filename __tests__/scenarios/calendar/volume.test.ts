@@ -1,13 +1,13 @@
 import { addDays } from "@handijitcom/date";
 import { expect, it } from "vitest";
 
-import { writeHistory } from "../support/history";
-import { DAY, openSalon } from "../support/salon";
+import { writeHistory } from "../../support/history";
+import { DAY, openSalon } from "../../support/salon";
 
 /**
  * The calendar over ten years of a busy salon: a day, a week and a month are read by the days
  * asked, however many years the file holds. Runs only when asked:
- * `VOLUME=1 npx vitest run __tests__/scenarios/calendar-volume.test.ts`.
+ * `VOLUME=1 npx vitest run __tests__/scenarios/calendar/volume.test.ts`.
  */
 const SIZES = [100_000, 400_000];
 const CLIENTS = 20_000;

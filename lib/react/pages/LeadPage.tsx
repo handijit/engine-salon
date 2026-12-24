@@ -15,6 +15,7 @@ import {
   useEngine,
   useFormSave,
   useLoad,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import { CONSULTATION_RESULTS } from "@handijitcom/engine-salon";
 import {
@@ -34,6 +35,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { nameLink } from "../cells";
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
 import { act, useOpen, useValues, useBusy } from "../kit";
@@ -124,6 +126,9 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
     ]);
     return { lead, talks, services };
   }, [id, revision]);
+  const cells = useProgramRecordCells<Consultation>("consultation", {
+    onChanged: load.reload,
+  });
   const lead = load.data?.lead ?? null;
   const talks = load.data?.talks ?? [];
   const labelOf = (
@@ -324,17 +329,23 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                           key: "day",
                           label: "Tarih",
                           isAlwaysVisible: true,
-                          render: (row) => formatDay(row.consulted_on),
+                          readOnly: "page",
+                          render: (row) =>
+                            nameLink(formatDay(row.consulted_on), () =>
+                              setDialog({ consultation: row })
+                            ),
                         },
                         {
                           key: "objection",
                           label: "Çekincesi",
+                          ...cells("objection"),
                           render: (row) =>
                             labelOf(objections, row.objection) ?? "–",
                         },
                         {
                           key: "return",
                           label: "Dönüş günü",
+                          ...cells("return_on"),
                           render: (row) =>
                             row.return_on === null
                               ? "–"
@@ -343,6 +354,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                         {
                           key: "result",
                           label: "Sonuç",
+                          ...cells("result"),
                           render: (row) => (
                             <StatusBadge tone={TONES[row.result] ?? "neutral"}>
                               {CONSULTATION_RESULTS.find(
@@ -355,6 +367,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                           key: "quote",
                           label: "Verilen fiyat",
                           isMoney: true,
+                          ...cells("quote"),
                           render: (row) =>
                             row.quote === null ? "" : formatMoney(row.quote),
                         },

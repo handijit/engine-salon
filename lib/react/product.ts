@@ -9,6 +9,8 @@ type ProductRow = {
   readonly unit: string | null;
   /** price4, VAT included. */
   readonly sale_price: number | null;
+  /** pct2. */
+  readonly vat_rate: number;
   /** qty4. */
   readonly on_hand: number | null;
   readonly below_critical: boolean;

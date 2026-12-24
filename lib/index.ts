@@ -12,6 +12,8 @@ export {
   SLIP_TYPES,
 } from "./shared/documents";
 export { salonError } from "./shared/errors";
+export type { GoodsLineInput } from "./shared/goods";
+export { goodsPaper, goodsSums } from "./shared/goods";
 export * from "./shared/form-fields";
 export { CONSENT } from "./shared/print/consent";
 export { EVENT_CONTRACT, PACKAGE_CONTRACT } from "./shared/print/contracts";

@@ -54,6 +54,11 @@ type ReceiptDetail = {
     readonly gross: number;
     readonly discount: number;
     readonly vat: number;
+    /** pct2 and kuruş, one of each rate. */
+    readonly vatRates: readonly {
+      readonly rate: number;
+      readonly amount: number;
+    }[];
     readonly payable: number;
   };
   readonly payments: readonly Payment[];

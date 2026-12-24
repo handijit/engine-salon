@@ -21,6 +21,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "../cells";
 import { useSalon } from "../context";
 import { CollectFor } from "../dialogs/collect";
 import { Message } from "../dialogs/message";
@@ -254,27 +255,30 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                       label="Seanslar"
                       rows={[...detail.lines]}
                       getRowKey={(line) => line.id}
-                      columns={[
-                        {
-                          key: "name",
-                          label: term("service"),
-                          isAlwaysVisible: true,
-                          render: (line) => line.name,
-                        },
-                        {
-                          key: "left",
-                          label: "Kalan seans",
-                          isNumeric: true,
-                          render: (line) =>
-                            `${String(line.left)} / ${String(line.sessions)}`,
-                        },
-                        {
-                          key: "unit",
-                          label: "Seans fiyatı",
-                          isMoney: true,
-                          render: (line) => formatMoney(line.unit),
-                        },
-                      ]}
+                      columns={closedColumns<PackageDetail["lines"][number]>(
+                        "final",
+                        [
+                          {
+                            key: "name",
+                            label: term("service"),
+                            isAlwaysVisible: true,
+                            render: (line) => line.name,
+                          },
+                          {
+                            key: "left",
+                            label: "Kalan seans",
+                            isNumeric: true,
+                            render: (line) =>
+                              `${String(line.left)} / ${String(line.sessions)}`,
+                          },
+                          {
+                            key: "unit",
+                            label: "Seans fiyatı",
+                            isMoney: true,
+                            render: (line) => formatMoney(line.unit),
+                          },
+                        ]
+                      )}
                     />
                   </TableCard>
                   {detail.installments.length > 0 && (
@@ -283,7 +287,9 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                         label="Taksitler"
                         rows={[...detail.installments]}
                         getRowKey={(line) => String(line.seq)}
-                        columns={[
+                        columns={closedColumns<
+                          PackageDetail["installments"][number]
+                        >("final", [
                           {
                             key: "seq",
                             label: "Taksit",
@@ -318,7 +324,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                             isMoney: true,
                             render: (line) => formatMoney(line.open),
                           },
-                        ]}
+                        ])}
                       />
                     </TableCard>
                   )}
@@ -340,27 +346,30 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                             id: use.receipt,
                           });
                       }}
-                      columns={[
-                        {
-                          key: "at",
-                          label: "Tarih",
-                          isAlwaysVisible: true,
-                          render: (use) => formatDay(use.at.slice(0, 10)),
-                        },
-                        {
-                          key: "service",
-                          label: term("service"),
-                          render: (use) =>
-                            use.region === null
-                              ? use.service
-                              : `${use.service}, ${use.region}`,
-                        },
-                        {
-                          key: "staff",
-                          label: "Yapan",
-                          render: (use) => use.staff ?? "–",
-                        },
-                      ]}
+                      columns={closedColumns<PackageDetail["uses"][number]>(
+                        "log",
+                        [
+                          {
+                            key: "at",
+                            label: "Tarih",
+                            isAlwaysVisible: true,
+                            render: (use) => formatDay(use.at.slice(0, 10)),
+                          },
+                          {
+                            key: "service",
+                            label: term("service"),
+                            render: (use) =>
+                              use.region === null
+                                ? use.service
+                                : `${use.service}, ${use.region}`,
+                          },
+                          {
+                            key: "staff",
+                            label: "Yapan",
+                            render: (use) => use.staff ?? "–",
+                          },
+                        ]
+                      )}
                     />
                   </TableCard>
                 </>

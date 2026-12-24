@@ -11,6 +11,7 @@ import {
   useEngine,
   useLoad,
   useMoreList,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import {
   DataTable,
@@ -27,6 +28,7 @@ import { searched } from "../kit";
 import type { ProgramPart } from "@handijitcom/engine-salon";
 import type { Page } from "../kit";
 import { useSalon } from "../context";
+import { nameLink, useActiveCell } from "../cells";
 import { IntervalRuleList, ServiceSetList, ValueList } from "../lists";
 import type { Route, ServicesTab } from "../routes";
 import { DISCOUNT, useNumberSettings } from "../rules/values";
@@ -152,6 +154,13 @@ const ServicesPage = ({
       toast.error(sayError(cause));
     }
   };
+  const cells = useProgramRecordCells<ServiceRow>("service", {
+    onChanged: page.reload,
+  });
+  const activeCell = useActiveCell<ServiceRow>(
+    "catalog.service:save",
+    page.reload
+  );
   const newOne = {
     label: `Yeni ${lower("service")}`,
     onClick: () => setDialog({ row: null, part: "card" }),
@@ -212,18 +221,21 @@ const ServicesPage = ({
               key: "name",
               label: term("service"),
               isAlwaysVisible: true,
-              render: (row) => row.name,
+              readOnly: "page",
+              render: (row) => nameLink(row.name, () => void open(row, "card")),
             },
             {
               key: "duration",
               label: "Süre",
               isNumeric: true,
+              ...cells("duration"),
               render: (row) => `${String(row.duration ?? 0)} dk`,
             },
             {
               key: "price",
               label: "Fiyat",
               isMoney: true,
+              ...cells("sale_price"),
               render: (row) =>
                 row.sale_price === null
                   ? ""
@@ -232,6 +244,7 @@ const ServicesPage = ({
             {
               key: "state",
               label: "Durum",
+              edit: activeCell,
               render: (row) =>
                 row.active ? (
                   <StatusBadge tone="success">Kullanımda</StatusBadge>

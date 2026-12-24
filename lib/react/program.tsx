@@ -63,6 +63,17 @@ import { useTimers } from "./timers";
 import { toursOf } from "./tours";
 import { timeOf } from "./visit";
 
+const AT_WORK = { active: true };
+/** Someone who left is not offered; where they are written already, their name stays. */
+const REF_FILTERS = {
+  card: { staff: AT_WORK },
+  client: { preferred_staff: AT_WORK },
+  commission_rule: { employee: AT_WORK },
+  consultation: { staff: AT_WORK },
+  event_file: { "people.staff": AT_WORK },
+  lead: { staff: AT_WORK },
+};
+
 type SalonProgramProps = {
   readonly program: SalonProgramDefinition;
   /** The page's `window.desktop` as a client (`createClient()` of electron/renderer). */
@@ -451,6 +462,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
           profile={program}
           terms={program.lookup}
           records={records}
+          refFilters={REF_FILTERS}
         >
           {chosen === null ? (
             <Setup onRead={setChosen} />

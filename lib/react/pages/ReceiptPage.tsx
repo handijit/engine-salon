@@ -1,4 +1,4 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { formatDay, formatPct, todayIso } from "@handijitcom/app-kit";
 import {
   ContentCard,
   CustomerSideCard,
@@ -31,9 +31,20 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import type { DataTableColumn } from "@handijitcom/ui";
+import { moneyCell, numberCell, selectCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import {
+  closedColumns,
+  nameLink,
+  NOBODY,
+  peopleOptions,
+  PRICE,
+  saveCell,
+  useCanWrite,
+} from "../cells";
 import { CollectFor } from "../dialogs/collect";
 import { DiscountDialog, LineDialog } from "../dialogs/line";
 import { PayDialog } from "../dialogs/pay";
@@ -46,6 +57,8 @@ import {
   receiptBadge,
   useBusy,
   useOpen,
+  useStaff,
+  vatItems,
 } from "../kit";
 import { quantityText } from "../receipt";
 import type { ReceiptDetail, ReceiptLine } from "../receipt";
@@ -159,6 +172,89 @@ type Dialog =
   | { readonly kind: "line"; readonly line: ReceiptLine }
   | { readonly kind: "payment"; readonly movement: string };
 
+type LineCell = Pick<DataTableColumn<ReceiptLine>, "edit" | "readOnly">;
+
+/** The cells of an open receipt's lines; those of a closed one are only read. */
+const useLineCells = (
+  receipt: string,
+  isEditable: boolean,
+  onSaved: () => void
+): Readonly<Record<"discount" | "person" | "price" | "quantity", LineCell>> => {
+  const { call } = useEngine();
+  const people = useStaff();
+  const canWrite = useCanWrite();
+  const closed: LineCell = { readOnly: "final" };
+  if (!isEditable)
+    return {
+      discount: closed,
+      person: closed,
+      price: closed,
+      quantity: closed,
+    };
+  const save = (
+    line: ReceiptLine,
+    change: Readonly<Record<string, number | string | null>>
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      await call("billing.receipt.updateLine", {
+        receipt,
+        line: line.id,
+        ...change,
+      });
+      onSaved();
+    });
+  // What a package covers has no amount of its own to change.
+  const canEdit = (line: ReceiptLine): boolean =>
+    canWrite && line.coverage !== "package";
+  return {
+    person: {
+      edit: selectCell<ReceiptLine, string>({
+        canEdit: () => canWrite,
+        options: peopleOptions(people),
+        // A service has who did it, a product who sold it.
+        value: ({ kind, performer, seller }) =>
+          (kind === "service" ? performer : seller) ?? NOBODY,
+        onSave: (line, person) =>
+          save(line, {
+            [line.kind === "service" ? "performer" : "seller"]: person || null,
+          }),
+      }),
+    },
+    quantity: {
+      edit: numberCell<ReceiptLine>({
+        canEdit,
+        scaleDigits: 4,
+        value: ({ quantity }) => quantity,
+        onSave: (line, quantity) => save(line, { quantity: quantity ?? 0 }),
+      }),
+    },
+    price: {
+      edit: moneyCell<ReceiptLine>({
+        canEdit,
+        minorDigits: 2,
+        min: 0,
+        value: ({ unitPrice }) => Math.round(unitPrice / PRICE),
+        onSave: (line, price) =>
+          price === null
+            ? "Fiyatı yazın."
+            : save(line, { unitPrice: price * PRICE }),
+      }),
+    },
+    discount: {
+      edit: numberCell<ReceiptLine>({
+        canEdit,
+        scaleDigits: 2,
+        min: 0,
+        max: 10_000,
+        prefix: "%",
+        value: ({ discountRate }) => discountRate,
+        onSave: (line, discountRate) =>
+          save(line, { discountRate: discountRate ?? 0 }),
+      }),
+    },
+  };
+};
+
 /** Fiş: what was done and sold, how it was paid, what is left; then its refund and invoice. */
 const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print, term, lower } = useEngine();
@@ -229,6 +325,8 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
       load.reload();
       toast.success(`${line.name} fişten çıkarıldı.`);
     });
+
+  const lineCells = useLineCells(id, isEditable, load.reload);
 
   const nextStep = (): RecordNextStep | null => {
     if (detail === null || receipt === null) return null;
@@ -413,48 +511,78 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                           key: "name",
                           label: "Hizmet ya da ürün",
                           isAlwaysVisible: true,
-                          render: (line) =>
-                            line.coverage === "package" ? (
+                          readOnly: "page",
+                          render: (line) => {
+                            const name = isEditable
+                              ? nameLink(line.name, () =>
+                                  setDialog({ kind: "line", line })
+                                )
+                              : line.name;
+                            return line.coverage === "package" ? (
                               <>
-                                {line.name}{" "}
+                                {name}{" "}
                                 <StatusBadge tone="success">
                                   Paketten
                                 </StatusBadge>
                               </>
                             ) : (
-                              line.name
-                            ),
+                              name
+                            );
+                          },
                         },
                         {
                           key: "performer",
                           label: "Yapan",
-                          render: (line) => (
-                            <Reference
-                              text={line.performerName ?? line.sellerName}
-                              onOpen={open(
-                                "employee",
-                                line.performer ?? line.seller
-                              )}
-                            />
-                          ),
+                          ...lineCells.person,
+                          // A cell that is written in has no link in it.
+                          render: (line) =>
+                            isEditable ? (
+                              (line.performerName ?? line.sellerName)
+                            ) : (
+                              <Reference
+                                text={line.performerName ?? line.sellerName}
+                                onOpen={open(
+                                  "employee",
+                                  line.performer ?? line.seller
+                                )}
+                              />
+                            ),
                         },
                         {
                           key: "quantity",
                           label: "Adet",
                           isNumeric: true,
+                          ...lineCells.quantity,
                           render: (line) => quantityText(line.quantity),
                         },
                         {
                           key: "price",
                           label: "Fiyat",
                           isMoney: true,
+                          ...lineCells.price,
                           render: (line) =>
-                            formatMoney(Math.round(line.unitPrice / 100)),
+                            formatMoney(Math.round(line.unitPrice / PRICE)),
                         },
+                        ...(isEditable ||
+                        detail.lines.some((line) => line.discountRate > 0)
+                          ? [
+                              {
+                                key: "discount",
+                                label: "İndirim",
+                                isNumeric: true,
+                                ...lineCells.discount,
+                                render: (line: ReceiptLine) =>
+                                  line.discountRate === 0
+                                    ? "–"
+                                    : formatPct(line.discountRate as never),
+                              },
+                            ]
+                          : []),
                         {
                           key: "total",
                           label: "Tutar",
                           isMoney: true,
+                          readOnly: "computed",
                           render: (line) => formatMoney(line.total),
                         },
                         ...(isEditable
@@ -630,7 +758,9 @@ const Totals = ({
                 description: `-${formatMoney(totals.discount)}`,
               },
             ]),
-        { term: "İçindeki KDV", description: formatMoney(totals.vat) },
+        ...(totals.vatRates.length === 0
+          ? [{ term: "İçindeki KDV", description: formatMoney(totals.vat) }]
+          : vatItems(totals.vatRates)),
         {
           term: "Toplam (KDV dahil)",
           description: formatMoney(totals.payable),
@@ -702,7 +832,7 @@ const Payments = ({
         onRowActivate={(row) => {
           if (row.movement !== null) onOpen(row.movement);
         }}
-        columns={[
+        columns={closedColumns<Row>("log", [
           {
             key: "what",
             label: "Ödeme",
@@ -717,7 +847,7 @@ const Payments = ({
             isMoney: true,
             render: (row) => formatMoney(row.amount),
           },
-        ]}
+        ])}
       />
     </TableCard>
   );

@@ -45,6 +45,7 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "staff.leave.undo": "write",
     "staff.absence.list": "read",
     "staff.absence.add": "write",
+    "staff.absence.save": "write",
     "staff.absence.remove": "write",
     "resources.counter.post": "write",
     "calendar.day": "read",

@@ -25,6 +25,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns, nameLink } from "../cells";
 import { act, searched, receiptBadge, useOpen } from "../kit";
 import type { Page, ReceiptListRow } from "../kit";
 import type { Route, TillTab } from "../routes";
@@ -47,13 +48,18 @@ const useReceiptColumns = (
   isOfClient = false
 ): DataTableColumn<ReceiptListRow>[] => {
   const { term } = useEngine();
+  const navigation = useNavigation<Route>();
   const open = useOpen();
-  return [
+  return closedColumns<ReceiptListRow>("final", [
     {
       key: "number",
       label: "Fiş no",
       isAlwaysVisible: true,
-      render: (row) => (row.number === "" ? "Açık fiş" : row.number),
+      readOnly: "page",
+      render: (row) =>
+        nameLink(row.number === "" ? "Açık fiş" : row.number, () =>
+          navigation.navigate({ view: "receipt", id: row.id })
+        ),
     },
     {
       key: "date",
@@ -97,7 +103,7 @@ const useReceiptColumns = (
       render: (row) =>
         row.status === "open" ? "–" : formatMoney(row.open_debt),
     },
-  ];
+  ]);
 };
 
 /** "Yeni fiş": for a client on the books, or a name alone; it opens on its page. */
@@ -297,7 +303,7 @@ const TillPage = ({
                     id: row.source.id,
                   })
                 }
-                columns={[
+                columns={closedColumns<Waiting>("log", [
                   {
                     key: "since",
                     label: "Biten randevu",
@@ -338,7 +344,7 @@ const TillPage = ({
                       </WriteButton>
                     ),
                   },
-                ]}
+                ])}
               />
             )}
             {(list.data?.rows.length !== 0 || waiting.length === 0) && (
@@ -364,7 +370,7 @@ const TillPage = ({
 const invoiceTable = (
   open: ReturnType<typeof useOpen>
 ): DataTableColumn<InvoiceRow>[] =>
-  invoiceColumns<InvoiceRow>().map((column) => ({
+  closedColumns("final", invoiceColumns<InvoiceRow>()).map((column) => ({
     ...column,
     // The list comes in its own order; no heading sorts it.
     isSortable: false,

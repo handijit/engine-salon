@@ -93,12 +93,25 @@ const leadsModule = (world: SalonWorld, leads: Leads): OperationTable => {
              JOIN product_product q ON q.id = p.service_id
              LEFT JOIN employee_staff e ON e.id = p.staff_id WHERE a.id = ?`
           );
+          const nameOf = (table: string, row: string | null): string | null =>
+            row === null
+              ? null
+              : (
+                  data.db
+                    .prepare(`SELECT name FROM ${table} WHERE id = ?`)
+                    .get(row) as { name: string }
+                ).name;
           return {
             event: world.record(EVENT_FILE.id).get(event),
             steps: leads.stepsOf(event).map(stepView),
             people: leads.peopleOf(event).map((person) => ({
               id: person.id,
               name: person.name,
+              role: person.role_label || null,
+              service: person.service_id,
+              serviceName: nameOf("product_product", person.service_id),
+              staff: person.staff_id,
+              staffName: nameOf("employee_staff", person.staff_id),
               startsAt: person.starts_local,
               appointment:
                 person.appointment_id === null

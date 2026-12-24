@@ -17,6 +17,7 @@ import {
   useFormSave,
   useLoad,
   useMoreList,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import { CommissionTab } from "@handijitcom/domain-commission/react";
 import {
@@ -46,9 +47,12 @@ import {
   UISize,
   UIVariant,
 } from "@handijitcom/ui";
+import type { DataTableCellEdit } from "@handijitcom/ui";
+import { dateCell, textCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
+import { nameLink, saveCell, useCanWrite } from "../cells";
 import { useSalon } from "../context";
 import { act, searched, useStaff } from "../kit";
 import type { Page } from "../kit";
@@ -167,6 +171,11 @@ const StaffPage = ({
       ),
     [isActive]
   );
+  const cells = useProgramRecordCells<EmployeeRow>("employee", {
+    onChanged: list.reload,
+  });
+  const openPerson = ({ id }: EmployeeRow): void =>
+    navigation.navigate({ view: "employee", id });
   const newOne = {
     label: `Yeni ${lower("staff")}`,
     onClick: () => setAdding(true),
@@ -244,36 +253,39 @@ const StaffPage = ({
           label={term("staff.plural")}
           rows={list.data?.rows ?? []}
           getRowKey={(row) => row.id}
-          onRowActivate={(row) =>
-            navigation.navigate({ view: "employee", id: row.id })
-          }
+          onRowActivate={openPerson}
           columns={[
             {
               key: "name",
               label: "Ad",
               isAlwaysVisible: true,
-              render: (row) => row.name,
+              readOnly: "page",
+              render: (row) => nameLink(row.name, () => openPerson(row)),
             },
             {
               key: "role",
               label: term("staffRole"),
+              ...cells("primary_role"),
               render: (row) => roleOf(row.primary_role),
             },
             {
               key: "phone",
               label: "Telefon",
+              ...cells("phone"),
               render: (row) =>
                 row.phone === null ? "–" : formatPhone(row.phone),
             },
             {
               key: "earning",
               label: "Kazanç",
+              ...cells("earning_model"),
               render: (row) => labelOf(EARNING_MODELS, row.earning_model),
             },
             {
               key: "remaining",
               label: "Kalan alacağı",
               isNumeric: true,
+              readOnly: "computed",
               render: (row) =>
                 remainingText(
                   owed.data?.rows.find(({ id }) => id === row.id)?.remaining ??
@@ -621,6 +633,16 @@ type Absence = {
   readonly note: string | null;
 };
 
+/** The appointments that stand in the time a person is away. */
+type Away = { readonly appointments: number };
+const sayAway = ({ appointments }: Away): void => {
+  if (appointments === 0) toast.success("İzin kaydedildi.");
+  else
+    toast.info(
+      `İzin kaydedildi. Bu saatlerde ${String(appointments)} randevusu var; Takvim'den taşıyın.`
+    );
+};
+
 /** İzinler: the days off that are still to come, and those going on. */
 const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
   const { call } = useEngine();
@@ -628,6 +650,36 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
     () => call<readonly Absence[]>("staff.absence.list", { staff }),
     [staff]
   );
+  const canWrite = useCanWrite();
+  const write = (
+    { ids, ...away }: Absence,
+    change: Partial<Absence>
+  ): Promise<string | null> =>
+    saveCell(async () => {
+      sayAway(
+        await call<Away>("staff.absence.save", {
+          staff,
+          ids,
+          ...away,
+          ...change,
+        })
+      );
+      list.reload();
+    });
+  const dayCell = (key: "from" | "to"): DataTableCellEdit<Absence> =>
+    dateCell<Absence>({
+      canEdit: () => canWrite,
+      value: (row) => row[key],
+      onSave: (row, day) => write(row, { [key]: day ?? "" }),
+    });
+  // Hours are changed one by one; a whole day has none to change.
+  const hourCell = (key: "end" | "start"): DataTableCellEdit<Absence> =>
+    dateCell<Absence>({
+      type: "time",
+      canEdit: (row) => canWrite && row.start !== null,
+      value: (row) => row[key],
+      onSave: (row, hour) => write(row, { [key]: hour ?? "" }),
+    });
   return (
     <TableCard title="İzinler">
       <DataTable<Absence>
@@ -638,23 +690,42 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
         emptyMessage="Yazılmış izin yok."
         columns={[
           {
-            key: "days",
-            label: "Gün",
+            key: "from",
+            label: "İlk gün",
             isAlwaysVisible: true,
-            render: (row) =>
-              row.from === row.to
-                ? formatDay(row.from)
-                : `${formatDay(row.from)} – ${formatDay(row.to)}`,
+            edit: dayCell("from"),
+            render: (row) => formatDay(row.from),
           },
           {
-            key: "hours",
-            label: "Saat",
-            render: (row) =>
-              row.start === null || row.end === null
-                ? "Bütün gün"
-                : `${row.start}–${row.end}`,
+            key: "to",
+            label: "Son gün",
+            isAlwaysVisible: true,
+            edit: dayCell("to"),
+            render: (row) => formatDay(row.to),
           },
-          { key: "note", label: "Not", render: (row) => row.note ?? "–" },
+          {
+            key: "start",
+            label: "Başlama saati",
+            edit: hourCell("start"),
+            render: (row) => row.start ?? "Bütün gün",
+          },
+          {
+            key: "end",
+            label: "Bitiş saati",
+            edit: hourCell("end"),
+            render: (row) => row.end ?? "Bütün gün",
+          },
+          {
+            key: "note",
+            label: "Not",
+            edit: textCell<Absence>({
+              canEdit: () => canWrite,
+              maxLength: 200,
+              value: (row) => row.note ?? "",
+              onSave: (row, note) => write(row, { note: note || null }),
+            }),
+            render: (row) => row.note ?? "–",
+          },
           {
             key: "actions",
             srLabel: "İşlemler",
@@ -713,22 +784,16 @@ const AwayDialog = ({
       error={save.error}
       onSubmit={async () => {
         await save.run(async () => {
-          const { appointments } = await call<{ appointments: number }>(
-            "staff.absence.add",
-            {
+          sayAway(
+            await call<Away>("staff.absence.add", {
               staff: person.id,
               from,
               to,
               start: start === "" ? null : start,
               end: end === "" ? null : end,
               note: note === "" ? null : note,
-            }
+            })
           );
-          if (appointments === 0) toast.success("İzin kaydedildi.");
-          else
-            toast.info(
-              `İzin kaydedildi. Bu saatlerde ${String(appointments)} randevusu var; Takvim'den taşıyın.`
-            );
           onSaved();
         });
       }}

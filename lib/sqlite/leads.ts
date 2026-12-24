@@ -44,6 +44,7 @@ type PersonRow = {
   readonly id: string;
   readonly version: number;
   readonly name: string;
+  readonly role_label: string;
   readonly service_id: string | null;
   readonly staff_id: string | null;
   readonly starts_local: string | null;
@@ -432,8 +433,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       return {
         people: peopleOf(row.id).map((person) => ({
           name: person.name,
-          role:
-            (person as unknown as { role_label: string }).role_label || null,
+          role: person.role_label || null,
           service: person.service_id,
           staff: person.staff_id,
           time: person.starts_local?.slice(11) ?? null,

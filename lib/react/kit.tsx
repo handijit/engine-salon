@@ -1,3 +1,5 @@
+import { formatPct } from "@handijitcom/app-kit";
+import type { Pct2 } from "@handijitcom/decimal";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
@@ -9,7 +11,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
-import { Combobox, Field, toast } from "@handijitcom/ui";
+import { Combobox, Field, formatMoney, toast } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -108,6 +110,18 @@ const useStaff = (): readonly StaffChoice[] => {
   );
   return page.data ?? [];
 };
+
+/** The VAT in a paper's prices for its totals: one line, or one a rate when there are several. */
+const vatItems = (
+  rates: readonly { readonly rate: number; readonly amount: number }[]
+): { term: string; description: string }[] =>
+  rates.map(({ rate, amount }) => ({
+    term:
+      rates.length === 1
+        ? "İçindeki KDV"
+        : `İçindeki KDV ${formatPct(rate as Pct2)}`,
+    description: formatMoney(amount),
+  }));
 
 /** A wizard's finish: a refusal is said on its field and by the wizard itself. */
 const useWizardSave = (
@@ -262,4 +276,5 @@ export {
   useWizardSave,
   useStaff,
   useValues,
+  vatItems,
 };

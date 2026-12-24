@@ -17,6 +17,7 @@ import { DataTable, formatMoney, formatPhone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns, nameLink } from "../cells";
 import { RemindersDrawer } from "../dialogs/reminders";
 import { receiptBadge } from "../kit";
 import type { Page, ReceiptListRow } from "../kit";
@@ -295,7 +296,7 @@ const TodayPage = (): ReactElement => {
                         rows={chores}
                         getRowKey={(row) => row.id}
                         onRowActivate={(row) => row.onOpen()}
-                        columns={[
+                        columns={closedColumns<Chore>("computed", [
                           {
                             key: "label",
                             label: "İş",
@@ -309,7 +310,7 @@ const TodayPage = (): ReactElement => {
                             isAlwaysVisible: true,
                             render: (row) => row.count,
                           },
-                        ]}
+                        ])}
                       />
                     </TableCard>
                   )}
@@ -327,11 +328,19 @@ const TodayPage = (): ReactElement => {
                             key: "name",
                             label: term("client"),
                             isAlwaysVisible: true,
-                            render: (row) => row.name,
+                            readOnly: "page",
+                            render: (row) =>
+                              nameLink(row.name, () =>
+                                navigation.navigate({
+                                  view: "client",
+                                  id: row.id,
+                                })
+                              ),
                           },
                           {
                             key: "phone",
                             label: "Telefon",
+                            readOnly: "page",
                             render: (row) =>
                               row.phone === null ? "–" : formatPhone(row.phone),
                           },

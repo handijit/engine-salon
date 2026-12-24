@@ -118,7 +118,8 @@ test("the program is read-only while its license is not valid", async () => {
     ).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Hesap" }).click();
-  await greyed("Tarihi değiştir");
+  // A due day is written in its cell, which stays closed.
+  await expect(page.locator('[data-ui-cell-stop="open"]')).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Hesap dökümünü yazdır" })
   ).toBeEnabled();
@@ -160,12 +161,15 @@ test("what is typed on a page is not dropped without a question", async () => {
     .getByRole("button", { name: "Vazgeç" });
   await menu(page, "Ürün ve stok");
   await page.getByRole("tab", { name: /^Sayım/ }).click();
-  await page.getByRole("row").nth(1).getByRole("textbox").fill("7");
+  const counted = page.getByRole("row").nth(1);
+  await counted.locator('[data-ui-cell-stop="open"]').first().click();
+  await counted.getByRole("textbox").fill("7");
+  await page.keyboard.press("Enter");
   await menu(page, "Kasa");
   await stay.click();
-  await expect(page.getByRole("row").nth(1).getByRole("textbox")).toHaveValue(
-    "7"
-  );
+  await expect(
+    counted.locator('[data-ui-cell-stop="open"]').first()
+  ).toContainText("7");
   await page.getByRole("button", { name: "Sayımı kaydet" }).click();
   await page
     .getByRole("dialog")

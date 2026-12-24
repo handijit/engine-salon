@@ -22,6 +22,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "./cells";
 import { CardDialog } from "./dialogs/card";
 import type { CardAsk } from "./dialogs/card";
 import { act } from "./kit";
@@ -182,7 +183,7 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
               toast.info("Eski kayıt yalnız özetiyle durur; yenisini yazın.");
             else setWriting({ card: row.id });
           }}
-          columns={[
+          columns={closedColumns<CardView>("page", [
             {
               key: "on",
               label: "Tarih",
@@ -225,7 +226,7 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
                 </Button>
               ),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {writing !== null && (

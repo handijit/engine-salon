@@ -1,3 +1,4 @@
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
 import type { JsonValue } from "@handijitcom/data";
 
 /** A ready text of Ayarlar › Mesaj metinleri, in app-kit's `MessageTextDefinition` shape. */
@@ -50,6 +51,8 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
 
 /** Every setting's value until the user changes it. */
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
+  // Ayarlar › Firma › KDV oranı: a salon's services and products are at the general rate.
+  [VAT_RATE_SETTING]: 2_000,
   "billing.discountLimitPct": 1_000,
   "calendar.cancelHours": 24,
   "calendar.depositNoShowLimit": 2,

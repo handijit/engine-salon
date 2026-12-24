@@ -12,6 +12,7 @@ import {
   useEngine,
   useLoad,
   useMoreList,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import { EVENT_STATUSES } from "@handijitcom/engine-salon";
 import {
@@ -26,6 +27,7 @@ import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
+import { closedColumns, nameLink } from "../cells";
 import { CollectFor } from "../dialogs/collect";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
@@ -35,7 +37,7 @@ import { INSTALLMENT_BADGES, isUsable, packageBadge } from "../package";
 import type { DueInstallment, PackageRow } from "../package";
 import type { PackagesTab, Route } from "../routes";
 import { PackageTemplateList, ValueList } from "../lists";
-import { PACKAGES, useEventSteps, useNumberSettings } from "../rules/values";
+import { EventSteps, PACKAGES, useNumberSettings } from "../rules/values";
 import { useSalon } from "../context";
 
 type EventRow = {
@@ -90,13 +92,19 @@ const usePackageColumns = (
   isOfClient = false
 ): DataTableColumn<PackageRow>[] => {
   const { term } = useEngine();
+  const navigation = useNavigation<Route>();
   const open = useOpen();
-  return [
+  // Its sessions and its last day are what was sold; the day is moved with a reason, on its page.
+  return closedColumns<PackageRow>("final", [
     {
       key: "name",
       label: term("package"),
       isAlwaysVisible: true,
-      render: (row) => row.name,
+      readOnly: "page",
+      render: (row) =>
+        nameLink(row.name, () =>
+          navigation.navigate({ view: "package", id: row.id })
+        ),
     },
     ...(isOfClient
       ? []
@@ -136,7 +144,7 @@ const usePackageColumns = (
         return <StatusBadge tone={tone}>{label}</StatusBadge>;
       },
     },
-  ];
+  ]);
 };
 
 /** Paketler › Kurallar: what the contract says, and what is done before an event. */
@@ -144,7 +152,6 @@ const PackageRules = (): ReactElement => {
   const { term } = useEngine();
   const { program } = useSalon();
   const contract = useNumberSettings(PACKAGES);
-  const steps = useEventSteps();
   return (
     <RulesPanel
       sections={[
@@ -155,7 +162,7 @@ const PackageRules = (): ReactElement => {
                 id: "event-steps",
                 label: `${term("eventFile")} adımları`,
                 description: "Yeni dosya bu adımlarla açılır.",
-                ...steps,
+                content: <EventSteps />,
               },
             ]
           : []),
@@ -224,6 +231,9 @@ const PackagesPage = ({
     { ...OPEN, ...searched(search) },
     [revision]
   );
+  const eventCells = useProgramRecordCells<EventRow>("event_file", {
+    onChanged: files.reload,
+  });
   const due = useLoad(async (): Promise<Page<DueInstallment> | null> => {
     if (tab !== "installments") return null;
     const wanted = search.toLocaleLowerCase("tr-TR");
@@ -373,6 +383,7 @@ const PackagesPage = ({
                 key: "day",
                 label: "Gün",
                 isAlwaysVisible: true,
+                ...eventCells("event_on"),
                 render: (row) => formatDay(row.event_on),
               },
               {
@@ -389,6 +400,7 @@ const PackagesPage = ({
               {
                 key: "next",
                 label: "Sıradaki iş",
+                readOnly: "computed",
                 render: (row) =>
                   row.next_step === null
                     ? "–"
@@ -397,6 +409,7 @@ const PackagesPage = ({
               {
                 key: "status",
                 label: "Durum",
+                readOnly: "computed",
                 render: (row) => {
                   const { label, tone } = eventBadge(row.status);
                   return <StatusBadge tone={tone}>{label}</StatusBadge>;
@@ -406,6 +419,7 @@ const PackagesPage = ({
                 key: "remaining",
                 label: "Kalan",
                 isMoney: true,
+                readOnly: "computed",
                 render: (row) => formatMoney(row.remaining),
               },
             ]}
@@ -418,7 +432,7 @@ const PackagesPage = ({
             onRowActivate={(row) =>
               navigation.navigate({ view: "package", id: row.package })
             }
-            columns={[
+            columns={closedColumns<DueInstallment>("final", [
               {
                 key: "client",
                 label: term("client"),
@@ -479,7 +493,7 @@ const PackagesPage = ({
                   </WriteButton>
                 ),
               },
-            ]}
+            ])}
           />
         ) : (
           <DataTable<PackageRow>

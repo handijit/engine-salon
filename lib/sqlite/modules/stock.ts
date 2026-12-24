@@ -1,7 +1,8 @@
 import { newId } from "@handijitcom/data";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { Price4, Qty4 } from "@handijitcom/decimal";
-import { salonError } from "@handijitcom/engine-salon";
+import type { VatCorrection } from "@handijitcom/domain-commercial-document";
+import { goodsPaper, goodsSums, salonError } from "@handijitcom/engine-salon";
 import {
   operation,
   operationTable,
@@ -20,8 +21,11 @@ import type { SalonWorld } from "../world";
 const GOODS = "salon.goods";
 const COUNT = "salon.count";
 const WHOLE = 10_000;
+/** One of a unit, in the four digits of a quantity. */
+const ONE = 10_000;
 /** A kuruş in the four digits of a price. */
 const KURUS = 100;
+type GoodsAmounts = ReturnType<typeof goodsSums>["lines"][number];
 const quantity = z
   .number()
   .int()
@@ -43,17 +47,23 @@ const stockModule = (
   const asProduct = <T extends { readonly product: string }>(input: T) =>
     input as unknown as Omit<T, "product"> & { readonly product: never };
 
-  /** What the goods of one delivery were; its id is its movements' source. */
+  const goodsLines = createStore(data, SALON_TABLE.goods_line);
+
+  /**
+   * What the goods of one delivery were; its id is its movements' source. A delivery written before
+   * its VAT was kept (`salon_goods_line`) is told by its cost and the card's rate.
+   */
   const goodsOf = (goods: string) =>
     (
       db
         .prepare(
           `SELECT p.id AS product, p.name AS name, m.quantity AS quantity, m.unit_cost AS unitCost,
-           p.vat_rate AS vatRate,
+           g.unit_price AS unitPrice, g.vat AS vat, COALESCE(g.vat_rate, p.vat_rate) AS vatRate,
            m.date AS date, m.note AS note,
            EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id) AS isBack
          FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id
          JOIN product_product p ON p.id = v.product_id
+         LEFT JOIN salon_goods_line g ON g.stock_movement_id = m.id
          WHERE m.source_type = '${GOODS}' AND m.source_id = ? AND m.reverses_id IS NULL
          ORDER BY m.created_at, m.id`
         )
@@ -61,35 +71,60 @@ const stockModule = (
         product: string;
         name: string;
         quantity: number;
-        unitCost: number;
+        unitCost: number | null;
+        unitPrice: number | null;
+        vat: number | null;
         vatRate: number;
         date: string;
         note: string;
         isBack: number;
       }[]
-    ).map(({ unitCost, vatRate, ...line }) => ({
-      ...line,
-      /** With its VAT, as it was entered; the shelf's cost is kept without. */
-      unitPrice: Math.round((unitCost * (WHOLE + vatRate)) / WHOLE),
-    }));
+    ).map(({ unitCost, unitPrice, vat, ...line }) => {
+      const cost = unitCost ?? 0;
+      const price =
+        unitPrice ?? Math.round((cost * (WHOLE + line.vatRate)) / WHOLE);
+      return {
+        ...line,
+        /** With its VAT, as it was entered; the shelf's cost is kept without. */
+        unitPrice: price,
+        vat: vat ?? costOf(line.quantity, price) - costOf(line.quantity, cost),
+      };
+    });
+  const valueOf = (rows: ReturnType<typeof goodsOf>): number =>
+    rows.reduce((sum, line) => sum + costOf(line.quantity, line.unitPrice), 0);
+  /** The VAT in a delivery's prices, a rate each. */
+  const vatOf = (rows: ReturnType<typeof goodsOf>) =>
+    [...new Set(rows.map(({ vatRate }) => vatRate))]
+      .sort((one, other) => other - one)
+      .map((rate) => ({
+        rate,
+        amount: rows.reduce(
+          (sum, line) => sum + (line.vatRate === rate ? line.vat : 0),
+          0
+        ),
+      }))
+      .filter(({ amount }) => amount > 0);
   /** The card says what the last delivery that stands cost, with its VAT. */
   const rememberPrice = (variant: string): void => {
     const last = db
       .prepare(
-        `SELECT m.unit_cost AS cost, p.vat_rate AS vatRate FROM stock_movement m
+        `SELECT m.unit_cost AS cost, g.unit_price AS price, p.vat_rate AS vatRate
+         FROM stock_movement m
          JOIN product_variant v ON v.id = m.variant_id JOIN product_product p ON p.id = v.product_id
+         LEFT JOIN salon_goods_line g ON g.stock_movement_id = m.id
          WHERE m.variant_id = ? AND m.source_type = '${GOODS}' AND m.reverses_id IS NULL
            AND m.unit_cost IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id)
          ORDER BY m.date DESC, m.created_at DESC, m.id DESC LIMIT 1`
       )
-      .get(variant) as { cost: number; vatRate: number } | undefined;
+      .get(variant) as
+      { cost: number; price: number | null; vatRate: number } | undefined;
     if (last === undefined) return;
-    // Kept without its VAT to four digits: back to the kuruş it was written in.
+    // An older delivery is kept without its VAT, to four digits: back to the kuruş it was written in.
     const price = (last.cost * (WHOLE + last.vatRate)) / WHOLE;
     services.products.variants.setPurchasePrice(
       variant as never,
-      (Math.round(price / KURUS) * KURUS) as Price4
+      (last.price ?? Math.round(price / KURUS) * KURUS) as Price4
     );
   };
   const needGoods = (goods: string) => {
@@ -187,50 +222,95 @@ const stockModule = (
               quantity,
               /** With its VAT, as the supplier's receipt says it; null: the card's. */
               unitPrice: z.number().int().min(0).nullable().default(null),
+              /** The rate on the supplier's paper; null: the card's. */
+              vatRate: z
+                .number()
+                .int()
+                .min(0)
+                .max(WHOLE)
+                .nullable()
+                .default(null),
             })
           )
           .min(1, "En az bir ürün ekleyin.")
           .max(500),
+        /** Where the supplier's VAT is not the one worked out. */
+        vatCorrections: z
+          .array(
+            z.object({
+              rate: z.number().int().min(0).max(WHOLE),
+              difference: z.number().int(),
+              base: z.number().int(),
+            })
+          )
+          .default([]),
       }),
       write: true,
-      run: ({ date, note, lines }) => {
+      run: ({ date, note, lines, vatCorrections }) => {
         const goods = newId();
         const on = date ?? clock.today();
         if (on > clock.today())
           throw salonError("INVALID", "Gelecek bir gün yazılmaz.", "date");
-        stock.post(
+        const arrived = lines.map((line) => {
+          const { variant } = stocked(line.product, "lines");
+          const card = services.products.products.get(
+            line.product as never
+          ) as { vatRate: number };
+          const known = db
+            .prepare(
+              "SELECT purchase_price AS price FROM product_variant WHERE id = ?"
+            )
+            .get(variant) as { price: number | null };
+          return {
+            product: line.product,
+            quantity: line.quantity,
+            variant,
+            price: line.unitPrice ?? known.price,
+            vatRate: line.vatRate ?? card.vatRate,
+          };
+        });
+        const paper = (corrections: readonly VatCorrection[]) =>
+          goodsSums(
+            goodsPaper(
+              on,
+              arrived.map((line) => ({ ...line, unitPrice: line.price ?? 0 })),
+              corrections
+            )
+          ).lines;
+        const plain = paper([]);
+        const written = paper(vatCorrections as unknown as VatCorrection[]);
+        const movements = stock.post(
           { type: GOODS, id: goods },
-          lines.map((line) => {
-            const { variant } = stocked(line.product, "lines");
-            const card = services.products.products.get(
-              line.product as never
-            ) as { vatRate: number };
-            const price =
-              line.unitPrice ??
-              (
-                db
-                  .prepare(
-                    "SELECT purchase_price AS price FROM product_variant WHERE id = ?"
-                  )
-                  .get(variant) as { price: number | null }
-              ).price;
+          arrived.map(({ variant, price, quantity: count, vatRate }, index) => {
+            const { base, vat } = written[index] as GoodsAmounts;
+            const isCorrected = vat !== (plain[index] as GoodsAmounts).vat;
+            const cost =
+              price === null
+                ? null
+                : isCorrected
+                  ? // The supplier's kuruş are in what the goods cost.
+                    (base * KURUS * ONE) / count
+                  : (price * WHOLE) / (WHOLE + vatRate);
             return {
               variantId: variant,
               warehouseId: warehouse(),
               direction: 1 as const,
-              quantity: line.quantity,
+              quantity: count,
               kind: "receipt",
-              unitCost:
-                price === null
-                  ? null
-                  : (Math.round(
-                      (price * WHOLE) / (WHOLE + card.vatRate)
-                    ) as Price4),
+              unitCost: cost === null ? null : (Math.round(cost) as Price4),
               date: on,
               note,
             };
           })
         );
+        for (const [index, { price, vatRate }] of arrived.entries())
+          if (price !== null)
+            goodsLines.insert({
+              stock_movement_id: movements[index],
+              unit_price: price,
+              vat_rate: vatRate,
+              vat: (written[index] as GoodsAmounts).vat,
+            });
         for (const line of lines)
           if (line.unitPrice !== null)
             rememberPrice(stocked(line.product, "lines").variant);
@@ -262,10 +342,7 @@ const stockModule = (
         ).map((row) => ({
           ...row,
           isBack: row.isBack === 1,
-          value: goodsOf(row.id).reduce(
-            (sum, line) => sum + costOf(line.quantity, line.unitPrice),
-            0
-          ),
+          value: valueOf(goodsOf(row.id)),
         })),
       }),
     }),
@@ -274,7 +351,15 @@ const stockModule = (
       run: ({ goods }) => {
         const rows = needGoods(goods);
         const { date, note, isBack } = rows[0] as (typeof rows)[number];
-        return { id: goods, date, note, isBack: isBack === 1, lines: rows };
+        return {
+          id: goods,
+          date,
+          note,
+          isBack: isBack === 1,
+          lines: rows,
+          value: valueOf(rows),
+          vatRates: vatOf(rows),
+        };
       },
     }),
     "stock.receive.reverse": operation({

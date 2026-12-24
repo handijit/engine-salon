@@ -281,6 +281,11 @@ describe("an event file (S12)", () => {
 
     call("leads.event.plan", { event: file.id });
     const booked = detail().people;
+    // The table of people is written in its cells: who does what is told by name.
+    expect([booked[2], booked[3]]).toMatchObject([
+      { role: "anne", serviceName: "Gelin saçı", staffName: "Hakan" },
+      { role: null, service: null, serviceName: null, staff: null },
+    ]);
     expect(booked.map(({ appointment }) => appointment?.status)).toEqual([
       "planned",
       "planned",

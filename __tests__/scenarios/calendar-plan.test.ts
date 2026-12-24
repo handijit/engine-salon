@@ -4,7 +4,7 @@ import { DAY, openSalon } from "../support/salon";
 
 /**
  * How SQLite reads the calendar on a file it has no numbers of, as a user's file is: from the days
- * asked, by their index. Times are measured by calendar-volume.test.ts.
+ * asked, by their index. Times are measured by calendar/volume.test.ts.
  */
 it("reads a day of the calendar and of the appointments from the days asked", () => {
   const salon = openSalon();

@@ -302,6 +302,67 @@ describe("the products", () => {
     expect(priceOf()).toBe(price(240));
   });
 
+  it("keep the VAT of the supplier's paper, whatever the card says later", () => {
+    const salon = openSalon();
+    const cream = salon.product("Krem", 250);
+    const book = salon.product("Kitap", 90);
+    const line = (card: Row, lira: number, more: object = {}) => ({
+      product: card.id,
+      quantity: 2 * ONE,
+      unitPrice: price(lira),
+      ...more,
+    });
+    const { id } = salon.call<Row>("stock.receive", {
+      lines: [line(cream, 120), line(book, 55, { vatRate: 1_000 })],
+      // The supplier's paper has 40,02 where 40,00 is worked out.
+      vatCorrections: [{ rate: 2_000, difference: 2, base: tl(200) }],
+    });
+    const cream2 = salon.get("catalog.product", cream.id);
+    salon.change("catalog.product", cream2, { vat_rate: 1_000 });
+    const detail = (goods: string) =>
+      salon.call("stock.receive.detail", { goods });
+    const kept = {
+      value: tl(350),
+      vatRates: [
+        { rate: 2_000, amount: 4_002 },
+        { rate: 1_000, amount: tl(10) },
+      ],
+      lines: [{ unitPrice: price(120) }, { unitPrice: price(55) }],
+    };
+    expect(detail(id)).toMatchObject(kept);
+    expect(salon.get("catalog.product", cream.id)).toMatchObject({
+      purchase_price: price(120),
+    });
+    // The kuruş the supplier put in the VAT are not in what the goods cost.
+    const costs = () =>
+      salon
+        .engine()
+        .data.db.prepare(
+          "SELECT unit_cost AS cost FROM stock_movement ORDER BY id"
+        )
+        .all() as { cost: number }[];
+    expect(costs().map(({ cost }) => cost)).toEqual([999_900, 500_000]);
+    // A correction of lines that come to another amount is left out.
+    const { id: other } = salon.call<Row>("stock.receive", {
+      lines: [line(cream, 110)],
+      vatCorrections: [{ rate: 1_000, difference: 5, base: tl(1) }],
+    });
+    expect(detail(other)).toMatchObject({
+      vatRates: [{ rate: 1_000, amount: tl(20) }],
+    });
+    // One written before its VAT was kept is told by its cost and the card's rate.
+    salon.engine().data.db.exec("DELETE FROM salon_goods_line");
+    expect(detail(other)).toMatchObject({
+      value: tl(220),
+      vatRates: [{ rate: 1_000, amount: tl(20) }],
+      lines: [{ unitPrice: price(110) }],
+    });
+    salon.call("stock.receive.reverse", { goods: id });
+    expect(salon.get("catalog.product", cream.id)).toMatchObject({
+      purchase_price: price(110),
+    });
+  });
+
   it("have a page of their stock, a shelf, a critical level and labels", () => {
     const salon = openSalon();
     const cream = salon.product("Krem", 250, { barcode: "8690000000012" });

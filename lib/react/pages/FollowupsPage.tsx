@@ -14,6 +14,7 @@ import {
   useFormSave,
   useLoad,
   useMoreList,
+  useProgramRecordCells,
 } from "@handijitcom/app-kit/program-react";
 import { FOLLOWUP_STATUS_TONES } from "@handijitcom/domain-reminder";
 import type { FollowupResult } from "@handijitcom/domain-reminder";
@@ -41,9 +42,11 @@ import {
   UIVariant,
 } from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
+import { dateCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
+import { nameLink, saveCell, useCanWrite } from "../cells";
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
@@ -155,6 +158,7 @@ const FollowupsPage = ({
   const [message, setMessage] = useState<MessageTo | null>(null);
   const hasLeads = program.isModuleOn("leads");
   const hasCalendar = program.isModuleOn("calendar");
+  const canWrite = useCanWrite();
   const isLeads = tab === LEADS;
   const view = VIEWS[tab] ?? "due";
   const panel = PANELS[tab];
@@ -192,6 +196,11 @@ const FollowupsPage = ({
     calls.reload();
     counts.reload();
   };
+  const leadCells = useProgramRecordCells<LeadRow>("lead", {
+    onChanged: asked.reload,
+  });
+  const openLead = ({ id }: LeadRow): void =>
+    navigation.navigate({ view: "lead", id });
   const bookFor = (row: FollowupRow): void => {
     const { booking } = row;
     book({
@@ -340,35 +349,38 @@ const FollowupsPage = ({
             label={term("lead.plural")}
             rows={asked.data?.rows ?? []}
             getRowKey={(row) => row.id}
-            onRowActivate={(row) =>
-              navigation.navigate({ view: "lead", id: row.id })
-            }
+            onRowActivate={openLead}
             columns={[
               {
                 key: "name",
                 label: "Ad",
                 isAlwaysVisible: true,
-                render: (row) => row.name,
+                readOnly: "page",
+                render: (row) => nameLink(row.name, () => openLead(row)),
               },
               {
                 key: "phone",
                 label: "Telefon",
+                ...leadCells("phone"),
                 render: (row) => formatPhone(row.phone),
               },
               {
                 key: "arrived",
                 label: "Geliş",
+                readOnly: "computed",
                 render: (row) => formatDay(row.arrived_on),
               },
               {
                 key: "return",
                 label: "Dönüş günü",
+                readOnly: "computed",
                 render: (row) =>
                   row.return_on === null ? "–" : formatDay(row.return_on),
               },
               {
                 key: "stage",
                 label: "Durum",
+                readOnly: "computed",
                 render: (row) => {
                   const { label, tone } = leadBadge(row.stage);
                   return <StatusBadge tone={tone}>{label}</StatusBadge>;
@@ -408,17 +420,36 @@ const FollowupsPage = ({
               {
                 key: "why",
                 label: "Neden",
+                readOnly: "computed",
                 isAlwaysVisible: true,
                 render: (row) => `${row.kindLabel} · ${row.detail}`,
               },
               {
                 key: "day",
                 label: view === "done" ? "Son arama" : "Aranacağı gün",
+                ...(view === "done"
+                  ? { readOnly: "log" as const }
+                  : {
+                      edit: dateCell<FollowupRow>({
+                        canEdit: () => canWrite,
+                        value: (row) => row.nextOn,
+                        onSave: (row, until) =>
+                          saveCell(async () => {
+                            await call("followups.postpone", {
+                              id: row.id,
+                              version: row.version,
+                              until: until ?? "",
+                            });
+                            changed();
+                          }),
+                      }),
+                    }),
                 render: (row) => formatDay(row.nextOn),
               },
               {
                 key: "status",
                 label: "Durum",
+                readOnly: "computed",
                 render: (row) => (
                   <StatusBadge tone={FOLLOWUP_STATUS_TONES[row.status]}>
                     {FOLLOWUP_STATUSES[row.status]}
@@ -430,6 +461,7 @@ const FollowupsPage = ({
                     {
                       key: "note",
                       label: "Not",
+                      readOnly: "log" as const,
                       render: (row: FollowupRow) => row.note || "–",
                     },
                   ]

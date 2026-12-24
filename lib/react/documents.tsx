@@ -43,6 +43,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { closedColumns } from "./cells";
 import { useSalon } from "./context";
 import { act } from "./kit";
 
@@ -354,7 +355,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
           onRowActivate={(row) =>
             void print({ output: "consent", record: row.id })
           }
-          columns={[
+          columns={closedColumns<Signed>("final", [
             {
               key: "name",
               label: "Form",
@@ -417,7 +418,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
                 </span>
               ),
             },
-          ]}
+          ])}
         />
       </TableCard>
       {isChoosing && (

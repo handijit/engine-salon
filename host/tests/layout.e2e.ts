@@ -3,7 +3,7 @@
 import { expect } from "@playwright/test";
 import type { Page } from "@playwright/test";
 
-import { button, dialog, leaveTo, menu, more, openRow, tab } from "./drive";
+import { button, dialog, leaveTo, menu, openRow, tab } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 /** A cell a value is written in is not narrower than this, but for a tick, a count or an hour. */
@@ -131,9 +131,8 @@ test("nothing written is cut", async () => {
     await leaveTo(page, "Paketler");
     await tab(page, /^Organizasyonlar/);
     await openRow(page, /Selin Arslan/);
-    await more(page, "Kişileri düzenle");
+    await button(page, "Kişi ekle").click();
     await expectWhole(page, "Kişiler");
-    await close(page);
   });
   await app.close();
 });
