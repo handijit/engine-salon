@@ -26,6 +26,8 @@ const SALON_JOB_CHANNELS = Object.freeze([
 /** The hand-written operations (engine document section 5.2), each with its access. */
 const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
   {
+    "core.document.choices": "read",
+    "core.document.choices.save": "write",
     "party.duplicates.find": "read",
     "party.duplicates.merge": "write",
     "party.alert.close": "write",

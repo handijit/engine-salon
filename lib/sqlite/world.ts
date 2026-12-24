@@ -25,6 +25,7 @@ import type {
   SettingStore,
 } from "@handijitcom/engine-kit/sqlite";
 
+import { DOCUMENT_RULES } from "./document-rules";
 import { createHooks } from "./hooks";
 import type { SalonHooks } from "./hooks";
 import { createLists } from "./lists";
@@ -99,6 +100,12 @@ const createWorld = (
     text: (ref) => now().text(ref),
   };
   const lists = createLists(data);
+  const outputs = createOutputs({
+    data,
+    store: createDocTemplateStore(data),
+    company: () => companyLetterhead(data),
+    stylesheet,
+  });
   return {
     ...engine,
     program,
@@ -106,12 +113,14 @@ const createWorld = (
     operations,
     clock,
     settings,
-    outputs: createOutputs({
-      data,
-      store: createDocTemplateStore(data),
-      company: () => companyLetterhead(data),
-      stylesheet,
-    }),
+    outputs: {
+      ...outputs,
+      register: (provider) =>
+        outputs.register({
+          choices: DOCUMENT_RULES[provider.code] ?? {},
+          ...provider,
+        }),
+    },
     hooks,
     services: createServices(context, clock, hooks, {
       client: program.term("client"),

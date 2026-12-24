@@ -6,7 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.4] - 2026-12-23
+## [1.0.4] - 2026-12-24
+
+### Added
+
+- Ayarlar › Belge seçenekleri (doc-template 1.7, ORTAK section 15): the company chooses the logo, the phone and
+  a note under what it prints from then on; what was issued stays as it was. The signature boxes and an
+  invoice's VAT are always printed and not offered. What a client signs keeps the firm's phone and takes
+  no note, nor do the salon's own papers.
 
 ### Fixed
 
@@ -28,8 +35,10 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires app-kit ^8.17.0, data ^2.17.1, domain-scheduling ^1.5.0, domain-treasury ^3.14.1, electron ^2.7.0
-  and ui ^4.23.0: a page's tabs and the page behind a dialog stand still, Ayarlar marks the section being
+- Requires doc-template ^1.7.0, document-theme ^1.8.0 and print ^1.5.0, taken together: the right line of every
+  table and box prints as thick as the left; engine-kit ^2.24.0 and domain-commercial-document ^2.24.0.
+- Requires app-kit ^8.17.0, data ^2.18.0, domain-scheduling ^1.5.0, domain-treasury ^3.14.1, electron ^2.7.0
+  and ui ^4.23.1: a page's tabs and the page behind a dialog stand still, Ayarlar marks the section being
   read, a narrow window's drawer has Ayarlar and Yardım too, and Windows has no menu bar over the window.
 - The day end's report writes its total in a row of its own and no longer repeats the till's name.
 

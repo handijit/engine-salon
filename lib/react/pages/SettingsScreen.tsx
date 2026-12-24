@@ -7,6 +7,7 @@ import {
   LicenseSettingsSection,
   SampleSettings,
   useCompanySettings,
+  useDocumentChoiceSettings,
   useEngine,
   useLoad,
   useMessageTextSettings,
@@ -52,6 +53,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
   const isNameForbidden = (saved.data?.name ?? "")
     .toLocaleLowerCase("tr-TR")
     .includes(FORBIDDEN_NAME);
+  const documents = useDocumentChoiceSettings();
   const messages = useMessageTextSettings({ texts: MESSAGE_TEXTS });
   return (
     <SettingsPage
@@ -71,6 +73,7 @@ const SettingsScreen: FC<SettingsScreenProps> = ({
             </>
           ),
         },
+        { id: "documents", ...documents },
         ...(MESSAGE_TEXTS.length === 0
           ? []
           : [{ id: "messages" as const, ...messages }]),

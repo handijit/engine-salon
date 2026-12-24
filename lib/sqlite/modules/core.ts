@@ -1,4 +1,8 @@
 import {
+  DOCUMENT_CHOICE_CHANNELS,
+  documentChoiceOps,
+} from "@handijitcom/doc-template/sqlite";
+import {
   operation,
   operationTable,
   settingsOps,
@@ -36,29 +40,41 @@ const coreModule = ({
   outputs,
   program,
   settings,
-}: SalonWorld): OperationTable => ({
-  ...Object.assign(
-    {},
-    ...VALUE_LISTS.map((list: ValueListCode, index) =>
-      bridge(
-        VALUE_LIST_RECORDS[index] as (typeof VALUE_LIST_RECORDS)[number],
-        lists.record(list)
+}: SalonWorld): OperationTable => {
+  const choices = documentChoiceOps(outputs);
+  return {
+    ...Object.assign(
+      {},
+      ...VALUE_LISTS.map((list: ValueListCode, index) =>
+        bridge(
+          VALUE_LIST_RECORDS[index] as (typeof VALUE_LIST_RECORDS)[number],
+          lists.record(list)
+        )
       )
-    )
-  ),
-  ...settingsOps(operations, {
-    settings,
-    schemaOf,
-    terms: program.terms,
-  }),
-  ...operationTable(operations, "core", {
-    "outputs.render": operation({ input: outputItem, run: outputs.render }),
-    "outputs.merge": operation({
-      input: z.object({ items: z.array(outputItem).min(1) }),
-      run: ({ items }) => outputs.merge(items),
+    ),
+    ...settingsOps(operations, {
+      settings,
+      schemaOf,
+      terms: program.terms,
     }),
-    "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
-  }),
-});
+    ...operationTable(operations, "core", {
+      [DOCUMENT_CHOICE_CHANNELS.get]: operation({
+        input: z.unknown(),
+        run: choices.get,
+      }),
+      [DOCUMENT_CHOICE_CHANNELS.save]: operation({
+        input: z.unknown(),
+        undo: "Belge seçenekleri değişti",
+        run: choices.save,
+      }),
+      "outputs.render": operation({ input: outputItem, run: outputs.render }),
+      "outputs.merge": operation({
+        input: z.object({ items: z.array(outputItem).min(1) }),
+        run: ({ items }) => outputs.merge(items),
+      }),
+      "outputs.excel": operation({ input: outputItem, run: outputs.excel }),
+    }),
+  };
+};
 
 export { coreModule };

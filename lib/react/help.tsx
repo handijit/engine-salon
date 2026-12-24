@@ -214,6 +214,21 @@ const helpOf = ({
       route: { view: "clients" },
     },
     {
+      id: "document-choices",
+      title: "Belgelerde logo, telefon ve not",
+      summary: "Ayarlar > Belge seçenekleri: neyin basılacağını seçin.",
+      body: (
+        <p>
+          Ayarlar &gt; Belge seçenekleri&apos;nde logoyu ve telefonu açıp
+          kapatın, belgenin altına yazılacak notu girin. Seçiminiz bundan sonra
+          kesilen belgelerde geçerlidir; kesilmiş belge değişmez.
+        </p>
+      ),
+      keywords: ["belge", "logo", "telefon", "not", "fiş", "sözleşme"],
+      screens: ["settings"],
+      route: { view: "settings", section: "documents" },
+    },
+    {
       id: "backup",
       title: "Yedek almak ve geri yüklemek",
       summary:
