@@ -17,6 +17,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Fixed
 
+- A contract or a form only looked at is not kept: it follows its record until it is printed or saved as a
+  PDF (`outputs.keep`, app-kit 8.18).
 - The calendar reads the days it shows, by their index: it read every appointment the file has held
   since its first year. So do the list of appointments of a day and, with domain-scheduling 1.5, the
   search for a free time and the check a booking makes.
@@ -37,7 +39,7 @@ All notable changes to this package are documented here. The format follows
 
 - Requires doc-template ^1.7.0, document-theme ^1.8.0 and print ^1.5.0, taken together: the right line of every
   table and box prints as thick as the left; engine-kit ^2.24.0 and domain-commercial-document ^2.24.0.
-- Requires app-kit ^8.17.0, data ^2.18.0, domain-scheduling ^1.5.0, domain-treasury ^3.14.1, electron ^2.7.0
+- Requires app-kit ^8.18.0, data ^2.18.0, domain-scheduling ^1.5.0, domain-treasury ^3.14.1, electron ^2.7.0
   and ui ^4.23.1: a page's tabs and the page behind a dialog stand still, Ayarlar marks the section being
   read, a narrow window's drawer has Ayarlar and Yardım too, and Windows has no menu bar over the window.
 - The day end's report writes its total in a row of its own and no longer repeats the till's name.

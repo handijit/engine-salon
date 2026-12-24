@@ -104,6 +104,40 @@ describe("the company's document choices", () => {
     expect(salon.text(html)).toContain("Sözleşmenin bir örneğini aldım");
   });
 
+  it("keeps a contract when it is printed, not when it is looked at", () => {
+    const salon = open();
+    const cut = salon.service("Lazer", 2500);
+    const { id } = salon.call<{ id: string }>("packages.sell", {
+      client: salon.client("Derya Kaya").id,
+      name: "6 seans",
+      lines: [{ service: cut.id, sessions: 6 }],
+      amount: tl(12_000),
+      expiresOn: "2027-12-22",
+    });
+    const item = { output: "package-contract", record: id };
+    const kept = () =>
+      salon.read("SELECT 1 FROM doctemplate_print WHERE record_id = ?", id)
+        .length;
+    const rename = (name: string) =>
+      salon.call(COMPANY_CHANNELS.save, {
+        version: salon.call<Values>(COMPANY_CHANNELS.get)["version"],
+        name,
+      });
+    const looked = () => salon.text(salon.print(item.output, id).html);
+    expect(looked()).toContain("Işıl Kuaför");
+    salon.call("outputs.merge", { items: [item, item] });
+    expect(kept()).toBe(0);
+    rename("Demir Kuaför");
+    expect(looked()).toContain("Demir Kuaför");
+
+    // Printed, or saved as a PDF: from then on it is what was given.
+    salon.call("outputs.keep", { items: [item] });
+    expect(kept()).toBe(1);
+    rename("Başka Kuaför");
+    expect(looked()).toContain("Demir Kuaför");
+    expect(looked()).not.toContain("Başka Kuaför");
+  });
+
   it("puts no note on the salon's own papers", () => {
     const salon = open();
     choose(salon, ALL_LEFT_OUT);
