@@ -268,7 +268,8 @@ const DayEndsPage = (): ReactElement => {
           {
             key: "difference",
             label: "Fark",
-            isMoney: true,
+            // Words, not an amount: "Fark yok", "Eksik 5,00 TL".
+            isNumeric: true,
             render: (row) => formatCashDifference(row.difference ?? 0),
           },
           { key: "note", label: "Not", render: (row) => row.note ?? "–" },

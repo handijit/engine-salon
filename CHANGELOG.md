@@ -6,6 +6,12 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.6] - 2026-12-24
+
+### Fixed
+
+- "Fark" of the closed days is a column of words ("Fark yok", "Eksik 5,00 TL"), no longer marked as an amount.
+
 ## [1.0.5] - 2026-12-24
 
 ### Fixed
