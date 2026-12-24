@@ -88,7 +88,6 @@ const setup = (): World => {
           name: `Hizmet ${String(index)}`,
           service_group: group,
           sale_price: sale_price * 100,
-          vat_rate: 2_000,
           steps: [{ name: "Adım", kind: "apply", minutes: 30 }],
         }),
       })),

@@ -76,7 +76,6 @@ const openSalon = (options: TestWorldOptions = {}) => {
       name,
       service_group: firstItem("service-group"),
       sale_price: price(lira),
-      vat_rate: 2_000,
       steps: [{ name, kind: "apply", minutes: 30 }],
       ...more,
     });
@@ -84,7 +83,6 @@ const openSalon = (options: TestWorldOptions = {}) => {
     add("catalog.product", {
       name,
       sale_price: price(lira),
-      vat_rate: 2_000,
       stock_kind: "retail",
       ...more,
     });

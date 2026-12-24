@@ -24,11 +24,12 @@ import {
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
-import { searched } from "../kit";
+import { searched, useCardHints } from "../kit";
 import type { ProgramPart } from "@handijitcom/engine-salon";
 import type { Page } from "../kit";
 import { useSalon } from "../context";
 import { nameLink, useActiveCell } from "../cells";
+import { MORE_FIELDS } from "../product";
 import { IntervalRuleList, ServiceSetList, ValueList } from "../lists";
 import type { Route, ServicesTab } from "../routes";
 import { DISCOUNT, useNumberSettings } from "../rules/values";
@@ -129,6 +130,7 @@ const ServicesPage = ({
   readonly tab?: ServicesTab;
 }): ReactElement => {
   const { call, term, lower } = useEngine();
+  const hints = useCardHints();
   const { program } = useSalon();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
@@ -291,6 +293,8 @@ const ServicesPage = ({
             const part = PART_OF[field];
             return part === undefined || program.shows(part);
           })}
+          more={MORE_FIELDS}
+          hints={hints}
           title={
             dialog.row === null
               ? newOne.label

@@ -6,6 +6,25 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Every value a person fills is written in its table cell: the lists, a receipt's lines (with a line's discount), an
+  event's people and steps, absences, a debt's due day, a device's counter and the follow-ups' measures. Their dialogs are
+  gone. Every other column says why it is closed.
+- `staff.absence.save`: an absence's days, hours and note change at once; the old ones stay when the new are refused.
+- A receipt's VAT is told by rate when it has several.
+- Ayarlar › Firma › KDV oranı: the rate of every card without one of its own (`company.vat_rate`, 20 %). A line keeps the
+  rate it was written with.
+
+### Changed
+
+- The VAT rate of a service and a product is optional, in the closed "Diğer bilgiler" of its form. Schema step 3 takes the
+  company's rate off the cards that have the same one.
+- Goods receipt asks the VAT once, under its lines, as the supplier's paper has it. A delivery keeps its prices, rates and
+  VAT (`salon_goods_line`, schema step 2); they followed the card's rate.
+- Someone who left is not offered in a form or a cell; their name stays where it is written.
+- Needs app-kit 8.21, ui 4.25, data 2.19, domain-commercial-document 2.25, domain-product 4.0 and domain-stock 2.8.
+
 ## [1.0.6] - 2026-12-24
 
 ### Fixed

@@ -12,7 +12,13 @@ import { EMPLOYEE_MODULE } from "@handijitcom/domain-employee/sqlite";
 import { ENTITLEMENT_MODULE } from "@handijitcom/domain-entitlement/sqlite";
 import { PARTY_MODULE } from "@handijitcom/domain-party/sqlite";
 import { PRINT_MODULE } from "@handijitcom/print/sqlite";
-import { PRODUCT_MODULE } from "@handijitcom/domain-product/sqlite";
+import { VAT_RATE_SETTING } from "@handijitcom/app-kit";
+import type { Pct2 } from "@handijitcom/decimal";
+import {
+  dropInheritedVatRates,
+  PRODUCT_MODULE,
+} from "@handijitcom/domain-product/sqlite";
+import { SETTING_DEFAULTS } from "@handijitcom/engine-salon";
 import { REMINDER_MODULE } from "@handijitcom/domain-reminder/sqlite";
 import { REPORT_MODULE } from "@handijitcom/report/sqlite";
 import { SCHEDULING_MODULE } from "@handijitcom/domain-scheduling/sqlite";
@@ -64,7 +70,16 @@ const SALON_MODULE: EngineModule = defineEngineModule({
   name: ENGINE.name,
   layer: "engine",
   tables: SALON_TABLES,
-  steps: [SALON_SCHEMA_V1_SQL, SALON_SCHEMA_V2_SQL],
+  steps: [
+    SALON_SCHEMA_V1_SQL,
+    SALON_SCHEMA_V2_SQL,
+    // Every card had to have a rate: one like the company's goes, and follows it from now on.
+    (db) => {
+      dropInheritedVatRates(db, {
+        companyRate: () => SETTING_DEFAULTS[VAT_RATE_SETTING] as Pct2,
+      });
+    },
+  ],
 });
 
 /** The migration chain (engine document section 3.3): it only ever grows. */

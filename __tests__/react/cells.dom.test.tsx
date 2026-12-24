@@ -376,3 +376,16 @@ test("goods are taken in with their VAT asked once, at the end", async () => {
   });
   expect(document.body.textContent).toContain("İçindeki KDV");
 }, 60_000);
+
+test("a card's form keeps its VAT rate closed and says the one it takes without it", async () => {
+  const { go } = await openProgram();
+  await go({ view: "products" });
+  fireEvent.click(screen.getByRole("button", { name: "Yeni ürün" }));
+  await settle(400);
+  const form = within(screen.getByRole("dialog"));
+  const more = form.getByText("Diğer bilgiler");
+  fireEvent.click(more);
+  await settle();
+  expect(form.getByLabelText(/KDV oranı/u)).toHaveProperty("value", "");
+  expect(form.getByText("Boş bırakılırsa %20, Firma ayarından.")).toBeTruthy();
+}, 60_000);

@@ -283,7 +283,7 @@ const ReceiveGoods = (): ReactElement => {
             row.purchase_price === null
               ? null
               : Math.round(row.purchase_price / PRICE),
-          vatRate: row.vat_rate,
+          vatRate: row.vat.purchase.rate,
         },
       ]);
     else change(row.id, { quantity: (known.quantity ?? 0) + QTY });

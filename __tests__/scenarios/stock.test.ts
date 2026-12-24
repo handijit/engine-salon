@@ -343,6 +343,7 @@ describe("the products", () => {
         .all() as { cost: number }[];
     expect(costs().map(({ cost }) => cost)).toEqual([999_900, 500_000]);
     // A correction of lines that come to another amount is left out.
+    // A card without a rate takes the company's; what is written keeps the one it was written with.
     const { id: other } = salon.call<Row>("stock.receive", {
       lines: [line(cream, 110)],
       vatCorrections: [{ rate: 1_000, difference: 5, base: tl(1) }],

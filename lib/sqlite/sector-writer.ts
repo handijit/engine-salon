@@ -222,7 +222,6 @@ const createSectorWriter = (call: SampleCall): SectorWriter => {
         name,
         service_group: value("service_group", group),
         sale_price: unitPrice(lira),
-        vat_rate: 2_000,
         steps: (typeof steps === "number"
           ? [["Uygulama", "apply", steps] as SectorStep]
           : steps
@@ -239,7 +238,6 @@ const createSectorWriter = (call: SampleCall): SectorWriter => {
       add("catalog.product", {
         name,
         sale_price: unitPrice(lira),
-        vat_rate: 2_000,
         stock_kind: "retail",
         ...more,
       }),

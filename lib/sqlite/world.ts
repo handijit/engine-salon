@@ -1,3 +1,5 @@
+import { companyVatRate } from "@handijitcom/app-kit";
+import type { Pct2 } from "@handijitcom/decimal";
 import type { DataContext } from "@handijitcom/data/sqlite";
 import type { Outputs } from "@handijitcom/doc-template/sqlite";
 import {
@@ -122,10 +124,16 @@ const createWorld = (
         }),
     },
     hooks,
-    services: createServices(context, clock, hooks, {
-      client: program.term("client"),
-      clientOf: program.term("client.gen"),
-    }),
+    services: createServices(
+      context,
+      clock,
+      hooks,
+      {
+        client: program.term("client"),
+        clientOf: program.term("client.gen"),
+      },
+      () => companyVatRate(settings) as Pct2 | null
+    ),
     lists,
     steps: createServiceSteps({ data, lists }),
     bridge: (definition, service) => {

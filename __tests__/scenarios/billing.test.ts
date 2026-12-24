@@ -136,6 +136,27 @@ describe("a receipt", () => {
     expect(salon.list("billing.receipt").total).toBe(1);
   });
 
+  it("takes a card's VAT rate, else the company's, and keeps it once written", () => {
+    const salon = openSalon();
+    const cut = salon.service("Saç kesimi", 120);
+    const book = salon.product("Kitap", 110, { vat_rate: 1_000 });
+    const free = salon.product("Numune", 100, { vat_rate: 0 });
+    const id = salon.receipt("Ayşe", [cut], [book], [free]);
+    const ratesOf = (receipt: string) =>
+      salon.detail(receipt).totals["vatRates"];
+    // The product without VAT adds no line of its own.
+    const kept = [
+      { rate: 2_000, amount: tl(20) },
+      { rate: 1_000, amount: tl(10) },
+    ];
+    expect(ratesOf(id)).toEqual(expect.arrayContaining(kept));
+    salon.call("core.settings.save", { key: "company.vat_rate", value: 1_000 });
+    expect(ratesOf(id)).toEqual(expect.arrayContaining(kept));
+    expect(ratesOf(salon.receipt("Fatma", [cut]))).toEqual([
+      { rate: 1_000, amount: 1_091 },
+    ]);
+  });
+
   it("asks why when the discount passes the limit", () => {
     const salon = openSalon();
     const cut = salon.service("Saç kesimi", 400);

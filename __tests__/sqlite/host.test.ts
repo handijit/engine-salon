@@ -100,6 +100,35 @@ describe("the migration chain", () => {
   });
 });
 
+/** What every row says of itself, taken from one the package made. */
+const COMMON = "created_at, updated_at";
+
+describe("the cards of a file made when each had to have a rate", () => {
+  it("lose the company's own and keep another", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateModules(
+      db,
+      SALON_MIGRATION_CHAIN.map((module) =>
+        module.name === "salon"
+          ? { ...module, steps: module.steps.slice(0, 1) }
+          : module
+      )
+    );
+    const add = db.prepare(
+      `INSERT INTO product_product (id, code, code_key, name, base_unit_id, vat_rate, ${COMMON})
+       SELECT ?, ?, ?, ?, id, ?, ${COMMON} FROM product_unit LIMIT 1`
+    );
+    add.run("a".repeat(36), "A", "a", "Krem", 2_000);
+    add.run("b".repeat(36), "B", "b", "Kitap", 1_000);
+    migrateModules(db, SALON_MIGRATION_CHAIN);
+    expect(
+      db
+        .prepare("SELECT vat_rate AS rate FROM product_product ORDER BY id")
+        .all()
+    ).toEqual([{ rate: null }, { rate: 1_000 }]);
+  });
+});
+
 describe("the data process", () => {
   it("asks for the first start once and keeps its answer over a restart", () => {
     const world = open();

@@ -1,3 +1,5 @@
+import type { ProductVat } from "@handijitcom/domain-product";
+
 /** A product as the lists draw it (`catalog.product:list`). */
 type ProductRow = {
   readonly id: string;
@@ -9,8 +11,11 @@ type ProductRow = {
   readonly unit: string | null;
   /** price4, VAT included. */
   readonly sale_price: number | null;
-  /** pct2. */
-  readonly vat_rate: number;
+  /** The rate it takes, its card's or the company's (domain-product). */
+  readonly vat: {
+    readonly sale: ProductVat;
+    readonly purchase: ProductVat;
+  };
   /** qty4. */
   readonly on_hand: number | null;
   readonly below_critical: boolean;
@@ -26,6 +31,8 @@ const CARD_FIELDS = [
   "purchase_price",
   "vat_rate",
 ] as const;
+/** Hardly ever asked: closed at the end of a card's form. */
+const MORE_FIELDS = ["vat_rate"] as const;
 /** How it is used: written when the salon uses it at work or advises it. */
 const USE_FIELDS = [
   "unit",
@@ -37,4 +44,4 @@ const USE_FIELDS = [
 ] as const;
 
 export type { ProductRow };
-export { CARD_FIELDS, USE_FIELDS };
+export { CARD_FIELDS, MORE_FIELDS, USE_FIELDS };

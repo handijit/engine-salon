@@ -13,7 +13,8 @@ import { FormGridItem, ReadOnlyValue } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useMemo, useState } from "react";
 
-import { CARD_FIELDS, USE_FIELDS } from "../product";
+import { useCardHints } from "../kit";
+import { CARD_FIELDS, MORE_FIELDS, USE_FIELDS } from "../product";
 import type { ProductRow } from "../product";
 import type { Route } from "../routes";
 
@@ -29,6 +30,7 @@ const GOODS = "salon.goods";
 /** Ürün: domain-stock's page of a product, with the salon's own card. */
 const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
   const { call } = useEngine();
+  const hints = useCardHints();
   const { show } = usePrintouts();
   const navigation = useNavigation<Route>();
   const [revision, setRevision] = useState(0);
@@ -92,6 +94,8 @@ const ProductPage = ({ id }: { readonly id: string }): ReactElement => {
           record="product"
           row={product}
           fields={dialog === "card" ? CARD_FIELDS : USE_FIELDS}
+          more={MORE_FIELDS}
+          hints={hints}
           title={product.name}
           onClose={() => setDialog(null)}
           onSaved={() => {

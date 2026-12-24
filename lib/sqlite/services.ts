@@ -1,3 +1,4 @@
+import type { Pct2 } from "@handijitcom/decimal";
 import { mergeRecords, readCompany } from "@handijitcom/data/sqlite";
 import { mergePermissions } from "@handijitcom/access";
 import { createAssetService } from "@handijitcom/domain-asset/sqlite";
@@ -126,7 +127,9 @@ const createServices = (
   { data, events }: EngineContext,
   clock: CompanyClock,
   hooks: SalonHooks,
-  words: { readonly client: string; readonly clientOf: string }
+  words: { readonly client: string; readonly clientOf: string },
+  /** Ayarlar › Firma › KDV oranı, for a card without a rate of its own. */
+  companyRate: () => Pct2 | null
 ): SalonServices => {
   const onEvent = events.emit;
   // Whose moments are business facts (a till's day, a file's stage): they read the company's
@@ -289,6 +292,7 @@ const createServices = (
     onEvent,
   });
   const products = createProductService(data, {
+    companyRate,
     onEvent: (event) => {
       stock.onProductEvent(event);
       onEvent(event);

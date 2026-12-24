@@ -9,6 +9,7 @@ import {
   useEngine,
   useFormSave,
   useLoad,
+  useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
 import { Combobox, Field, formatMoney, toast } from "@handijitcom/ui";
@@ -109,6 +110,12 @@ const useStaff = (): readonly StaffChoice[] => {
     []
   );
   return page.data ?? [];
+};
+
+/** The lines under a card form's fields: what an empty VAT rate means. */
+const useCardHints = (): Readonly<Record<string, string>> => {
+  const vat = useVatRateHint();
+  return vat === undefined ? {} : { vat_rate: vat };
 };
 
 /** The VAT in a paper's prices for its totals: one line, or one a rate when there are several. */
@@ -267,6 +274,7 @@ export type {
 export {
   act,
   ClientField,
+  useCardHints,
   METHOD_LABELS,
   METHOD_OF,
   receiptBadge,

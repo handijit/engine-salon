@@ -1,3 +1,4 @@
+import type { ProductVat } from "@handijitcom/domain-product";
 import { instantToZonedTime } from "@handijitcom/date";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
 import type { Store } from "@handijitcom/data/sqlite";
@@ -353,7 +354,9 @@ const createReceipts = (
           ? (card["name"] as string)
           : `${card["name"] as string} (${region["label"] as string})`,
       price,
-      vatRate: card["vat_rate"] as number,
+      // Asked as the line is written, which keeps it from then on.
+      vatRate: (services.products.vat.of(item as never, "sale") as ProductVat)
+        .rate,
       item: {
         type:
           kind === SERVICE.id

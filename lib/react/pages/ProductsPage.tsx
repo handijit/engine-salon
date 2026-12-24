@@ -30,9 +30,9 @@ import { useState } from "react";
 
 import { closedColumns, nameLink, useActiveCell, useCanWrite } from "../cells";
 import { useSalon } from "../context";
-import { searched, useOpen } from "../kit";
+import { searched, useCardHints, useOpen } from "../kit";
 import type { Page } from "../kit";
-import { CARD_FIELDS } from "../product";
+import { CARD_FIELDS, MORE_FIELDS } from "../product";
 import type { ProductRow } from "../product";
 import { quantityText } from "../receipt";
 import type { ProductsTab, Route } from "../routes";
@@ -90,6 +90,7 @@ const ProductsPage = ({
 }): ReactElement => {
   const { call, term, lower } = useEngine();
   const { program } = useSalon();
+  const hints = useCardHints();
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const [search, setSearch] = useState("");
@@ -539,6 +540,8 @@ const ProductsPage = ({
         <ProgramRecordDialog
           record="product"
           fields={hasStock ? [...CARD_FIELDS, "opening"] : CARD_FIELDS}
+          more={MORE_FIELDS}
+          hints={hints}
           title={newOne.label}
           onClose={() => setAdding(false)}
           onSaved={(row) =>
