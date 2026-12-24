@@ -1,5 +1,6 @@
 import { formatDay, formatQuantity } from "@handijitcom/app-kit";
 import { printAnswers } from "@handijitcom/domain-dynamic-form";
+import { toUpperTr } from "@handijitcom/tr";
 import type { DocumentCompany } from "@handijitcom/document-theme";
 import type { Contact } from "@handijitcom/domain-party";
 import {
@@ -377,6 +378,7 @@ const registerCareOutputs = (
       return {
         company,
         document: { title: card["name"], subtitle: card["region"] ?? "" },
+        clientLabel: toUpperTr(world.program.term("client")),
         client: clientName(client),
         ...card,
       };

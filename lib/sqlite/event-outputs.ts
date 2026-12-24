@@ -4,6 +4,7 @@ import {
   EVENT_PLAN,
 } from "@handijitcom/engine-salon";
 import { formatDay } from "@handijitcom/app-kit";
+import { toUpperTr } from "@handijitcom/tr";
 
 import { contractClient, COPIES, firmOf } from "./care-outputs";
 import type { SalonWorld } from "./world";
@@ -32,7 +33,7 @@ type EventView = {
 
 /** The outputs of an event file: its contract and the plan of its day. */
 const registerEventOutputs = (world: SalonWorld): void => {
-  const { data, lists, outputs, program } = world;
+  const { clock, data, lists, outputs, program } = world;
   const viewOf = (eventId: string): EventView =>
     world.record(EVENT_FILE.id).get(eventId) as unknown as EventView;
   const nameIn = (
@@ -63,7 +64,8 @@ const registerEventOutputs = (world: SalonWorld): void => {
         company,
         document: {
           title: "Organizasyon hizmet sözleşmesi",
-          subtitle: formatDay(event.event_on),
+          // The day it is drawn up; the event's own stands among its terms.
+          subtitle: `Düzenlenme günü: ${formatDay(clock.today())}`,
         },
         firm: firmOf(company),
         client: contractClient(world, event.client),
@@ -119,6 +121,7 @@ const registerEventOutputs = (world: SalonWorld): void => {
           title: "Organizasyon planı",
           subtitle: formatDay(event.event_on),
         },
+        clientLabel: toUpperTr(program.term("client")),
         client: event.client_name,
         eventOn: event.event_on,
         eventTime: event.event_time,

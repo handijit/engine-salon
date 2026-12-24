@@ -347,6 +347,7 @@ const registerOutputs = (
     },
     data: (clientId, company, params) => ({
       company,
+      document: { title: OUTPUT_NAMES["account-statement"] },
       ...accountStatementData(statementOf(clientId, params)),
     }),
     excel: (clientId, params) =>

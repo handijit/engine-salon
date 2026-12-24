@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.5] - 2026-12-24
+
+### Fixed
+
+- A client's statement has its name at its head, "Hesap dökümü"; the place beside the letterhead was empty.
+- An event's contract says the day it is drawn up beside its name; it said the event's day there.
+- An application record and an event's plan call the client as the program does ("DANIŞAN").
+
 ## [1.0.4] - 2026-12-24
 
 ### Added

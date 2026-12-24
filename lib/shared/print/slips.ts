@@ -25,7 +25,7 @@ const SESSIONS_LEFT: Readonly<Record<string, TemplateDefinition>> = {
 const COLOR_CARD = page(
   "color-card",
   `<div class="hd-boxes">
-${box("MÜŞTERİ", "{{client}}", 2)}
+${box("{{clientLabel}}", "{{client}}", 2)}
 ${box("TARİH", "{{on | day}}")}
 ${box("YAPAN", '{{staff | default:"–"}}')}
 </div>
@@ -59,7 +59,7 @@ const CALL_LIST = listOf("call-list");
 const EVENT_PLAN = page(
   "event-plan",
   `<div class="hd-boxes">
-${box("MÜŞTERİ", "{{client}}", 2)}
+${box("{{clientLabel}}", "{{client}}", 2)}
 ${box("GÜN VE SAAT", "{{eventOn | day}}{{#if eventTime}}, {{eventTime}}{{/if}}")}
 ${box("YER", '{{venue | default:"–"}}')}
 </div>
