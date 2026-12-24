@@ -90,6 +90,14 @@
   line-height: 1.2;
 }
 
+/* A visit of ten minutes holds one line of smaller words, as high as its box. */
+@container (height < 1.1rem) {
+  .salon-event {
+    font-size: var(--hd-type-caption-size);
+    line-height: 100cqh;
+  }
+}
+
 .salon-event > * {
   flex: none;
   width: 100%;

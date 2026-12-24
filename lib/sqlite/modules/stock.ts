@@ -339,7 +339,7 @@ const stockModule = (
         total: (
           db
             .prepare(
-              `SELECT COUNT(DISTINCT source_id) AS n FROM stock_movement WHERE source_type = '${GOODS}'`
+              `SELECT COUNT(DISTINCT source_id) AS n FROM stock_movement WHERE source_type = '${GOODS}' AND source_id IS NOT NULL`
             )
             .get() as { n: number }
         ).n,
@@ -348,7 +348,8 @@ const stockModule = (
             .prepare(
               `SELECT m.source_id AS id, m.date AS date, m.note AS note, COUNT(*) AS lines,
                  MAX(EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id)) AS isBack
-               FROM stock_movement m WHERE m.source_type = '${GOODS}' AND m.reverses_id IS NULL
+               FROM stock_movement m
+               WHERE m.source_type = '${GOODS}' AND m.source_id IS NOT NULL AND m.reverses_id IS NULL
                GROUP BY m.source_id ORDER BY m.date DESC, m.source_id DESC LIMIT ? OFFSET ?`
             )
             .all(limit, offset) as { id: string; isBack: number }[]
@@ -483,7 +484,7 @@ const stockModule = (
               `SELECT u.id AS id, m.date AS date, p.name AS product, p.id AS productId,
                  u.qty AS quantity, u.amount AS amount, q.name AS service, k.name AS client,
                  u.source AS source ${from}
-               ORDER BY m.date DESC, u.created_at DESC, u.id LIMIT ? OFFSET ?`
+               ORDER BY u.created_at DESC, u.id LIMIT ? OFFSET ?`
             )
             .all(...params, limit, offset),
         };

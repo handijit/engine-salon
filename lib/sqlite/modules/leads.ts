@@ -34,8 +34,9 @@ const leadsModule = (world: SalonWorld, leads: Leads): OperationTable => {
       .get(today) as { count: number };
     const { count: newLeads } = data.db
       .prepare(
-        `SELECT COUNT(*) AS count FROM salon_lead t JOIN casefile_file f ON f.id = t.casefile_file_id
-         WHERE t.deleted_at IS NULL AND f.stage = 'new'`
+        `SELECT COUNT(*) AS count FROM casefile_file f JOIN salon_lead t ON t.casefile_file_id = f.id
+         WHERE f.type_id IN (SELECT id FROM casefile_type) AND f.state IN ('open', 'on_hold')
+           AND f.stage = 'new' AND f.deleted_at IS NULL AND t.deleted_at IS NULL`
       )
       .get() as { count: number };
     return { decisions, newLeads };

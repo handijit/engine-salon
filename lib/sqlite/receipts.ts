@@ -145,6 +145,8 @@ type Receipts = {
   readonly refundsOf: (receiptId: string) => ReceiptRow[];
   readonly depositsOf: (receiptId: string) => Row[];
   readonly ofInvoice: (documentId: string) => ReceiptRow;
+  readonly cancelInvoice: (documentId: string) => void;
+  readonly cancelledInvoicesOf: (receiptId: string) => number;
   readonly debtOf: (receipt: ReceiptRow) => {
     readonly open: number;
     readonly dueOn: string | null;
@@ -236,6 +238,7 @@ const createReceipts = (
   const lines = createStore(data, SALON_TABLE.receipt_line);
   const tips = createStore(data, SALON_TABLE.tip);
   const deposits = createStore(data, SALON_TABLE.deposit);
+  const cancelledInvoices = createStore(data, SALON_TABLE.cancelled_invoice);
   const numbers = createSequences(data);
 
   const need = (id: string): ReceiptRow => {
@@ -756,12 +759,30 @@ const createReceipts = (
         row.reversedBy === null &&
         row.takenBackBy === null
     );
-  /** The receipt an invoice or a return was made from. */
-  const ofInvoice = (documentId: string): ReceiptRow =>
-    receipts.list({
-      where: "invoice_document_id = ?",
+  /** The receipt an invoice or a return was made from, a cancelled one's too. */
+  const ofInvoice = (documentId: string): ReceiptRow => {
+    const [cancelled] = cancelledInvoices.list({
+      where: "document_id = ?",
       params: [documentId],
-    })[0] as unknown as ReceiptRow;
+    });
+    return cancelled === undefined
+      ? (receipts.list({
+          where: "invoice_document_id = ?",
+          params: [documentId],
+        })[0] as unknown as ReceiptRow)
+      : need(cancelled["receipt_id"] as string);
+  };
+  /** A cancelled invoice leaves its receipt free for another, and is still found by it. */
+  const cancelInvoice = (documentId: string): void => {
+    const { id, version } = ofInvoice(documentId);
+    cancelledInvoices.insert({ document_id: documentId, receipt_id: id });
+    receipts.update(id, version, { invoice_document_id: null });
+  };
+  const cancelledInvoicesOf = (receiptId: string): number =>
+    cancelledInvoices.count({
+      where: "receipt_id = ?",
+      params: [receiptId],
+    });
   const refundsOf = (receiptId: string): ReceiptRow[] =>
     receipts.list({
       where: "refund_of_id = ?",
@@ -1192,6 +1213,8 @@ const createReceipts = (
   return {
     accountOf,
     addLine,
+    cancelInvoice,
+    cancelledInvoicesOf,
     cover,
     debtOf,
     deposits,

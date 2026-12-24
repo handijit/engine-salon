@@ -46,6 +46,7 @@ import {
   useCanWrite,
 } from "../cells";
 import { CollectFor } from "../dialogs/collect";
+import { RecipientDialog } from "../dialogs/invoice";
 import { DiscountDialog, LineDialog } from "../dialogs/line";
 import { PayDialog } from "../dialogs/pay";
 import { PaymentDialog } from "../dialogs/payment";
@@ -167,7 +168,13 @@ const AddLine = ({
 type Dialog =
   | {
       readonly kind:
-        "pay" | "discount" | "refund" | "collect" | "who" | "remove";
+        | "pay"
+        | "discount"
+        | "refund"
+        | "collect"
+        | "who"
+        | "invoice"
+        | "remove";
     }
   | { readonly kind: "line"; readonly line: ReceiptLine }
   | { readonly kind: "payment"; readonly movement: string };
@@ -287,12 +294,12 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
     if (!(await tryAct(work))) load.reload();
   };
   /** Fatura kes: prepared and issued at once; what stops it is shown on the draft's page. */
-  const invoice = (): void =>
+  const invoice = (recipient: string | null = null): void =>
     void act(() =>
       during(async () => {
         const made = await call<{ id: string; version: number }>(
           isSale ? "billing.invoice.draft" : "billing.invoice.return",
-          { receipt: id }
+          { receipt: id, ...(recipient === null ? {} : { client: recipient }) }
         );
         await call("billing.invoice.issue", {
           invoice: made.id,
@@ -304,6 +311,11 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
         navigation.navigate({ view: "invoice", id: made.id });
       })
     );
+  /** After one was cancelled the next asks who it is for: the first went to the wrong person. */
+  const nextInvoice = (): void =>
+    isSale && detail?.hasCancelledInvoice === true
+      ? setDialog({ kind: "invoice" })
+      : invoice();
   /** Pays a service with a session of the client's package, or with money again. */
   const cover = (line: ReceiptLine, packageLine: string | null): void =>
     void act(async () => {
@@ -353,7 +365,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
           label: isSale ? "Fatura kes" : "İade faturası kes",
           isWrite: true,
           isLoading: isBusy,
-          onClick: invoice,
+          onClick: nextInvoice,
         }
       : null;
   };
@@ -397,7 +409,7 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                         id: "invoice",
                         label: "Fatura kes",
                         isWrite: true,
-                        onSelect: invoice,
+                        onSelect: nextInvoice,
                       },
                     ]
                   : []
@@ -412,6 +424,16 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
                         }),
                     },
                   ]),
+              ...(isSale && detail.invoice === null && client !== null
+                ? [
+                    {
+                      id: "invoice-other",
+                      label: "Başka kişiye fatura kes",
+                      isWrite: true,
+                      onSelect: () => setDialog({ kind: "invoice" }),
+                    },
+                  ]
+                : []),
               ...(isSale && detail.lines.some((line) => line.left > 0)
                 ? [
                     {
@@ -686,6 +708,13 @@ const ReceiptPage = ({ id }: { readonly id: string }): ReactElement => {
           suggested={detail.receipt.open_debt}
           onClose={close}
           onCollected={changed}
+        />
+      ) : dialog.kind === "invoice" && client !== null ? (
+        <RecipientDialog
+          client={client}
+          isSubmitting={isBusy}
+          onClose={close}
+          onChosen={invoice}
         />
       ) : dialog.kind === "payment" ? (
         <PaymentDialog

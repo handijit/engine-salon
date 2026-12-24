@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { DAY, openSalon, tl } from "../support/salon";
+import { DAY, openSalon, price, tl, versionOf } from "../support/salon";
+import type { Row } from "../support/salon";
 
 describe("a receipt", () => {
   it("is closed with split payments and a tip that is no revenue", () => {
@@ -984,6 +985,131 @@ describe("invoices", () => {
     expect(
       salon.refusal("billing.invoice.detail", { invoice: eArchive.receipt })
     ).toBe("NOT_FOUND");
+  });
+
+  it("S1: made out to the wrong one is cancelled and made out again, nothing else moving", () => {
+    const salon = openSalon();
+    const ali = salon.client("Ali Demir");
+    const veli = salon.client("Veli Can");
+    const elif = salon.employee("Elif Usta");
+    salon.add("commission.rule", {
+      name: "Prim",
+      applies_to: "service",
+      method: "percent",
+      rate: 1_000,
+    });
+    const wax = salon.product("Şekillendirici", 250);
+    salon.call("stock.receive", {
+      lines: [{ product: wax.id, quantity: 50_000, unitCost: price(100) }],
+    });
+    const id = salon.receipt(
+      ali,
+      [salon.service("Saç kesimi", 400), { performer: elif.id }],
+      [wax]
+    );
+    salon.pay(id, 500, { dueDate: "2027-01-05" });
+    const draftOf = (more: object = {}) =>
+      salon.call<{ id: string; version: number }>("billing.invoice.draft", {
+        receipt: id,
+        ...more,
+      });
+    const issue = (draft: { id: string; version: number }): string =>
+      salon.call<{ number: string }>("billing.invoice.issue", {
+        invoice: draft.id,
+        version: draft.version,
+      }).number;
+    const cancel = (invoice: string) =>
+      salon.call<{ number: string }>("billing.invoice.cancel", { invoice });
+    let period: Row | null = null;
+    const commission = (): number[] => {
+      salon.call(
+        "commission.period.compute",
+        period === null
+          ? { startsOn: "2026-12-01", endsOn: "2026-12-31" }
+          : versionOf(period)
+      );
+      const month = salon.call<{
+        period: Row;
+        entries: { payableAmount: number }[];
+      }>("commission.month", { month: "2026-12" });
+      period = month.period;
+      return month.entries.map(({ payableAmount }) => payableAmount);
+    };
+    const around = () => {
+      const { invoice, hasCancelledInvoice, receipt, ...rest } = salon.detail(
+        id
+      ) as ReturnType<typeof salon.detail> & { hasCancelledInvoice: boolean };
+      void [invoice, hasCancelledInvoice];
+      return {
+        rest,
+        total: receipt["total"],
+        debt: receipt["open_debt"],
+        account: salon.account(ali),
+        other: salon.account(veli),
+        statement: salon.statement(ali).closing,
+        stock: salon.get("catalog.product", wax.id)["stock"],
+        commission: commission(),
+      };
+    };
+    const first = draftOf();
+    expect(salon.refusal("billing.invoice.cancel", { invoice: first.id })).toBe(
+      "WRONG_STATUS"
+    );
+    const before = around();
+    expect(before.commission.some((amount) => amount > 0)).toBe(true);
+    const number = issue(first);
+    expect(cancel(first.id).number).toBe(number);
+    expect(around()).toEqual(before);
+    expect(salon.get("billing.invoice", first.id)).toMatchObject({
+      number,
+      status: "cancelled",
+      receipt: id,
+      open_amount: null,
+      lacks_e_document: false,
+    });
+    expect(salon.text(salon.print("invoice", first.id).html)).toContain(
+      "İPTAL EDİLDİ"
+    );
+    expect(salon.refusal("billing.invoice.cancel", { invoice: first.id })).toBe(
+      "CONFLICT"
+    );
+    expect(salon.detail(id)).toMatchObject({
+      invoice: null,
+      hasCancelledInvoice: true,
+    });
+
+    const second = draftOf({ client: veli.id });
+    const next = issue(second);
+    expect(next).not.toBe(number);
+    expect(around()).toEqual(before);
+    expect(
+      salon.call("billing.invoice.detail", { invoice: second.id })
+    ).toMatchObject({
+      client_name: "Ali Demir",
+      receipt: id,
+      document: { party: { name: "Veli Can" } },
+    });
+    const paper = salon.text(salon.print("invoice", second.id).html);
+    expect(paper).toContain("Veli Can");
+    expect(paper).not.toContain("Ali Demir");
+
+    // Its return stands on it: the return goes first.
+    const refund = salon.call<{ id: string }>("billing.refund", {
+      receipt: id,
+      lines: [{ line: salon.detail(id).lines[0]!.id, quantity: 10_000 }],
+      reason: "İade",
+    }).id;
+    const back = salon.call<{ id: string; version: number }>(
+      "billing.invoice.return",
+      { receipt: refund }
+    );
+    issue(back);
+    expect(
+      salon.refusal("billing.invoice.cancel", { invoice: second.id })
+    ).toBeDefined();
+    cancel(back.id);
+    cancel(second.id);
+    expect(salon.list("billing.invoice").total).toBe(3);
   });
 
   it("follow the refund, never the account", () => {

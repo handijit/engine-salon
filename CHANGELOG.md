@@ -15,6 +15,9 @@ All notable changes to this package are documented here. The format follows
 - A receipt's VAT is told by rate when it has several.
 - Ayarlar › Firma › KDV oranı: the rate of every card without one of its own (`company.vat_rate`, 20 %). A line keeps the
   rate it was written with.
+- `billing.invoice.cancel`: an issued invoice is cancelled and stays in the list with "İptal"; its receipt, debt, payment,
+  stock and commission do not change and another invoice is made out. `billing.invoice.draft` takes a `client`: who the
+  invoice is made out to when it is not the receipt's own (`salon_cancelled_invoice`).
 
 ### Changed
 
@@ -23,7 +26,13 @@ All notable changes to this package are documented here. The format follows
 - Goods receipt asks the VAT once, under its lines, as the supplier's paper has it. A delivery keeps its prices, rates and
   VAT (`salon_goods_line`, schema step 2); they followed the card's rate.
 - Someone who left is not offered in a form or a cell; their name stays where it is written.
+- `color_role`, which nothing wrote, is dropped from three tables; the rows of a shipped file stay.
 - Needs app-kit 8.21, ui 4.25, data 2.19, domain-commercial-document 2.25, domain-product 4.0 and domain-stock 2.8.
+
+### Fixed
+
+- A visit of ten minutes shows its line whole in the calendar.
+- The used materials, the deliveries and the count of new applications read an index, not the whole table.
 
 ## [1.0.6] - 2026-12-24
 

@@ -37,8 +37,8 @@ describe("the migration chain", () => {
     expect(made.sort()).toEqual(
       [...SALON_TABLES.map(({ name }) => name), "salon_schema"].sort()
     );
-    // The document's 54 tables, each with the columns its declaration names.
-    expect(SALON_TABLES).toHaveLength(54);
+    // The document's 55 tables, each with the columns its declaration names.
+    expect(SALON_TABLES).toHaveLength(55);
     for (const { columns, name } of SALON_TABLES)
       expect(
         db
@@ -97,6 +97,59 @@ describe("the migration chain", () => {
     expect(older.prepare("PRAGMA integrity_check").all()).toEqual([
       { integrity_check: "ok" },
     ]);
+  });
+});
+
+describe("the colour nothing ever wrote", () => {
+  it("leaves the tables of a shipped file, its rows staying as they were", () => {
+    const db = new DatabaseSync(":memory:");
+    migrateModules(
+      db,
+      SALON_MIGRATION_CHAIN.map((module) =>
+        module.name === "salon"
+          ? { ...module, steps: module.steps.slice(0, 1) }
+          : module
+      )
+    );
+    const coloured = () =>
+      db
+        .prepare(
+          `SELECT t.name AS name FROM sqlite_master t, pragma_table_info(t.name) c
+           WHERE t.name GLOB 'salon_*' AND c.name = 'color_role' ORDER BY t.name`
+        )
+        .all()
+        .map(({ name }) => String(name));
+    const tables = coloured();
+    expect(tables).toHaveLength(3);
+    db.exec("PRAGMA foreign_keys = OFF; PRAGMA ignore_check_constraints = ON");
+    // One row in each, every column that must be there filled with something.
+    for (const table of tables) {
+      const needed = db
+        .prepare(`PRAGMA table_info(${table})`)
+        .all()
+        .filter(
+          (column) => column["notnull"] === 1 && column["dflt_value"] === null
+        )
+        .map(({ name }) => String(name));
+      db.prepare(
+        `INSERT INTO ${table} (${needed.join(", ")}) VALUES (${needed.map(() => "?").join(", ")})`
+      ).run(...needed.map((name) => `${name}-1`));
+    }
+    const rows = () =>
+      tables.map((table) =>
+        db
+          .prepare(`SELECT * FROM ${table}`)
+          .all()
+          .map((row) =>
+            Object.fromEntries(
+              Object.entries(row).filter(([name]) => name !== "color_role")
+            )
+          )
+      );
+    const before = rows();
+    migrateModules(db, SALON_MIGRATION_CHAIN);
+    expect(coloured()).toEqual([]);
+    expect(rows()).toEqual(before);
   });
 });
 

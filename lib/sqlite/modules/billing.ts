@@ -1,3 +1,4 @@
+import type { AccountId } from "@handijitcom/domain-party";
 import { newId, searchText, searchWords } from "@handijitcom/data";
 import { getIsoWeekday } from "@handijitcom/date";
 import { allocate } from "@handijitcom/decimal";
@@ -219,19 +220,21 @@ const billingModule = (
     readonly id: string;
     readonly type: string;
     readonly finalizedAt: string | null;
+    readonly cancelledAt: string | null;
     readonly eDocumentNumber: string | null;
     readonly totals: CommercialDocument["totals"];
   }) => {
     const receipt = receipts.ofInvoice(document.id);
+    const isStanding =
+      document.finalizedAt !== null && document.cancelledAt === null;
     return {
       client: receipt.client_id,
       receipt: receipt.id,
       open_amount:
-        document.type === SALES_INVOICE && document.finalizedAt !== null
+        document.type === SALES_INVOICE && isStanding
           ? Math.min(receipts.debtOf(receipt).open, document.totals.payable)
           : null,
-      lacks_e_document:
-        document.finalizedAt !== null && document.eDocumentNumber === null,
+      lacks_e_document: isStanding && document.eDocumentNumber === null,
     };
   };
   // Without a restore: a removed draft is prepared again from its receipt, which may have
@@ -450,6 +453,8 @@ const billingModule = (
               number: invoice.number,
               isDraft: invoice.finalizedAt === null,
             },
+      /** Whether one was taken back: the next asks who it is made out to. */
+      hasCancelledInvoice: receipts.cancelledInvoicesOf(receiptId) > 0,
     };
   };
 
@@ -845,9 +850,13 @@ const billingModule = (
       }),
 
       "billing.invoice.draft": operation({
-        input: z.object({ receipt: id }),
+        input: z.object({
+          receipt: id,
+          /** Who it is made out to, when it is not the receipt's own client. */
+          client: id.nullable().default(null),
+        }),
         undo: "Fatura taslağı hazırlandı",
-        run: ({ receipt: receiptId }) => {
+        run: ({ receipt: receiptId, client }) => {
           const receipt = receipts.needClosed(receiptId);
           if (receipt.kind === "refund")
             throw salonError(
@@ -870,13 +879,21 @@ const billingModule = (
             );
           if (lines.length === 0)
             throw salonError("WRONG_STATUS", "Bu fişin tamamı iade edilmiş.");
+          const draft = documents.convert(
+            [receipt.document_id],
+            SALES_INVOICE,
+            { date: clock.today(), note: null, lines }
+          );
+          // The debt and what was paid stay with the receipt's client: the invoice is a paper.
           return bindInvoice(
             receipt,
-            documents.convert([receipt.document_id], SALES_INVOICE, {
-              date: clock.today(),
-              note: null,
-              lines,
-            })
+            client === null || client === receipt.client_id
+              ? draft
+              : documents.updateDraft(draft.id, draft.version, {
+                  accountId: needClient(world, client)[
+                    "account_id"
+                  ] as AccountId,
+                })
           );
         },
       }),
@@ -931,16 +948,40 @@ const billingModule = (
           return { id: issued.id, number: issued.number };
         },
       }),
+      // The invoice alone is taken back, and its number is never given again: the receipt, its
+      // debt, what was paid and the commission stay, and another may be made out to the right one.
+      "billing.invoice.cancel": operation({
+        input: z.object({ invoice: id }),
+        write: true,
+        run: ({ invoice: documentId }) => {
+          const { cancelledAt, date, finalizedAt } = needInvoice(documentId);
+          if (cancelledAt !== null)
+            throw salonError("CONFLICT", "Bu fatura zaten iptal edilmiş.");
+          if (finalizedAt === null)
+            throw salonError(
+              "WRONG_STATUS",
+              "Kesilmemiş fatura iptal edilmez; taslağı silin."
+            );
+          const { number } = documents.cancel(documentId, {
+            reason: "Fatura iptal edildi",
+            date: date > clock.today() ? date : clock.today(),
+          });
+          receipts.cancelInvoice(documentId);
+          return { id: documentId, number };
+        },
+      }),
       "billing.invoice.detail": operation({
         input: z.object({ invoice: id }),
         run: ({ invoice: documentId }) => {
           const document = needInvoice(documentId);
           const row = invoiceRow(document);
+          const slip = receipts.documentOf(receipts.need(row.receipt));
           return {
             document,
             ...row,
-            receipt_number: receipts.documentOf(receipts.need(row.receipt))
-              .number,
+            receipt_number: slip.number,
+            /** Whose the receipt is: another may be on the invoice. */
+            client_name: slip.party?.name ?? "",
             related: invoices.related(documentId),
           };
         },

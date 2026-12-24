@@ -1,0 +1,124 @@
+// The whole program in a page over the sample salon, for the tests of its screens.
+import type { ProgramBridge } from "@handijitcom/app-kit";
+import { useNavigation } from "@handijitcom/app-kit/react";
+import { defineSalonProgram } from "@handijitcom/engine-salon";
+import { SalonProgram } from "@handijitcom/engine-salon/react";
+import type { Route } from "@handijitcom/engine-salon/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, vi } from "vitest";
+
+import { SAMPLE } from "../../host/sample";
+import { DAY, openSalon } from "./salon";
+
+const door = vi.hoisted(() => ({
+  open: (() => undefined) as (route: unknown) => void,
+}));
+// Bugün only hands the test its navigation.
+vi.mock("../../lib/react/pages/TodayPage", () => ({
+  TodayPage: () => {
+    door.open = useNavigation<Route>().navigate as typeof door.open;
+    return null;
+  },
+}));
+
+const PROGRAM = defineSalonProgram({
+  id: "cells",
+  name: "Salon",
+  glyph: "program-frame",
+});
+const ANSWERS: Readonly<Record<string, unknown>> = {
+  "program:seen": ["first-run", "tour-offer", "whats-new.1.0.0"],
+  "program:info": { name: "Salon", product: "cells", version: "1.0.0" },
+  "encryption:state": { status: "off" },
+  "backup:list": [],
+};
+
+const LICENSE = {
+  status: "active",
+  holder: null,
+  keyLast4: null,
+  expiresAt: null,
+  daysLeft: null,
+  lastCheckedAt: null,
+  isLocal: true,
+  activation: { pending: false, error: null },
+};
+/** The window's own channels: the license is active, the others (theme, updates) stay silent. */
+const everyChannel = (answerOf: (channel: string) => unknown): object =>
+  new Proxy(
+    {},
+    {
+      get: (_target, channel: string) => answerOf(channel),
+      getOwnPropertyDescriptor: (_target, channel: string) => ({
+        configurable: true,
+        enumerable: true,
+        value: answerOf(channel),
+      }),
+    }
+  );
+Object.assign(window, {
+  desktop: {
+    invoke: everyChannel(
+      (channel) => () =>
+        channel === "license:get-state"
+          ? Promise.resolve(LICENSE)
+          : new Promise(() => undefined)
+    ),
+    on: everyChannel(() => () => () => undefined),
+  },
+});
+
+const settle = (ms = 60): Promise<void> =>
+  act(async () => {
+    await new Promise((resolve) => {
+      setTimeout(resolve, ms);
+    });
+  });
+// The screens' day is the file's.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(`${DAY}T09:00:00Z`) });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+const openProgram = async () => {
+  const salon = openSalon({ sector: { sample: SAMPLE } });
+  salon.call("sample.load");
+  const bridge: ProgramBridge = {
+    invoke: async (channel, input) => {
+      if (channel !== "program:invoke") return ANSWERS[channel] ?? null;
+      const asked = input as { channel: string; input?: unknown };
+      return salon.answer(asked.channel, asked.input);
+    },
+  };
+  render(<SalonProgram program={PROGRAM} bridge={bridge} />);
+  await settle(300);
+  const go = async (route: Route): Promise<void> => {
+    act(() => door.open(route));
+    await settle(300);
+  };
+  return { salon, go };
+};
+const cellOf = (row: string, column: string): HTMLElement => {
+  for (const table of screen.getAllByRole<HTMLTableElement>("table")) {
+    const index = within(table)
+      .getAllByRole("columnheader")
+      .findIndex((heading) => heading.textContent === column);
+    const line = [...(table.tBodies[0]?.rows ?? [])].find(({ textContent }) =>
+      textContent?.includes(row)
+    );
+    if (index >= 0 && line !== undefined)
+      return line.cells[index] as HTMLElement;
+  }
+  throw new Error(`no cell: ${row} › ${column}`);
+};
+/** Presses the cell, writes in it and presses Enter. */
+const write = async (cell: HTMLElement, text: string): Promise<void> => {
+  fireEvent.click(cell.querySelector("[data-ui-cell-stop]") as HTMLElement);
+  const field = cell.querySelector("input") as HTMLInputElement;
+  fireEvent.change(field, { target: { value: text } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await settle(200);
+};
+
+export { cellOf, openProgram, settle, write };

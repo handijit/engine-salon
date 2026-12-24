@@ -84,6 +84,8 @@ type ReceiptDetail = {
     readonly number: string | null;
     readonly isDraft: boolean;
   } | null;
+  /** One was issued and cancelled: the next asks who it is for. */
+  readonly hasCancelledInvoice: boolean;
 };
 
 const QTY = 10_000;

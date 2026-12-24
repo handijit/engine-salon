@@ -16,7 +16,13 @@ const SETTING = settingTable(ENGINE.prefix);
  * One column written once: its SQL (`$` stands for its name) and its declaration for the store.
  * The table's SQL and its `defineTable` declaration are both made from it, so they never differ.
  */
-type Column = { readonly sql: string; readonly spec: ColumnSpec };
+type Column = {
+  readonly sql: string;
+  readonly spec: ColumnSpec;
+  /** Made by the first step and dropped by a later one: the engine knows it no more. */
+  readonly isDropped?: true;
+};
+const shipped = (column: Column): Column => ({ ...column, isDropped: true });
 
 const text: Column = {
   sql: "TEXT NOT NULL DEFAULT ''",
@@ -167,7 +173,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       label: required,
       label_sort: sortText,
       sort_order: whole("$ >= 0", 0),
-      color_role: text,
+      color_role: shipped(text),
       active: flag(true),
       attributes_json: object,
     },
@@ -240,7 +246,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       about_text: text,
       effects_text: text,
       care_text: text,
-      color_role: text,
+      color_role: shipped(text),
       sort_order: whole("$ >= 0", 0),
     },
     unique: [["product_id"]],
@@ -376,7 +382,7 @@ const TABLES: Readonly<Record<string, Table>> = {
       primary_role_code: text,
       roles_json: list,
       gender: choice(["female", "male", "other", "unspecified"]),
-      color_role: text,
+      color_role: shipped(text),
       left_on: optionalDay,
       certificate: text,
     },
@@ -943,6 +949,16 @@ const TABLES: Readonly<Record<string, Table>> = {
 
 /** The tables of the second step: a program has shipped with the first. */
 const LATER_TABLES: Readonly<Record<string, Table>> = {
+  // billing
+  cancelled_invoice: {
+    class: "ledger",
+    columns: {
+      document_id: ref("commercialdocument_document"),
+      receipt_id: ref("salon_receipt"),
+    },
+    unique: [["document_id"]],
+    index: [["receipt_id"]],
+  },
   // stock
   goods_line: {
     class: "ledger",
@@ -1000,7 +1016,9 @@ const declared = (short: string, table: Table): TableDefinition =>
     prefix: ENGINE.prefix,
     class: table.class ?? "main",
     columns: Object.fromEntries(
-      Object.entries(table.columns).map(([column, { spec }]) => [column, spec])
+      Object.entries(table.columns).flatMap(([column, { spec, isDropped }]) =>
+        isDropped === true ? [] : [[column, spec]]
+      )
     ),
     ...(table.search === undefined ? {} : { search: table.search }),
     ...(table.key === undefined ? {} : { key: table.key }),
@@ -1015,10 +1033,21 @@ const SALON_SCHEMA_V1_SQL = [
   ...Object.entries(TABLES).map(([short, table]) => sqlOf(short, table)),
 ].join("\n\n");
 
-/** What a delivery's lines cost with their VAT, and the VAT the supplier wrote. */
-const SALON_SCHEMA_V2_SQL = Object.entries(LATER_TABLES)
-  .map(([short, table]) => sqlOf(short, table))
-  .join("\n\n");
+/**
+ * What a delivery's lines cost with their VAT, the cancelled invoices of a receipt, the used
+ * materials in the order they are listed, and the columns nothing ever wrote taken off.
+ */
+const SALON_SCHEMA_V2_SQL = [
+  ...Object.entries(LATER_TABLES).map(([short, table]) => sqlOf(short, table)),
+  "CREATE INDEX salon_material_use_live_idx ON salon_material_use (created_at) WHERE reversed_by IS NULL;",
+  ...Object.entries(TABLES).flatMap(([short, { columns }]) =>
+    Object.entries(columns).flatMap(([column, { isDropped }]) =>
+      isDropped === true
+        ? [`ALTER TABLE ${ENGINE.prefix}${short} DROP COLUMN ${column};`]
+        : []
+    )
+  ),
+].join("\n\n");
 
 /** The declarations of the tables by their short name, for the store. */
 const SALON_TABLE = Object.freeze({
@@ -1086,7 +1115,8 @@ type SalonTableName =
   | "event_person"
   | "visit_rhythm"
   | "gap_offer"
-  | "goods_line";
+  | "goods_line"
+  | "cancelled_invoice";
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const SALON_TABLES: readonly TableDefinition[] = Object.freeze(

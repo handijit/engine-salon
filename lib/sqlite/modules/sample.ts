@@ -20,6 +20,7 @@ const PARTS = [
   ["employee_ledger_entry", "staff_id"],
   ["salon_appointment", "scheduling_appointment_id"],
   ["salon_appointment_step", "appointment_id"],
+  ["salon_cancelled_invoice", "document_id"],
   ["salon_card_template", "dynamicform_template_id"],
   ["salon_client", "contact_id"],
   ["salon_client_alert", "client_id"],
