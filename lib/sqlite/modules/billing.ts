@@ -970,7 +970,7 @@ const billingModule = (
         input: z.object({ invoice: id }),
         write: true,
         run: ({ invoice: documentId }) => {
-          const { cancelledAt, date, finalizedAt } = needInvoice(documentId);
+          const { cancelledAt, finalizedAt } = needInvoice(documentId);
           if (cancelledAt !== null)
             throw salonError("CONFLICT", "Bu fatura zaten iptal edilmiş.");
           if (finalizedAt === null)
@@ -980,7 +980,7 @@ const billingModule = (
             );
           const { number } = documents.cancel(documentId, {
             reason: "Fatura iptal edildi",
-            date: date > clock.today() ? date : clock.today(),
+            date: clock.today(),
           });
           receipts.cancelInvoice(documentId);
           return { id: documentId, number };
@@ -996,8 +996,8 @@ const billingModule = (
             document,
             ...row,
             receipt_number: slip.number,
-            /** Whose the receipt is: another may be on the invoice. */
-            client_name: slip.party?.name ?? "",
+            /** Whose the receipt is, always a client's: another may be on the invoice. */
+            client_name: (slip.party as { name: string }).name,
             related: invoices.related(documentId),
           };
         },

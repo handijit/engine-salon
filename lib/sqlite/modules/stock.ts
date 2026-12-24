@@ -87,7 +87,7 @@ const stockModule = (
         product: string;
         name: string;
         quantity: number;
-        unitCost: number | null;
+        unitCost: number;
         unitPrice: number | null;
         vat: number | null;
         vatRate: number | null;
@@ -95,9 +95,8 @@ const stockModule = (
         note: string;
         isBack: number;
       }[]
-    ).map(({ unitCost, unitPrice, vat, ...row }) => {
+    ).map(({ unitCost: cost, unitPrice, vat, ...row }) => {
       const line = { ...row, vatRate: row.vatRate ?? rateOf(row.product) };
-      const cost = unitCost ?? 0;
       const price =
         unitPrice ?? Math.round((cost * (WHOLE + line.vatRate)) / WHOLE);
       return {

@@ -358,6 +358,15 @@ describe("the products", () => {
       vatRates: [{ rate: 1_000, amount: tl(20) }],
       lines: [{ unitPrice: price(110) }],
     });
+    // What came without a price, of a card that has none, is told without one.
+    const { id: free } = salon.call<Row>("stock.receive", {
+      lines: [{ product: salon.product("Tonik", 90).id, quantity: ONE }],
+    });
+    expect(detail(free)).toMatchObject({
+      value: 0,
+      vatRates: [],
+      lines: [{ name: "Tonik", unitPrice: 0 }],
+    });
     salon.call("stock.receive.reverse", { goods: id });
     expect(salon.get("catalog.product", cream.id)).toMatchObject({
       purchase_price: price(110),
