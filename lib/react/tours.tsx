@@ -3,7 +3,7 @@ import type { GuidedTour, GuidedTourStep } from "@handijitcom/app-kit/react";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
 import { TourMotion } from "@handijitcom/ui";
 
-import { MENU } from "./menu";
+import { MENU, SETTINGS_ITEM } from "./menu";
 import type { Route } from "./routes";
 
 type Tour = GuidedTour<Route>;
@@ -60,6 +60,15 @@ const toursOf = (program: Program): readonly Tour[] => {
         route: MENU[id].route,
         ...(id === "today" ? { animation: CLICK } : {}),
       })),
+      {
+        id: SETTINGS_ITEM.id,
+        target: menu("Ayarlar"),
+        title: "Ayarlar",
+        content:
+          "Firma bilgileriniz, yedekleme, içe ve dışa aktarma ve programın genel ayarları buradadır.",
+        placement: "right",
+        route: SETTINGS_ITEM.route,
+      },
       {
         id: "help",
         target: menu("Yardım"),

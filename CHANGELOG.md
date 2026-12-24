@@ -22,6 +22,9 @@ All notable changes to this package are documented here. The format follows
   and in a client's receipts and packages; a longer one could only be narrowed by a search, and those of
   a client not at all. The choices and names of the screens are read whole.
 - Bugün's collected money and a client's statement read every payment and invoice, not the first 1.000.
+- The general tour tells of Ayarlar too: it goes over every item of the menu.
+- Takvim's tabs no longer go up by four pixels when another of them is chosen: "Randevu ver" is in
+  the top bar, where every page has its main button.
 
 ### Changed
 

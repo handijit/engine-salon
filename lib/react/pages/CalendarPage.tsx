@@ -10,6 +10,7 @@ import {
   type ListPageProps,
   Page as Screen,
   RulesPanel,
+  ShellBar,
   useNavigation,
   useReadOnly,
   WriteButton,
@@ -405,6 +406,17 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   };
   return (
     <>
+      <ShellBar
+        actions={
+          <WriteButton
+            type="button"
+            variant={UIVariant.PRIMARY}
+            onClick={() => book({ startsAt: day < today ? today : day })}
+          >
+            Randevu ver
+          </WriteButton>
+        }
+      />
       <Screen
         title="Takvim"
         testId="calendar"
@@ -438,13 +450,6 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
               onClick={() => walkIn({ onBooked: load.reload })}
             >
               Kapıdan gelen
-            </WriteButton>
-            <WriteButton
-              type="button"
-              variant={UIVariant.PRIMARY}
-              onClick={() => book({ startsAt: day < today ? today : day })}
-            >
-              Randevu ver
             </WriteButton>
           </>
         }
