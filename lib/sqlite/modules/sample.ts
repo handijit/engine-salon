@@ -29,6 +29,7 @@ const PARTS = [
   ["salon_event_person", "event_file_id"],
   ["salon_consultation", "lead_id"],
   ["salon_form_template", "dynamicform_template_id"],
+  ["salon_goods_line", "stock_movement_id"],
   ["salon_interval_step", "rule_id"],
   ["salon_lead", "casefile_file_id"],
   ["salon_package_line", "package_id"],
