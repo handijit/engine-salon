@@ -53,7 +53,7 @@ All notable changes to this package are documented here. The format follows
 - Borçlular always says how things stand today.
 - `goodsPaper`, `goodsSums` and `GoodsLineInput` are domain-commercial-document's; the engine exports no copy.
 - Needs app-kit ^8.22.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
-  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.0, domain-product ^4.0.1,
+  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.1, domain-product ^4.0.1,
   domain-stock ^2.8.1 and domain-treasury ^3.16.0.
 
 ### Fixed
