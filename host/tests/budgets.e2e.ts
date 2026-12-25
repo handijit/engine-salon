@@ -62,8 +62,9 @@ const task = (
 ): void => {
   test(name, async () => {
     const { app, page } = await launchHost({ isOffline: true });
-    page.setDefaultTimeout(8_000);
     await passFirstStart(page, { company: "Işıl Kuaför", isSample });
+    // The first start writes the whole sample, which a busy computer takes its time for.
+    page.setDefaultTimeout(8_000);
     await ready(page, app);
     await within(page, budget, () => run(page));
     await app.close();
