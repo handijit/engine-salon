@@ -114,7 +114,6 @@
     "build",
     "README.md",
     "CHANGELOG.md",
-    "qa-screens.json",
     "LICENSE"
   ],
   "engines": {
