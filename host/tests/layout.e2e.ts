@@ -1,7 +1,7 @@
 // What the eye catches in a full window and a unit test cannot: a dialog whose lines are cut, a
 // visit in the calendar with half a line. On the sample, whose records hold lines of every kind.
 import { expect } from "@playwright/test";
-import type { Page } from "@playwright/test";
+import type { Locator, Page } from "@playwright/test";
 
 import { button, dialog, leaveTo, menu, openRow, tab } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
@@ -9,12 +9,12 @@ import { launchHost, passFirstStart, test } from "./launch";
 /** A cell a value is written in is not narrower than this, but for a tick, a count or an hour. */
 const NARROWEST = 60;
 
-/** What is cut in the open dialog: a value wider than its box, a box out of what scrolls. */
-const cutIn = (page: Page): Promise<string[]> =>
-  dialog(page).evaluate((box, narrowest) => {
+/** What is cut in a dialog or a page's table: a value wider than its box, a box out of what scrolls. */
+const cutIn = (scope: Locator): Promise<string[]> =>
+  scope.evaluate((box, narrowest) => {
     const found: string[] = [];
     const frame = box.getBoundingClientRect();
-    if (box.scrollWidth > box.clientWidth + 1) found.push("the dialog scrolls");
+    if (box.scrollWidth > box.clientWidth + 1) found.push("it scrolls");
     const pen = document.createElement("canvas").getContext("2d")!;
     for (const table of box.querySelectorAll("table")) {
       let holder = table.parentElement!;
@@ -54,11 +54,15 @@ const cutIn = (page: Page): Promise<string[]> =>
   }, NARROWEST);
 
 /** Its rows are drawn: a dialog of no lines proves nothing. */
-const expectWhole = async (page: Page, name: string): Promise<void> => {
-  const cells = dialog(page).locator("td input, td select, td [role=combobox]");
+const expectWhole = async (
+  page: Page,
+  name: string,
+  scope = dialog(page)
+): Promise<void> => {
+  const cells = scope.locator("td input, td select, td [role=combobox]");
   await expect(cells.first(), name).toBeVisible();
   // Soft: one run names every dialog that is cut.
-  expect.soft(await cutIn(page), name).toEqual([]);
+  expect.soft(await cutIn(scope), name).toEqual([]);
 };
 const close = async (page: Page): Promise<void> => {
   await page.keyboard.press("Escape");
@@ -132,7 +136,12 @@ test("nothing written is cut", async () => {
     await tab(page, /^Organizasyonlar/);
     await openRow(page, /Selin Arslan/);
     await button(page, "Kişi ekle").click();
-    await expectWhole(page, "Kişiler");
+    // They are written on the file's page, a new row open in all its cells.
+    await expectWhole(
+      page,
+      "Kişiler",
+      page.getByRole("region", { name: "Kişiler", exact: true })
+    );
   });
   await app.close();
 });

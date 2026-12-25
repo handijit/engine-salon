@@ -182,8 +182,10 @@ describe("the cards' and the day's papers", () => {
     const signed = paper(salon, "consent", id);
     expect(signed).toContain("Bacak");
     expect(signed).toContain("Lazer 1");
+    // Half past midnight in Turkey, still the day before in UTC.
+    salon.clock.now = Date.parse(`${DAY}T21:30:00Z`);
     salon.call("documents.withdraw", { signing: id });
-    expect(paper(salon, "consent", id)).toContain("22.12.2026");
+    expect(paper(salon, "consent", id)).toContain("23.12.2026");
   });
 
   it("a card is printed with its region, and one without a region too", () => {

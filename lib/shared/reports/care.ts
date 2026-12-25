@@ -1,35 +1,62 @@
+import { addDays, zonedTimeToInstant } from "@handijitcom/date";
 import type { ReportDefinition } from "@handijitcom/report";
 
+import { SALON_RECORD_TYPES } from "../documents";
 import { FOLLOWUP_KINDS, MANUAL_FOLLOWUP } from "../followups";
 import { MONTH_FILTER, valueLabel } from "./common";
 import type { Term } from "./common";
 
-/** The packages and what is left of them (R06). */
+/** The instant a day ends at in Turkey, as the ledgers write one. */
+const dayEnd = (day: string): string =>
+  new Date(zonedTimeToInstant(addDays(day, 1), "00:00")).toISOString();
+
+/**
+ * The packages and what was left of them at the end of the day asked about (R06): the sessions, the
+ * last day and the status come from what the ledger held by then, so a session used, given back or
+ * refunded later, more time, a freeze or a package sold later changes no past day. A merged
+ * client's packages are told under the card that stayed.
+ */
 const packages = (term: Term): ReportDefinition => ({
   id: "packages",
   group: "packages",
   title: `${term("package.plural")} ve kalan seanslar`,
   description:
-    "Satılan paketler, kullanılan ve kalan seanslar, kalanların tutarı, son kullanma günü.",
+    "Seçilen günün sonunda paketlerin kullanılan ve kalan seansları, kalanların tutarı, son kullanma günü.",
   keywords: "paket seans kalan süresi dolan hak",
   source: ({ today }) => ({
-    sql: `SELECT k.id AS id, k.sold_on AS date, k.package_no AS number, c.name AS client_name,
-        c.name_sort AS name_sort, k.name AS name, z.sessions_total AS total, z.sessions_used AS used,
-        z.sessions_left AS remaining, z.effective_expires_on AS expires_on,
-        CASE WHEN k.status = 'refunded' THEN 'İade edildi' WHEN k.status = 'cancelled' THEN 'İptal'
-          WHEN z.sessions_left = 0 THEN 'Bitti'
-          WHEN z.effective_expires_on < ?1 THEN 'Süresi doldu'
-          WHEN z.frozen_from_on <= ?1 AND z.frozen_until_on >= ?1 THEN 'Donduruldu'
+    sql: `WITH line AS (
+        SELECT l.package_id AS package_id, l.sessions AS sessions, l.line_amount AS amount,
+          SUM(CASE m.kind WHEN 'close' THEN 0 ELSE m.units END) AS remaining,
+          SUM(m.extend_days) AS extended, MAX(m.kind = 'close') AS is_closed
+        FROM salon_package_line l JOIN entitlement_movement m
+          ON m.package_id = l.entitlement_package_id AND m.created_at < ?2
+        WHERE l.deleted_at IS NULL GROUP BY l.id),
+      stood AS (
+        SELECT package_id, SUM(sessions) AS total, SUM(remaining) AS remaining,
+          SUM(amount * remaining / sessions) AS left_amount, MAX(extended) AS extended,
+          MAX(is_closed) AS is_closed
+        FROM line GROUP BY package_id),
+      package AS (
+        SELECT k.*, z.total - z.remaining AS used, z.remaining AS remaining,
+          z.left_amount AS left_amount, z.is_closed AS is_closed,
+          date(k.expires_on, z.extended || ' days') AS ends_on
+        FROM salon_package k JOIN stood z ON z.package_id = k.id WHERE k.deleted_at IS NULL)
+      SELECT k.id AS id, k.sold_on AS date, k.package_no AS number, c.name AS client_name,
+        c.name_sort AS name_sort, k.name AS name, k.used AS used, k.remaining AS remaining,
+        k.ends_on AS expires_on,
+        CASE WHEN k.is_closed THEN CASE k.status WHEN 'refunded' THEN 'İade edildi' ELSE 'İptal' END
+          WHEN k.remaining = 0 THEN 'Bitti'
+          WHEN k.ends_on < ?1 THEN 'Süresi doldu'
+          WHEN EXISTS (SELECT 1 FROM entitlement_freeze f
+            WHERE f.owner_type = '${SALON_RECORD_TYPES.package}' AND f.owner_id = k.id
+              AND f.deleted_at IS NULL AND f.status <> 'cancelled' AND f.starts_on <= ?1
+              AND COALESCE(f.ended_on, f.ends_on) >= ?1) THEN 'Donduruldu'
           ELSE 'Aktif' END AS status,
-        CASE WHEN k.status <> 'active' THEN 0 ELSE (SELECT COALESCE(SUM(l.line_amount * (l.sessions
-          - (SELECT COUNT(*) FROM salon_session_use u WHERE u.package_line_id = l.id
-            AND u.reversed_by IS NULL AND u.deleted_at IS NULL)) / l.sessions), 0)
-          FROM salon_package_line l WHERE l.package_id = k.id AND l.deleted_at IS NULL) END AS left_amount,
+        CASE WHEN k.is_closed THEN 0 ELSE k.left_amount END AS left_amount,
         k.amount AS amount, 1 AS count
-      FROM salon_package k JOIN salon_package_state z ON z.package_id = k.id
-      JOIN salon_client s ON s.id = k.client_id JOIN party_contact c ON c.id = s.contact_id
-      WHERE k.deleted_at IS NULL`,
-    params: [(today ?? "") as string],
+      FROM package k JOIN salon_client s ON s.id = k.client_id
+      JOIN party_contact c ON c.id = s.contact_id`,
+    params: [today as string, dayEnd(today as string)],
   }),
   rowKey: "id",
   columns: [
@@ -77,7 +104,13 @@ const packages = (term: Term): ReportDefinition => ({
       column: "date",
       default: "year",
     },
-    { key: "today", label: "Hangi güne göre", type: "date", default: "today" },
+    {
+      key: "today",
+      label: "Hangi güne göre",
+      type: "date",
+      default: "today",
+      required: true,
+    },
     {
       key: "status",
       label: "Durum",

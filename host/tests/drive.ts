@@ -35,12 +35,16 @@ export const settings = async (page: Page, section: string): Promise<void> => {
     .click();
 };
 
-/** Opens the record of the row with `text`, by its first cell: a link in another opens its own. */
+/**
+ * Opens the record of the row with `text`, by the first cell nothing is written in: a link in
+ * another opens its own.
+ */
 export const openRow = (page: Page, text: RegExp): Promise<void> =>
   page
     .getByRole("row", { name: text })
     .first()
     .getByRole("cell")
+    .filter({ hasNot: page.locator('[data-ui-cell-stop="open"]') })
     .first()
     .click();
 

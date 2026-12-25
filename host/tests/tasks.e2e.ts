@@ -309,13 +309,14 @@ test("what a card keeps is asked for and read again", async () => {
     await tab(page, /^Başvurular/);
     await openRow(page, /Merve Kılıç/);
     const said = page.getByRole("row", { name: /Fiyat/ }).first();
-    await said.click();
+    // By its day: every other cell of the row is written in where it is.
+    await openRow(page, /Fiyat/);
     await type(/^Not/, "Maaşından sonra arayacak");
     await type(/^Verilen fiyat/, "5300");
     await save();
     // The list is read again: a row clicked before that is the old one.
     await expect(said).toContainText("5.300,00 TL");
-    await said.click();
+    await openRow(page, /Fiyat/);
     await expect(dialog(page).getByLabel(/^Not/)).toHaveValue(
       "Maaşından sonra arayacak"
     );

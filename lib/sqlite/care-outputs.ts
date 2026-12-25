@@ -1,4 +1,5 @@
 import { formatDay, formatQuantity } from "@handijitcom/app-kit";
+import { instantToZonedTime } from "@handijitcom/date";
 import { printAnswers } from "@handijitcom/domain-dynamic-form";
 import { toUpperTr } from "@handijitcom/tr";
 import type { DocumentCompany } from "@handijitcom/document-theme";
@@ -153,7 +154,9 @@ const registerCareOutputs = (
     frozen: () => true,
     live: (signingId) => {
       const { withdrawn_at: at } = signingOf(signingId);
-      return at === null ? {} : { withdrawnOn: (at as string).slice(0, 10) };
+      return at === null
+        ? {}
+        : { withdrawnOn: instantToZonedTime(new Date(at as string)).date };
     },
     data: (signingId, company) => {
       const row = signingOf(signingId);

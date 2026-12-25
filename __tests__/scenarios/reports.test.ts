@@ -164,9 +164,9 @@ describe("the reports", () => {
     expect(report(salon, "leads", { grouping: "objection" })).toMatchObject([
       { objection: "Fiyat", arrived: 2 },
     ]);
-    expect(report(salon, "packages")).toMatchObject([
-      { status: "Aktif", remaining: 4, left_amount: tl(2000) },
-    ]);
+    expect(
+      report(salon, "packages", { filters: { today: "2026-12-22" } })
+    ).toMatchObject([{ status: "Aktif", remaining: 4, left_amount: tl(2000) }]);
     expect(
       report(salon, "packages", {
         filters: {
@@ -199,6 +199,154 @@ describe("the reports", () => {
         came: 1,
       },
     ]);
+  });
+
+  // The report of a past day is the report of a file whose later rows were never written.
+  it("tell the packages as they stood on the day asked about (S11)", () => {
+    const salon = openSalon();
+    const { call, client, employee, service } = salon;
+    employee("Hakan");
+    const cut = service("Kesim", 500);
+    const wash = service("Yıkama", 250);
+    const [derya, ayse, veli] = ["Derya", "Ayşe", "Veli"].map((name) =>
+      client(name)
+    ) as [Row, Row, Row];
+    const sell = (who: Row, name: string, expiresOn: string | null) =>
+      call<{ id: string; receipt: string }>("packages.sell", {
+        client: who.id,
+        name,
+        lines: [
+          { service: cut.id, sessions: 4 },
+          { service: wash.id, sessions: 2 },
+        ],
+        amount: tl(2500),
+        expiresOn,
+      });
+    const asOf = (today: string): Record<string, unknown>[] =>
+      report(salon, "packages", {
+        filters: { period: { from: null, to: null }, today },
+        sort: { key: "date", direction: "asc" },
+      }).map((row) => ({
+        ...row,
+        // A merged client is told by the name that stayed.
+        client_name: "",
+        name_sort: "",
+      }));
+    const stood = new Map<string, ReturnType<typeof asOf>>();
+    /** Ends the day: what its report says now is what it must say ever after. */
+    const nextDay = (): void => {
+      const today = new Date(salon.clock.now).toISOString().slice(0, 10);
+      stood.set(today, asOf(today));
+      salon.days(1);
+    };
+    const visit = (who: Row): string => {
+      const day = new Date(salon.clock.now).toISOString().slice(0, 10);
+      const { id } = call<{ id: string }>("calendar.appointment.book", {
+        client: who.id,
+        items: [{ service: cut.id }],
+        startsAt: `${day}T12:00`,
+      });
+      for (const transition of ["start", "complete"])
+        call("calendar.appointment.transition", {
+          appointment: id,
+          transition,
+        });
+      return id;
+    };
+
+    const used = sell(derya, "Kullanılan", "2027-01-10");
+    const cancelled = sell(ayse, "İptal", null);
+    const refunded = sell(veli, "İade", "2027-06-01");
+    salon.pay(refunded.receipt, 2500);
+    nextDay();
+    const done = visit(derya);
+    nextDay();
+    // A session given back, a package more and one that never was.
+    call("calendar.appointment.transition", {
+      appointment: done,
+      transition: "undo",
+    });
+    sell(derya, "Sonradan", null);
+    call("packages.cancel", { package: cancelled.id });
+    nextDay();
+    call("packages.freeze", {
+      package: used.id,
+      from: "2026-12-26",
+      until: "2027-01-04",
+      reason: "Tatil",
+    });
+    nextDay();
+    nextDay();
+    call("packages.unfreeze", { package: used.id });
+    nextDay();
+    call("packages.extend", {
+      package: used.id,
+      until: "2027-03-01",
+      reason: "Hatır",
+    });
+    visit(veli);
+    nextDay();
+    call("packages.refund", { package: refunded.id, reason: "Taşındı" });
+    nextDay();
+    call("party.duplicates.merge", {
+      keep: ayse.id,
+      merge: derya.id,
+      version: salon.get("party.client", derya.id).version,
+    });
+    visit(ayse);
+    nextDay();
+
+    // What the first package had left at the end of each day: 500 TL a haircut.
+    const first = (day: string) => {
+      const row = asOf(day).find(({ name }) => name === "Kullanılan");
+      return [
+        row?.["status"],
+        row?.["remaining"],
+        row?.["left_amount"],
+        row?.["expires_on"],
+      ];
+    };
+    expect([...stood.keys()].map((day) => [day, ...first(day)])).toEqual([
+      ["2026-12-22", "Aktif", 6, tl(2500), "2027-01-10"],
+      ["2026-12-23", "Aktif", 5, tl(2000), "2027-01-10"],
+      ["2026-12-24", "Aktif", 6, tl(2500), "2027-01-10"],
+      ["2026-12-25", "Aktif", 6, tl(2500), "2027-01-20"],
+      ["2026-12-26", "Donduruldu", 6, tl(2500), "2027-01-20"],
+      ["2026-12-27", "Aktif", 6, tl(2500), "2027-01-11"],
+      ["2026-12-28", "Aktif", 6, tl(2500), "2027-03-01"],
+      ["2026-12-29", "Aktif", 6, tl(2500), "2027-03-01"],
+      ["2026-12-30", "Aktif", 5, tl(2000), "2027-03-01"],
+    ]);
+    expect(
+      asOf("2026-12-30").map(({ name, status }) => [name, status])
+    ).toEqual(
+      expect.arrayContaining([
+        ["İptal", "İptal"],
+        ["İade", "İade edildi"],
+        ["Sonradan", "Aktif"],
+      ])
+    );
+    for (const [day, rows] of stood)
+      expect([day, asOf(day)]).toEqual([day, rows]);
+  });
+
+  it("tell the debts as they stood on the day asked about", () => {
+    const salon = openSalon();
+    const derya = salon.client("Derya", { opening_balance: tl(1000) });
+    const owed = (day: string) =>
+      report(salon, "debtors", { filters: { as_of: day } });
+    const stood = owed("2026-12-22");
+    expect(stood).toHaveLength(1);
+    salon.days(3);
+    salon.call("billing.collect", {
+      client: derya.id,
+      amount: tl(600),
+      method: "cash",
+    });
+    salon.client("Ayşe", { opening_balance: tl(250) });
+    expect(owed("2026-12-22")).toEqual(stood);
+    expect(owed("2026-12-25")).toHaveLength(2);
+    expect(owed("2026-12-25")).not.toEqual(stood);
   });
 
   it("lists the alerts, the open and the closed", () => {

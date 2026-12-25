@@ -41,14 +41,21 @@ All notable changes to this package are documented here. The format follows
 - A client's photos and papers are added as files (domain-attachment 2): a paper without one is not offered, as the
   salon follows no paper's expiry day.
 - `goodsPaper`, `goodsSums` and `GoodsLineInput` are domain-commercial-document's; the engine exports no copy.
-- Needs app-kit ^8.21.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
-  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.20.0, domain-product ^4.0.0,
+- Needs app-kit ^8.21.1, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
+  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.21.0, domain-product ^4.0.0,
   domain-stock ^2.8.0 and domain-treasury ^3.15.0.
 
 ### Fixed
 
 - A program that is read-only for want of a valid license opens no form by a key or a link: Randevu ver, Kapıdan gelen,
   Mal kabul yap, Paket sat, a form to sign and the import say why instead.
+- An event's name in Organizasyonlar opens its file; it opened the client, and the day beside it is written in its cell.
+- "Paketler ve kalan seanslar" tells the day asked about: the sessions used, given back, refunded or extended later, a
+  later freeze and the packages sold later change no past day. The day is always asked for. Borçlular does the same (domain-party 1.21).
+- What is done between 00:00 and 03:00 is the new day's: a package's session, a freed hour's offer and the day a consent
+  was taken back on.
+- Paket sat opened from a client or an application asks nothing when it is left untouched; a name or an amount written
+  there is not dropped without a question.
 - A visit of ten minutes shows its line whole in the calendar.
 - The used materials, the deliveries and the count of new applications read an index, not the whole table.
 

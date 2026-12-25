@@ -358,7 +358,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                             key: "at",
                             label: "Tarih",
                             isAlwaysVisible: true,
-                            render: (use) => formatDay(use.at.slice(0, 10)),
+                            render: (use) => formatDay(use.usedOn),
                           },
                           {
                             key: "service",

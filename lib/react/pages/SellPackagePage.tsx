@@ -247,7 +247,14 @@ const SellPackagePage = ({
     <NewRecordPage
       title={`${term("package")} sat`}
       saveLabel="Sat ve ödemeyi al"
-      isDirty={client !== null || lines.length > 0 || template !== OWN}
+      // The client the page was opened for is no change of theirs.
+      isDirty={
+        (client !== null && client.id !== clientId) ||
+        lines.length > 0 ||
+        template !== OWN ||
+        name !== "" ||
+        amount !== null
+      }
       validate={() => {
         const found = problems();
         setErrors(found);

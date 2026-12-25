@@ -310,6 +310,39 @@ describe("the calls (S07)", () => {
 });
 
 describe("a time that came free (S08)", () => {
+  it("is offered on the day it came free, after midnight too", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Hakan");
+    const dye = salon.service("Dip boya", 1500);
+    const first = salon.client("Derya Kaya");
+    const appointment = visit(salon, first, dye, { staff: usta.id });
+    finish(salon, appointment);
+    const [due = ""] = writeHistory(salon.engine(), {
+      client: first.id,
+      appointment,
+      count: 1,
+      dayOf: (daysAgo) => addDays(DAY, -daysAgo),
+      daysOf: () => [28, 58, 88, 118],
+    });
+    salon.change("party.client", salon.get("party.client", due), {
+      preferred_staff: usta.id,
+    });
+    salon.call("followups.scan");
+    const { id } = salon.call<{ id: string }>("calendar.appointment.book", {
+      startsAt: `${addDays(DAY, 1)}T14:00`,
+      items: [{ service: dye.id, staff: usta.id }],
+      client: salon.client("Randevulu").id,
+    });
+    // Half past midnight in Turkey, still the day before in UTC.
+    salon.clock.now = Date.parse(`${DAY}T21:30:00Z`);
+    cancel(salon, id);
+    expect(
+      salon.read(
+        "SELECT due_on AS day FROM reminder_followup WHERE trigger_code = 'gap_offer'"
+      )
+    ).toEqual([{ day: addDays(DAY, 1) }]);
+  });
+
   it("is offered to those who prefer the person and are due, until one takes it", () => {
     const salon = openSalon();
     const { call, client, employee, print, service, text } = salon;

@@ -8,6 +8,7 @@ import {
 } from "@handijitcom/doc-template/sqlite";
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
 import { SETUP_SETTING } from "@handijitcom/engine-salon";
+import { registerReportFunctions } from "@handijitcom/report/sqlite";
 import { serviceRecordOps } from "@handijitcom/engine-kit";
 import type {
   FieldMap,
@@ -82,6 +83,8 @@ const createWorld = (
   const { context, undo } = engine;
   const { data, transaction } = context;
   const hooks = createHooks(context.events);
+  // `report_day`: a stored instant is UTC, its day is Turkey's.
+  registerReportFunctions(engine.db.raw);
   const records = new Map<string, RecordService>();
   const operations: OperationWorld = {
     isModuleOn: base.isModuleOn,

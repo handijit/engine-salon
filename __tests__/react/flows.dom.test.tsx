@@ -115,6 +115,10 @@ test("a package is sold on one screen, its contract shown before the payment", a
     lines: [{ service: salon.service("Bakım", 300).id, sessions: 5 }],
   });
   await go({ view: "package-sell", client: buyer.id });
+  // Opened for a client and left as it is, nothing is lost: no question.
+  await press("Vazgeç");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await go({ view: "package-sell", client: buyer.id });
   const pick = async (name: string, option: RegExp): Promise<void> => {
     fireEvent.click(screen.getByRole("combobox", { name }));
     await settle();
@@ -188,4 +192,13 @@ test("two records of one person are merged and taken apart again", async () => {
   expect(
     screen.queryByRole("menuitem", { name: "Birleştirmeyi geri al" })
   ).toBeNull();
+});
+
+test("an event is opened by its name in the list", async () => {
+  const { go } = await openProgram();
+  await go({ view: "packages", tab: "events" });
+  const list = within(screen.getByRole("table"));
+  fireEvent.click(list.getByText("Selin Arslan"));
+  await settle(400);
+  expect(screen.getByRole("table", { name: "Kişiler" })).toBeTruthy();
 });

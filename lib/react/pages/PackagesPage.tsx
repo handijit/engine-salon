@@ -393,7 +393,10 @@ const PackagesPage = ({
                 render: (row) => (
                   <Reference
                     text={row.client_name}
-                    onOpen={open("client", row.client)}
+                    // The file's own name in the list; the client is a link on its page.
+                    onOpen={() =>
+                      navigation.navigate({ view: "event-file", id: row.id })
+                    }
                   />
                 ),
               },

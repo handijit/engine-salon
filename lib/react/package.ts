@@ -53,7 +53,7 @@ type PackageDetail = {
   }[];
   readonly uses: readonly {
     readonly id: string;
-    readonly at: string;
+    readonly usedOn: string;
     readonly service: string;
     readonly region: string | null;
     readonly appointment: string | null;

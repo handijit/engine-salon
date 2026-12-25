@@ -26,6 +26,8 @@ type World = {
   readonly cancelReason: string;
   /** The accounts' days that were closed, as they were then (invariant 6). */
   readonly closed: Map<string, string>;
+  /** The packages report of each day as it last stood on that day. */
+  readonly stood: Map<string, string>;
   /** What the closings compared with the card machine. */
   readonly counted: { card: number };
   /** The lines of finished receipts as they were first seen. */
@@ -103,6 +105,7 @@ const setup = (): World => {
     receipts: [],
     cancelReason: first("cancel-reason"),
     closed: new Map(),
+    stood: new Map(),
     counted: { card: 0 },
     sold: new Map(),
     refused: [],
@@ -495,6 +498,23 @@ const sessionTotal = (world: World, id: string): string =>
     )
   );
 
+/** The packages report asked about a day, without the names a merge changes. */
+const packagesOn = ({ host }: World, day: string): string =>
+  JSON.stringify(
+    host
+      .call<{ rows: { values: Record<string, unknown> }[] }>(
+        "dashboard.report.page",
+        {
+          id: "packages",
+          request: {
+            filters: { period: { from: null, to: null }, today: day },
+            sort: { key: "date", direction: "asc" },
+          },
+        }
+      )
+      .rows.map(({ values }) => ({ ...values, client_name: "", name_sort: "" }))
+  );
+
 const INVARIANTS: readonly Invariant<World>[] = [
   {
     // 3: total = payments + deposits set off + credit; a tip is in none of them.
@@ -676,6 +696,20 @@ const INVARIANTS: readonly Invariant<World>[] = [
         world.sold.set(row.id, first);
         return first === text ? [] : [row.id];
       }),
+  },
+  {
+    // The report of a past day is the report of a file whose later rows were never written.
+    name: "a past day's packages are told as they stood",
+    check: (world) => {
+      const now = today(world);
+      const days = [...world.stood.keys()];
+      const isNewDay = !world.stood.has(now);
+      world.stood.set(now, packagesOn(world, now));
+      // What a day wrote is looked for in the days before it once it is over.
+      return isNewDay
+        ? days.filter((day) => packagesOn(world, day) !== world.stood.get(day))
+        : [];
+    },
   },
   {
     // 6: a day that was closed keeps its cash.

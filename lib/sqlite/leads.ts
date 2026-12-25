@@ -164,7 +164,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
     select: `c.name AS name, c.phone_e164 AS phone, t.source_channel_code AS source_channel,
       NULLIF(t.campaign_code, '') AS campaign, t.interest_service_ids_json AS interests_json,
       t.assigned_staff_id AS staff, NULLIF(f.note, '') AS note, f.stage AS stage,
-      t.client_id AS client, substr(t.arrived_at, 1, 10) AS arrived_on, f.opened_on AS opened_on,
+      t.client_id AS client, f.opened_on AS arrived_on,
       (SELECT k.return_on FROM salon_consultation k WHERE k.lead_id = t.id AND k.deleted_at IS NULL
         ORDER BY k.consulted_on DESC, k.created_at DESC LIMIT 1) AS return_on,
       CASE f.stage WHEN 'lost' THEN f.close_reason END AS lost_reason`,
@@ -172,7 +172,6 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       JOIN party_contact c ON c.id = t.contact_id`,
     read: (row) => ({
       interests: JSON.parse(row["interests_json"] as string) as string[],
-      arrived_on: row["opened_on"],
     }),
     search: "f.search",
     name: "c.name_sort",

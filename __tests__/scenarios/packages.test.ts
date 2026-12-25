@@ -69,6 +69,38 @@ const visit = (salon: Salon, client: Row, service: Row, day = 22) => {
 };
 
 describe("packages (S03)", () => {
+  it("count a session used after midnight on the new day", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Hakan");
+    const cut = salon.service("Kesim", 500);
+    const { id } = salon.call<{ id: string }>("packages.sell", {
+      client: salon.client("Derya").id,
+      name: "Kesim paketi",
+      lines: [{ service: cut.id, sessions: 4 }],
+      amount: tl(2000),
+    });
+    // Half past midnight in Turkey, still the day before in UTC.
+    salon.clock.now = Date.parse("2026-12-22T21:30:00Z");
+    const detail = () =>
+      salon.call<{ lines: Row[]; uses: Row[] }>("packages.detail", {
+        package: id,
+      });
+    salon.call("billing.receipt.useSession", {
+      packageLine: detail().lines[0]?.id,
+      performer: usta.id,
+    });
+    expect(detail().uses).toMatchObject([{ usedOn: "2026-12-23" }]);
+    expect(
+      salon.read("SELECT last_session_on AS day FROM salon_package_state")
+    ).toEqual([{ day: "2026-12-23" }]);
+    const left = (today: string): unknown =>
+      salon.call<{ rows: { values: Row }[] }>("dashboard.report.page", {
+        id: "packages",
+        request: { filters: { today } },
+      }).rows[0]?.values["remaining"];
+    expect([left("2026-12-22"), left("2026-12-23")]).toEqual([4, 3]);
+  });
+
   it("are one debt with the instalments as its days, their sessions used by visits", () => {
     const salon = soldSix();
     const { account, call, days, derya, laser, pay, sold } = salon;

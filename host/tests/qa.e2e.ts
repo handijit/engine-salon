@@ -472,6 +472,8 @@ const TARGETS = {
     )
   ),
   Tümü: "Takvim",
+  // A visit's next step: its receipt, with the payment's window over it.
+  "Ödemeyi al": "Kasa",
   // The amount of a package opens the receipt it was sold on.
   "5.400,00 TL": "Kasa",
   // The question before a changed dialog is left: the list stays under it.

@@ -3,10 +3,7 @@ import { reportGroups, salonReports } from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
-import {
-  createReportOperations,
-  registerReportFunctions,
-} from "@handijitcom/report/sqlite";
+import { createReportOperations } from "@handijitcom/report/sqlite";
 
 import { everyRow } from "../every-row";
 import { nothing } from "../input";
@@ -22,7 +19,6 @@ const dashboardModule = ({
   outputs,
   program,
 }: SalonWorld): OperationTable => {
-  registerReportFunctions(db.raw);
   const reports = createReportOperations({
     db: db.raw,
     definitions: () => salonReports(program.term),

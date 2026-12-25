@@ -404,7 +404,7 @@ const createFollowups = (world: SalonWorld): Followups => {
         staff: string;
       }>(
         `SELECT c.id AS account, t.cancelled_appointment_id AS appointment,
-           substr(t.offered_at, 1, 10) AS offeredOn, p.starts_local AS startsAt, e.name AS staff
+           report_day(t.offered_at) AS offeredOn, p.starts_local AS startsAt, e.name AS staff
          FROM salon_gap_offer t JOIN ${called("s.id = t.client_id")}
          JOIN salon_appointment_step p ON p.appointment_id = t.cancelled_appointment_id AND p.seq = 1
            AND p.deleted_at IS NULL

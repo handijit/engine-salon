@@ -201,7 +201,7 @@ const createPackages = (world: SalonWorld): Packages => {
     db.prepare(
       `INSERT INTO salon_package_state (package_id, sessions_total, sessions_used, sessions_left,
          frozen_from_on, frozen_until_on, effective_expires_on, last_session_on)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT MAX(substr(u.used_at, 1, 10))
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, (SELECT MAX(report_day(u.used_at))
          FROM salon_session_use u JOIN salon_package_line l ON l.id = u.package_line_id
          WHERE l.package_id = ?1 AND u.reversed_by IS NULL AND u.deleted_at IS NULL))
        ON CONFLICT (package_id) DO UPDATE SET sessions_total = excluded.sessions_total,

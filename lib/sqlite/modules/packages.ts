@@ -170,7 +170,7 @@ const packagesModule = (
   const usesOf = (packageId: string) =>
     db
       .prepare(
-        `SELECT u.id AS id, u.used_at AS at, q.name AS service, l.attribute_code AS attribute,
+        `SELECT u.id AS id, report_day(u.used_at) AS usedOn, q.name AS service, l.attribute_code AS attribute,
            p.appointment_id AS appointment, a.status AS status,
            r.receipt_id AS receipt,
            COALESCE(e.name, f.name) AS staff
