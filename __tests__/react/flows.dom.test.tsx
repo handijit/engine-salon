@@ -1,6 +1,6 @@
 // What is done in a few presses, over the sample salon in a page.
 import { fireEvent, screen, within } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 
 import { openProgram, settle } from "../support/program";
 import { tl } from "../support/salon";
@@ -103,6 +103,23 @@ test("a visit goes from Geldi to its payment; one left half way goes on", async 
   await go({ view: "appointment", id: done });
   await press("Ödemeyi al");
   expect(screen.getByRole("dialog")).toBeTruthy();
+}, 60_000);
+
+test("a debt late in part is said the same on the client's page and in Borçlular", async () => {
+  const { salon, go } = await openProgram();
+  const veli = salon.client("Veli Kısmen");
+  const cut = salon.service("Kesim", 400);
+  salon.pay(salon.receipt(veli, [cut]), 100, { dueOn: "2026-12-30" });
+  salon.pay(salon.receipt(veli, [cut]), 0, { dueOn: "2027-06-30" });
+  salon.days(11);
+  vi.setSystemTime(Date.parse("2027-01-02T09:00:00Z"));
+  await go({ view: "client", id: veli.id, tab: "account" });
+  expect(screen.getByText("gecikmiş 300,00 TL (3 gün)")).toBeTruthy();
+  await go({ view: "clients", tab: "debtors" });
+  const row = screen.getByText("Veli Kısmen").closest("tr");
+  // The days have a column of their own there.
+  expect(row?.textContent).toContain("700,00 TL borç gecikmiş 300,00 TL");
+  expect(row?.textContent).toContain("3 gün");
 }, 60_000);
 
 test("a package is sold on one screen, its contract shown before the payment", async () => {

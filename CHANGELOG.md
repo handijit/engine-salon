@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-26
+
+### Changed
+
+- The box of Bugün with those who came is "İçeride" (it was "Salonda"): the word fits a hairdresser's and a beauty
+  centre's.
+- `party.account.state` gives `overdueAmount` (it was `overdue`), as domain-party 1.24 counts it.
+
+### Fixed
+
+- A debt late in part is not said to be late as a whole: Bugün, the client's page, the receipt's client card and
+  Borçlular tell the late part and its days beside the whole debt.
+
 ## [1.1.0] - 2026-12-25
 
 ### Added

@@ -323,13 +323,17 @@ describe("S19: what is left unpaid", () => {
 
     salon.days(11);
     expect(salon.get("billing.receipt", id)["status"]).toBe("overdue");
-    expect(salon.account(veli)).toMatchObject({ overdue: tl(400) });
+    expect(salon.account(veli)).toMatchObject({ overdueAmount: tl(400) });
     const debtors = salon.call<{ rows: Record<string, unknown>[] }>(
       "party.account.debtors",
       { overdue: true }
     );
     expect(debtors.rows).toEqual([
-      expect.objectContaining({ client: veli.id, balance: tl(400) }),
+      expect.objectContaining({
+        client: veli.id,
+        balance: tl(400),
+        overdueAmount: tl(400),
+      }),
     ]);
     expect(
       salon.list("billing.receipt", {
@@ -362,6 +366,22 @@ describe("S19: what is left unpaid", () => {
     expect(due("2026-12-30")).toBeUndefined();
     expect(salon.account(veli).dueDate).toBe("2026-12-30");
     expect(due(null)).toBeUndefined();
+  });
+});
+
+it("says how much of a debt is late when the rest is not", () => {
+  const salon = openSalon();
+  const veli = salon.client("Veli Can");
+  const cut = salon.service("Saç kesimi", 400);
+  salon.pay(salon.receipt(veli, [cut]), 100, { dueOn: "2026-12-30" });
+  salon.pay(salon.receipt(veli, [cut]), 0, { dueOn: "2027-06-30" });
+  salon.days(11);
+  const late = { balance: tl(700), overdueAmount: tl(300) };
+  const state = salon.account(veli);
+  expect(state).toMatchObject(late);
+  expect(salon.call("party.account.debtors", { overdue: true })).toMatchObject({
+    total: 1,
+    rows: [{ client: veli.id, ...late }],
   });
 });
 

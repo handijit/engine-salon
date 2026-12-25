@@ -240,11 +240,11 @@ describe("a merge of two cards", () => {
     const seen = () =>
       people.map((who) => {
         const card = contentOf(salon.get("party.client", who.id));
-        const { balance, overdue, dueDate, debts } = salon.account(who);
+        const { balance, overdueAmount, dueDate, debts } = salon.account(who);
         return {
           card,
           balance,
-          overdue,
+          overdueAmount,
           dueDate,
           debts: debts.map((debt) => debt["left"] ?? debt["amount"]),
           closing: salon.statement(who).closing,

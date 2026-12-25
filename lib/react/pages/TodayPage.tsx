@@ -1,5 +1,5 @@
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
-import { formatDay } from "@handijitcom/app-kit";
+import { formatDay, formatDebt } from "@handijitcom/app-kit";
 import {
   HomePage,
   StartChecklist,
@@ -70,6 +70,7 @@ type Debtor = {
   readonly client: string;
   readonly name: string;
   readonly balance: number;
+  readonly overdueAmount: number;
   readonly overdueDays: number;
 };
 
@@ -165,7 +166,7 @@ const TodayPage = (): ReactElement => {
     ...(data?.late?.rows ?? []).map((row): HomeListItem => ({
       id: row.client,
       title: row.name,
-      meta: `${formatMoney(row.balance)} borç · ${String(row.overdueDays)} gün gecikti`,
+      meta: formatDebt(row),
       status: { label: "Vadesi geçti", tone: "danger" },
       onOpen: () =>
         navigation.navigate({
@@ -356,7 +357,7 @@ const TodayPage = (): ReactElement => {
             ? [
                 {
                   id: "here",
-                  label: "Salonda",
+                  label: "İçeride",
                   count: here.length,
                   tone: "info" as const,
                   onOpen: () => navigation.navigate({ view: "calendar" }),
@@ -404,7 +405,7 @@ const TodayPage = (): ReactElement => {
           : {})}
         emptyNextUp={{
           text: "Bekleyen iş yok.",
-          tip: "Salondakiler, sıradaki randevular, açık fişler ve ödeme günü geçen borçlar burada görünür.",
+          tip: "İçeridekiler, sıradaki randevular, açık fişler ve ödeme günü geçen borçlar burada görünür.",
         }}
         {...(isStarting
           ? {

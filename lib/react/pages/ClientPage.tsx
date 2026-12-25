@@ -209,6 +209,7 @@ const ClientPage = ({
   const balance = {
     balance: summary?.account.balance ?? 0,
     dueDate: summary?.account.dueDate ?? null,
+    overdueAmount: summary?.account.overdueAmount ?? 0,
     today: todayIso(),
   };
   const status = useAccountStatus(balance);

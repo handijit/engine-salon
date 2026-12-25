@@ -24,7 +24,7 @@ const PRINT = <TourMotion variant="print" />;
 /** What each menu item is for, as the general tour tells it. */
 const ABOUT: Readonly<Record<MenuId, string>> = {
   today:
-    "Salonda kim var, sırada kim var, kasada ne bekliyor: hepsi burada. Bir kutuya basınca listesi açılır.",
+    "İçeride kim var, sırada kim var, kasada ne bekliyor: hepsi burada. Bir kutuya basınca listesi açılır.",
   calendar:
     "Randevular çalışanlara göre yan yana durur. Boş saate basarak randevu verirsiniz.",
   till: "Biten işlerin ödemesini burada alır, akşam kasayı burada kapatırsınız.",

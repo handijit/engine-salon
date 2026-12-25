@@ -92,7 +92,7 @@ type ClientRow = {
 /** A client's account now (`party.account.state`). */
 type AccountNow = {
   readonly balance: number;
-  readonly overdue: number;
+  readonly overdueAmount: number;
   readonly dueDate: string | null;
 };
 

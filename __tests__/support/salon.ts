@@ -135,7 +135,7 @@ const openSalon = (options: TestWorldOptions = {}) => {
   const account = (who: Row) =>
     call<{
       balance: number;
-      overdue: number;
+      overdueAmount: number;
       dueDate: string | null;
       debts: Row[];
     }>("party.account.state", { client: who.id });

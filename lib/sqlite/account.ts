@@ -13,7 +13,8 @@ import type { SalonWorld } from "./world";
 /** A client's account now (Güncel borç). */
 type AccountState = {
   readonly balance: number;
-  readonly overdue: number;
+  /** What of the balance is past its payment day. */
+  readonly overdueAmount: number;
   readonly dueDate: string | null;
   readonly overdueDays: number;
   readonly oldestOpenDate: string | null;
@@ -94,9 +95,7 @@ const createClientAccount = ({
       });
       return {
         balance: summary.balance,
-        overdue: openDebts(accountId)
-          .filter((debt) => debt.isOverdue)
-          .reduce((sum, debt) => sum + debt.open, 0),
+        overdueAmount: summary.overdueAmount,
         dueDate: summary.dueDate,
         overdueDays: summary.overdueDays,
         oldestOpenDate: summary.oldestOpenDate,

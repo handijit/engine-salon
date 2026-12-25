@@ -464,7 +464,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
 
 /** Where a tile of Bugün lands: the list its number counts. */
 const TILES = {
-  Salonda: "Takvim",
+  İçeride: "Takvim",
   "Bugün gelecek": "Takvim",
   "Kasada bekleyen": "Kasa",
   "Vadesi geçen borçlu": "Müşteriler",
