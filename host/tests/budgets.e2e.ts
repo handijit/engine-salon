@@ -110,8 +110,9 @@ const openOn =
     await said(page, "Kaydedildi.");
     await menu(page, "Bugün");
   };
-/** The last half hour of a day has no room for a visit, however long the salon is open. */
-const isMidnightNear = (): boolean => new Date().getHours() === 23;
+/** The sample's people work Monday to Saturday, 09:00 to 19:00: past that nobody is free, however long the salon is open. */
+const isAfterWork = (): boolean =>
+  new Date().getDay() === 0 || new Date().getHours() >= 18;
 const walkIn = async (page: Page): Promise<Locator> => {
   await page.keyboard.press("F3");
   const box = dialog(page);
@@ -123,10 +124,10 @@ const walkIn = async (page: Page): Promise<Locator> => {
 
 task(
   "U2: a walk-in goes to the first who is free",
-  isMidnightNear() ? 4 : 3,
+  isAfterWork() ? 4 : 3,
   async (page) => {
     const box = await walkIn(page);
-    if (isMidnightNear())
+    if (isAfterWork())
       await button(box, "Yine de sıraya al")
         .click()
         .catch(() => undefined);
