@@ -44,7 +44,7 @@ All notable changes to this package are documented here. The format follows
   (app-kit 8.22).
 - What is taken back on a later day is told on both days: a tip and a used material stay on their own day in Bahşiş, Çalışan
   performansı and Kullanılan malzeme and come off on the day they were taken back; the pair of one day is on neither. A
-  person's account keeps the tip and has "Bahşiş geri alındı" on the later day, and the till's day end takes it off. A month's
+  person's account keeps the tip, a payment or an expense and has "Bahşiş iptali" on the later day, and the till's day end takes it off. A month's
   prim by what was collected keeps a payment taken back after it; the next month takes it off.
 - A sale's debt that changes later is written on the day of the change: the days before keep what was owed, the debt its
   first day and its due day. So is one first owed on a later day: of a receipt opened the day before, or whose payment
@@ -53,7 +53,7 @@ All notable changes to this package are documented here. The format follows
 - Borçlular and "Paketler ve kalan seanslar" always say how things stand today; neither asks for a day.
 - `goodsPaper`, `goodsSums` and `GoodsLineInput` are domain-commercial-document's; the engine exports no copy.
 - Needs app-kit ^8.22.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
-  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.2, domain-product ^4.0.1,
+  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.2, domain-employee ^1.8.0, domain-product ^4.0.1,
   domain-stock ^2.8.1 and domain-treasury ^3.16.0.
 
 ### Fixed

@@ -1,6 +1,6 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import { addDays, daysBetween, getIsoWeekday } from "@handijitcom/date";
-import type { LedgerEntry, StaffAccount } from "@handijitcom/domain-employee";
+import type { StaffAccount } from "@handijitcom/domain-employee";
 import { createStaffAccount } from "@handijitcom/domain-employee/sqlite";
 import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 
@@ -73,26 +73,13 @@ const createStaffLedger = (world: SalonWorld): StaffLedger => {
 
   hooks.events.on("salon.tip.posted", ({ tipId, staffId, amount }) => {
     const source = SALON_RECORD_TYPES.tip;
-    const today = clock.today();
-    if (amount < 0) {
-      // Taken back on a later day, it stays on its own and comes off on this one.
-      const { date } = employee.ledger.bySource(source, tipId) as LedgerEntry;
-      if (date === today) account.unpost(source, tipId);
-      else
-        account.post({
-          staffId,
-          kind: "adjustment",
-          date: today,
-          amount,
-          description: "Bahşiş geri alındı",
-          sourceType: source,
-          sourceId: `${tipId}:back`,
-        });
-    } else
+    // Taken back on a later day, it stays on its own and comes off on this one.
+    if (amount < 0) account.unpost(source, tipId);
+    else
       account.post({
         staffId,
         kind: "tip",
-        date: today,
+        date: clock.today(),
         amount,
         sourceType: source,
         sourceId: tipId,

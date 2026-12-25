@@ -375,6 +375,7 @@ describe("the reports", () => {
       expect.arrayContaining([
         expect.objectContaining({
           date: LATER,
+          kindLabel: "Bahşiş iptali",
           signed: -tl(30),
         }),
       ])
