@@ -1,4 +1,3 @@
-import { addDays, zonedTimeToInstant } from "@handijitcom/date";
 import type { ReportDefinition } from "@handijitcom/report";
 
 import { SALON_RECORD_TYPES } from "../documents";
@@ -6,30 +5,24 @@ import { FOLLOWUP_KINDS, MANUAL_FOLLOWUP } from "../followups";
 import { MONTH_FILTER, valueLabel } from "./common";
 import type { Term } from "./common";
 
-/** The instant a day ends at in Turkey, as the ledgers write one. */
-const dayEnd = (day: string): string =>
-  new Date(zonedTimeToInstant(addDays(day, 1), "00:00")).toISOString();
-
 /**
- * The packages and what was left of them at the end of the day asked about (R06): the sessions, the
- * last day and the status come from what the ledger held by then, so a session used, given back or
- * refunded later, more time, a freeze or a package sold later changes no past day. A merged
- * client's packages are told under the card that stayed.
+ * The packages and what is left of them today (R06): the sessions, the last day and the status come
+ * from the ledger. A merged client's packages are told under the card that stayed.
  */
-const packages = (term: Term): ReportDefinition => ({
+const packages = (term: Term, today: () => string): ReportDefinition => ({
   id: "packages",
   group: "packages",
   title: `${term("package.plural")} ve kalan seanslar`,
   description:
-    "Seçilen günün sonunda paketlerin kullanılan ve kalan seansları, kalanların tutarı, son kullanma günü.",
+    "Bugün paketlerin kullanılan ve kalan seansları, kalanların tutarı, son kullanma günü.",
   keywords: "paket seans kalan süresi dolan hak",
-  source: ({ today }) => ({
+  source: () => ({
     sql: `WITH line AS (
         SELECT l.package_id AS package_id, l.sessions AS sessions, l.line_amount AS amount,
           SUM(CASE m.kind WHEN 'close' THEN 0 ELSE m.units END) AS remaining,
           SUM(m.extend_days) AS extended, MAX(m.kind = 'close') AS is_closed
         FROM salon_package_line l JOIN entitlement_movement m
-          ON m.package_id = l.entitlement_package_id AND m.created_at < ?2
+          ON m.package_id = l.entitlement_package_id
         WHERE l.deleted_at IS NULL GROUP BY l.id),
       stood AS (
         SELECT package_id, SUM(sessions) AS total, SUM(remaining) AS remaining,
@@ -56,7 +49,7 @@ const packages = (term: Term): ReportDefinition => ({
         k.amount AS amount, 1 AS count
       FROM package k JOIN salon_client s ON s.id = k.client_id
       JOIN party_contact c ON c.id = s.contact_id`,
-    params: [today as string, dayEnd(today as string)],
+    params: [today()],
   }),
   rowKey: "id",
   columns: [
@@ -103,13 +96,6 @@ const packages = (term: Term): ReportDefinition => ({
       type: "dateRange",
       column: "date",
       default: "year",
-    },
-    {
-      key: "today",
-      label: "Hangi güne göre",
-      type: "date",
-      default: "today",
-      required: true,
     },
     {
       key: "status",

@@ -93,12 +93,12 @@ describe("packages (S03)", () => {
     expect(
       salon.read("SELECT last_session_on AS day FROM salon_package_state")
     ).toEqual([{ day: "2026-12-23" }]);
-    const left = (today: string): unknown =>
+    const left = (): unknown =>
       salon.call<{ rows: { values: Row }[] }>("dashboard.report.page", {
         id: "packages",
-        request: { filters: { today } },
+        request: {},
       }).rows[0]?.values["remaining"];
-    expect([left("2026-12-22"), left("2026-12-23")]).toEqual([4, 3]);
+    expect(left()).toBe(3);
   });
 
   it("are one debt with the instalments as its days, their sessions used by visits", () => {

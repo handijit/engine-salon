@@ -21,7 +21,7 @@ const dashboardModule = ({
 }: SalonWorld): OperationTable => {
   const reports = createReportOperations({
     db: db.raw,
-    definitions: () => salonReports(program.term),
+    definitions: () => salonReports(program.term, clock.today),
     groups: reportGroups(program.term),
     isModuleOn: program.isModuleOn,
     today: clock.today,

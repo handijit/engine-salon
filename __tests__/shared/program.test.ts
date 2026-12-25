@@ -112,7 +112,10 @@ describe("the engine's lists", () => {
   it("puts every record and report in a module of the engine", () => {
     for (const { module } of [...RECORDS, ...SERVICE_RECORDS])
       expect(MODULE_LIST).toContain(module);
-    for (const { group } of salonReports((key) => key))
+    for (const { group } of salonReports(
+      (key) => key,
+      () => "2026-12-22"
+    ))
       expect(MODULE_LIST).toContain(group);
   });
 

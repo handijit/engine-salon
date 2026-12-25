@@ -165,17 +165,9 @@ describe("the reports", () => {
     expect(report(salon, "leads", { grouping: "objection" })).toMatchObject([
       { objection: "Fiyat", arrived: 2 },
     ]);
-    expect(
-      report(salon, "packages", { filters: { today: "2026-12-22" } })
-    ).toMatchObject([{ status: "Aktif", remaining: 4, left_amount: tl(2000) }]);
-    expect(
-      report(salon, "packages", {
-        filters: {
-          period: { from: null, to: null },
-          today: "2027-04-01",
-        },
-      })
-    ).toMatchObject([{ status: "Süresi doldu" }]);
+    expect(report(salon, "packages")).toMatchObject([
+      { status: "Aktif", remaining: 4, left_amount: tl(2000) },
+    ]);
 
     const call1 = call<Row>("followups.add", {
       client: salon.derya.id,
@@ -202,8 +194,7 @@ describe("the reports", () => {
     ]);
   });
 
-  // The report of a past day is the report of a file whose later rows were never written.
-  it("tell the packages as they stood on the day asked about (S11)", () => {
+  it("tell how the packages stand today, no day asked for (S11)", () => {
     const salon = openSalon();
     const { call, client, employee, service } = salon;
     employee("Hakan");
@@ -223,22 +214,22 @@ describe("the reports", () => {
         amount: tl(2500),
         expiresOn,
       });
-    const asOf = (today: string): Record<string, unknown>[] =>
+    const packages = (): Record<string, unknown>[] =>
       report(salon, "packages", {
-        filters: { period: { from: null, to: null }, today },
-        sort: { key: "date", direction: "asc" },
-      }).map((row) => ({
-        ...row,
-        // A merged client is told by the name that stayed.
-        client_name: "",
-        name_sort: "",
-      }));
-    const stood = new Map<string, ReturnType<typeof asOf>>();
-    /** Ends the day: what its report says now is what it must say ever after. */
-    const nextDay = (): void => {
-      const today = new Date(salon.clock.now).toISOString().slice(0, 10);
-      stood.set(today, asOf(today));
-      salon.days(1);
+        filters: { period: { from: null, to: null } },
+      });
+    /** What the first package has left at the end of each day: 500 TL a haircut. */
+    const stood: unknown[][] = [];
+    const nextDay = (days = 1): void => {
+      const row = packages().find(({ name }) => name === "Kullanılan");
+      stood.push([
+        new Date(salon.clock.now).toISOString().slice(0, 10),
+        row?.["status"],
+        row?.["remaining"],
+        row?.["left_amount"],
+        row?.["expires_on"],
+      ]);
+      salon.days(days);
     };
     const visit = (who: Row): string => {
       const day = new Date(salon.clock.now).toISOString().slice(0, 10);
@@ -295,19 +286,17 @@ describe("the reports", () => {
       version: salon.get("party.client", derya.id).version,
     });
     visit(ayse);
+    expect(packages().map(({ name, status }) => [name, status])).toEqual(
+      expect.arrayContaining([
+        ["İptal", "İptal"],
+        ["İade", "İade edildi"],
+        ["Sonradan", "Aktif"],
+      ])
+    );
+    nextDay(62);
     nextDay();
 
-    // What the first package had left at the end of each day: 500 TL a haircut.
-    const first = (day: string) => {
-      const row = asOf(day).find(({ name }) => name === "Kullanılan");
-      return [
-        row?.["status"],
-        row?.["remaining"],
-        row?.["left_amount"],
-        row?.["expires_on"],
-      ];
-    };
-    expect([...stood.keys()].map((day) => [day, ...first(day)])).toEqual([
+    expect(stood).toEqual([
       ["2026-12-22", "Aktif", 6, tl(2500), "2027-01-10"],
       ["2026-12-23", "Aktif", 5, tl(2000), "2027-01-10"],
       ["2026-12-24", "Aktif", 6, tl(2500), "2027-01-10"],
@@ -317,18 +306,8 @@ describe("the reports", () => {
       ["2026-12-28", "Aktif", 6, tl(2500), "2027-03-01"],
       ["2026-12-29", "Aktif", 6, tl(2500), "2027-03-01"],
       ["2026-12-30", "Aktif", 5, tl(2000), "2027-03-01"],
+      ["2027-03-02", "Süresi doldu", 5, tl(2000), "2027-03-01"],
     ]);
-    expect(
-      asOf("2026-12-30").map(({ name, status }) => [name, status])
-    ).toEqual(
-      expect.arrayContaining([
-        ["İptal", "İptal"],
-        ["İade", "İade edildi"],
-        ["Sonradan", "Aktif"],
-      ])
-    );
-    for (const [day, rows] of stood)
-      expect([day, asOf(day)]).toEqual([day, rows]);
   });
 
   // Money that came in on its day goes out on the day it was taken back; the debt with it.
@@ -394,7 +373,10 @@ describe("the reports", () => {
     );
     expect(account()).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ date: LATER, signed: -tl(30) }),
+        expect.objectContaining({
+          date: LATER,
+          signed: -tl(30),
+        }),
       ])
     );
   });

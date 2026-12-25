@@ -50,10 +50,10 @@ All notable changes to this package are documented here. The format follows
   first day and its due day. So is one first owed on a later day: of a receipt opened the day before, or whose payment
   was taken back. "Önceki borcu" corrected later does the same, and an account's statement shows a payment taken back
   later on both days (domain-party 1.23).
-- Borçlular always says how things stand today.
+- Borçlular and "Paketler ve kalan seanslar" always say how things stand today; neither asks for a day.
 - `goodsPaper`, `goodsSums` and `GoodsLineInput` are domain-commercial-document's; the engine exports no copy.
 - Needs app-kit ^8.22.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
-  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.1, domain-product ^4.0.1,
+  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.2, domain-product ^4.0.1,
   domain-stock ^2.8.1 and domain-treasury ^3.16.0.
 
 ### Fixed
@@ -61,8 +61,6 @@ All notable changes to this package are documented here. The format follows
 - A program that is read-only for want of a valid license opens no form by a key or a link: Randevu ver, Kapıdan gelen,
   Mal kabul yap, Paket sat, a form to sign and the import say why instead.
 - An event's name in Organizasyonlar opens its file; it opened the client, and the day beside it is written in its cell.
-- "Paketler ve kalan seanslar" tells the day asked about: the sessions used, given back, refunded or extended later, a
-  later freeze and the packages sold later change no past day. The day is always asked for.
 - What is done between 00:00 and 03:00 is the new day's: a package's session, a freed hour's offer and the day a consent
   was taken back on.
 - Paket sat opened from a client or an application asks nothing when it is left untouched; a name or an amount written

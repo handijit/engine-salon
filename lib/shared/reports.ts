@@ -150,9 +150,13 @@ const deviceCounters = (term: Term): ReportDefinition => ({
 
 /**
  * The engine's reports (Raporlar) in the program's words: the screen, printout and Excel of each
- * come from its definition.
+ * come from its definition. `today` is the program's clock: what is owed and what is left of the
+ * packages are always told as they stand today.
  */
-const salonReports = (term: Term): readonly ReportDefinition[] => [
+const salonReports = (
+  term: Term,
+  today: () => string
+): readonly ReportDefinition[] => [
   cashDayReport({
     id: "cash-day",
     group: "billing",
@@ -165,6 +169,7 @@ const salonReports = (term: Term): readonly ReportDefinition[] => [
     id: "debtors",
     group: "party",
     partyLabel: term("client"),
+    today,
     texts: {
       ...PARTY_TEXTS,
       columns: { ...PARTY_TEXTS.columns, accountCode: term("client.no") },
@@ -174,7 +179,7 @@ const salonReports = (term: Term): readonly ReportDefinition[] => [
   occupancy(term),
   hours,
   missed(term),
-  packages(term),
+  packages(term, today),
   followups(term),
   leads(term),
   performance(term),

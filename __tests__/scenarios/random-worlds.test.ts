@@ -536,15 +536,17 @@ const wrongTips = (world: World): string[] =>
     .filter(({ day, amount }) => amountOf(world, "tips", day) !== amount)
     .map(({ day }) => `tips of ${day}`);
 
-/** What the reports and the ledger say of a day, without the names a merge changes. */
+/** What the reports and the ledgers say of a day. */
 const dayOf = (world: World, day: string): string =>
   JSON.stringify({
-    packages: reportOf(world, "packages", {
-      filters: { period: { from: null, to: null }, today: day },
-      sort: { key: "date", direction: "asc" },
-    }).map((row) => ({ ...row, client_name: "", name_sort: "" })),
     cash: amountOf(world, "cash-day", day),
     tips: amountOf(world, "tips", day),
+    staffTips: all(
+      world,
+      `SELECT staff_id, SUM(amount) AS amount FROM employee_ledger_entry
+       WHERE kind = 'tip' AND date = ? AND deleted_at IS NULL GROUP BY staff_id ORDER BY staff_id`,
+      day
+    ),
     materials: amountOf(world, "materials", day),
     // The debts less the money no debt has taken: what a merge nets is the same sum.
     owed: owedOn(world, day),
