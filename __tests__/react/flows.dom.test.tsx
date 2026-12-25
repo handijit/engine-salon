@@ -114,12 +114,15 @@ test("a debt late in part is said the same on the client's page and in Borçlula
   salon.days(11);
   vi.setSystemTime(Date.parse("2027-01-02T09:00:00Z"));
   await go({ view: "client", id: veli.id, tab: "account" });
-  expect(screen.getByText("gecikmiş 300,00 TL (3 gün)")).toBeTruthy();
+  expect(
+    screen.getByText("700,00 TL borç, gecikmiş 300,00 TL (3 gün)")
+  ).toBeTruthy();
   await go({ view: "clients", tab: "debtors" });
   const row = screen.getByText("Veli Kısmen").closest("tr");
   // The days have a column of their own there.
-  expect(row?.textContent).toContain("700,00 TL borç gecikmiş 300,00 TL");
-  expect(row?.textContent).toContain("3 gün");
+  const said = row?.textContent?.replaceAll("\u00a0", " ");
+  expect(said).toContain("700,00 TL borç gecikmiş 300,00 TL");
+  expect(said).toContain("3 gün");
 }, 60_000);
 
 test("a package is sold on one screen, its contract shown before the payment", async () => {

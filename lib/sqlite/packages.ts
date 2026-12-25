@@ -5,7 +5,7 @@ import type { Store } from "@handijitcom/data/sqlite";
 import { allocate, unitPrice } from "@handijitcom/decimal";
 import type { Kurus, Qty4 } from "@handijitcom/decimal";
 import type { PlanLine } from "@handijitcom/domain-billing-schedule";
-import type { AccountId } from "@handijitcom/domain-party";
+import type { AccountId, DuePart } from "@handijitcom/domain-party";
 import {
   ENDING_DAYS,
   ENDING_SESSIONS,
@@ -112,6 +112,14 @@ type Packages = {
   readonly agreed: (row: PackageRow) => readonly PlanLine[];
   /** Lays the agreed instalments over what the receipt left unpaid. */
   readonly layOut: (packageId: string, unpaid: number) => void;
+  /**
+   * The days a package's debt of `amount` is due in: its instalments, and what is owed over them (a
+   * down payment taken back) with the first. None without instalments, or for a debt less than them.
+   */
+  readonly partsOf: (
+    packageId: string,
+    amount: number
+  ) => readonly [DuePart, ...DuePart[]] | null;
   /** The receipt a package was sold with; none for one sold before the program. */
   readonly receiptOf: (packageId: string) => string | null;
   /** Writes the receipt it is sold with. */
@@ -418,6 +426,23 @@ const createPackages = (world: SalonWorld): Packages => {
     table.update(packageId, row.version, { billingschedule_plan_id: id });
   };
 
+  const partsOf: Packages["partsOf"] = (packageId, amount) => {
+    const plan = need(packageId).billingschedule_plan_id;
+    if (plan === null) return null;
+    const { lines, total } = billingSchedule.getPlanStanding(plan as never, {
+      asOf: clock.today(),
+    });
+    if (amount < total) return null;
+    const [first, ...others] = lines.map((line) => ({
+      dueOn: line.effectiveDueDate,
+      amount: line.amount,
+    })) as [DuePart, ...DuePart[]];
+    return [
+      { ...first, amount: (first.amount + amount - total) as Kurus },
+      ...others,
+    ];
+  };
+
   const receiptOf: Packages["receiptOf"] = (packageId) =>
     (
       db
@@ -524,6 +549,7 @@ const createPackages = (world: SalonWorld): Packages => {
     giveBack,
     linesOf,
     need,
+    partsOf,
     receiptOf,
     soldOn,
     refresh,

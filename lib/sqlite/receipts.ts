@@ -201,7 +201,11 @@ type Receipts = {
     movement: Movement,
     reason: string
   ) => readonly Movement[];
-  readonly dueByPlan: (clientId: string | null) => void;
+  /**
+   * Once in a file: the packages sold before 1.1.2 have their next instalment's day on the whole
+   * debt. It takes all of them; a day the user gave stays.
+   */
+  readonly writeInstalments: () => void;
   /** The package a receipt sells; null for any other receipt. */
   readonly packageOf: (receiptId: string) => string | null;
   readonly spendDeposit: (
@@ -819,6 +823,13 @@ const createReceipts = (
     ledger.settle(accountId);
   };
 
+  const isInParts = (movementId: string): boolean =>
+    data.db
+      .prepare(
+        "SELECT 1 FROM party_item_due WHERE movement_id = ? AND deleted_at IS NULL AND parts IS NOT NULL"
+      )
+      .get(movementId) !== undefined;
+
   /**
    * Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. A
    * change is written on its own day, so the days before keep what was owed; the debt counts from
@@ -835,6 +846,7 @@ const createReceipts = (
       (sum, refund) => sum + refund.credit_amount,
       0
     );
+    const packageId = packageOf(receiptId);
     const debt = {
       accountId,
       sourceType: SALON_RECORD_TYPES.receipt,
@@ -842,13 +854,23 @@ const createReceipts = (
       amount: (receipt.credit_amount - forgiven) as Kurus,
       reference: number as string,
     };
-    const isNew = debt.amount > 0 && ledger.findSourceDebt(debt) === null;
+    const current = ledger.findSourceDebt(debt);
+    const isNew = debt.amount > 0 && current === null;
+    // A package's debt is due in its instalments, until the user gives it a day.
+    const dueParts =
+      packageId !== null && (current === null || isInParts(current.id))
+        ? packages.partsOf(packageId, debt.amount)
+        : null;
     if (!isNew || date === today) {
       ledger.setSourceDebt({
         ...debt,
         date,
         reversedOn: today,
-        ...(dueOn === undefined ? {} : { dueOn }),
+        ...(dueParts === null
+          ? dueOn === undefined
+            ? {}
+            : { dueOn }
+          : { dueParts }),
       });
       return;
     }
@@ -859,36 +881,36 @@ const createReceipts = (
       date: today,
       countsFrom: date,
     });
-    if (typeof dueOn === "string") ledger.setDue({ movementId, dueOn });
+    if (dueParts !== null) ledger.setDue({ movementId, parts: dueParts });
+    else if (typeof dueOn === "string") ledger.setDue({ movementId, dueOn });
     ledger.settle(accountId);
   };
 
-  /** The debt of a client's packages is due on the day of the first instalment still open. */
-  const dueByPlan = (clientId: string | null): void => {
-    if (clientId === null) return;
-    for (const row of packages.table.list({
-      where:
-        "client_id = ? AND status = 'active' AND billingschedule_plan_id IS NOT NULL",
-      params: [clientId],
-    })) {
-      const receiptId = packages.receiptOf(row["id"] as string) as string;
-      const receipt = need(receiptId);
-      const debt = account
-        .openDebts(accountOf(receipt) as string)
-        .find((each) => each.receipt === receiptId);
-      const { next } = billingSchedule.getPlanStanding(
-        row["billingschedule_plan_id"] as never,
-        { asOf: clock.today() }
-      );
-      if (
-        debt !== undefined &&
-        next !== null &&
-        debt.dueOn !== next.effectiveDueDate
+  const writeInstalments: Receipts["writeInstalments"] = () => {
+    for (const { movement, amount, dueOn, packageId, plan } of data.db
+      .prepare(
+        `SELECT m.id AS movement, m.amount AS amount, d.due_on AS dueOn, k.id AS packageId,
+           k.billingschedule_plan_id AS plan
+         FROM salon_package k JOIN party_movement m
+           ON m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = k.sale_receipt_id
+         JOIN party_open_item o ON o.movement_id = m.id AND o.side = 'debit'
+         JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL AND d.parts IS NULL
+         WHERE k.status = 'active' AND k.deleted_at IS NULL
+           AND k.billingschedule_plan_id IS NOT NULL`
       )
-        ledger.setDue({
-          movementId: debt.movement as MovementId,
-          dueOn: next.effectiveDueDate,
-        });
+      .all() as {
+      movement: MovementId;
+      amount: number;
+      dueOn: string;
+      packageId: string;
+      plan: string;
+    }[]) {
+      const { next } = billingSchedule.getPlanStanding(plan as never, {
+        asOf: clock.today(),
+      });
+      const parts = packages.partsOf(packageId, amount);
+      if (parts !== null && next?.effectiveDueDate === dueOn)
+        ledger.setDue({ movementId: movement, parts });
     }
   };
 
@@ -1015,10 +1037,9 @@ const createReceipts = (
       status: "closed",
       credit_amount: credit,
     });
-    postDebt(receipt.id, credit > 0 ? paying.dueOn : null);
     const packageId = packageOf(receipt.id);
     if (packageId !== null) packages.layOut(packageId, credit);
-    dueByPlan(receipt.client_id);
+    postDebt(receipt.id, credit > 0 ? paying.dueOn : null);
     for (const { staff, amount, method } of paying.tips) {
       const movement = receive("tip", method, amount, source, of);
       const tip = tips.insert({
@@ -1157,7 +1178,6 @@ const createReceipts = (
       credit_amount: receipt.credit_amount + movement.amount,
     });
     postDebt(receipt.id);
-    dueByPlan(receipt.client_id);
     return back;
   };
 
@@ -1234,6 +1254,7 @@ const createReceipts = (
   );
 
   return {
+    writeInstalments,
     accountOf,
     addLine,
     cancelInvoice,
@@ -1244,7 +1265,6 @@ const createReceipts = (
     depositsOf,
     discount,
     documentOf,
-    dueByPlan,
     packageOf,
     openFor,
     useSession,

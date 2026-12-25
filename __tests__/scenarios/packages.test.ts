@@ -68,6 +68,41 @@ const visit = (salon: Salon, client: Row, service: Row, day = 22) => {
   return id;
 };
 
+/**
+ * What a client owes and how much of it is late: the client's page, Borçlular (Bugün reads the same
+ * list) and the debtors report, spread there over its columns of days, say one amount.
+ */
+const lateOf = (salon: Salon, client: Row): readonly [number, number] => {
+  const { balance, overdueAmount } = salon.account(client);
+  const { rows } = salon.call<{ rows: Row[] }>("party.account.debtors", {
+    overdue: true,
+  });
+  expect(
+    rows.find((row) => row["client"] === client.id)?.["overdueAmount"] ?? 0
+  ).toBe(overdueAmount);
+  const report = salon.call<{ rows: { values: Record<string, unknown> }[] }>(
+    "dashboard.report.page",
+    { id: "debtors", request: {} }
+  );
+  const line = report.rows.find(
+    ({ values }) => values["name"] === client["name"]
+  );
+  const aged = Object.entries(line?.values ?? {})
+    .filter(([key]) => key.startsWith("late_"))
+    .reduce((sum, [, amount]) => sum + (amount as number), 0);
+  expect(aged).toBe(overdueAmount);
+  return [balance, overdueAmount];
+};
+/** The day the user writes on a client's one open debt. */
+const dueOn = (salon: Salon, client: Row, day: string): void => {
+  const [debt] = salon.account(client).debts;
+  salon.call("party.account.due", {
+    client: client.id,
+    movement: debt!["movement"],
+    dueOn: day,
+  });
+};
+
 describe("packages (S03)", () => {
   it("count a session used after midnight on the new day", () => {
     const salon = openSalon();
@@ -201,6 +236,124 @@ describe("packages (S03)", () => {
     expect(call("dashboard.today")).toMatchObject({
       installments: { near: 0, late: 1, lateAmount: tl(3000) },
     });
+  });
+
+  it("are late one by one, the same on every screen", () => {
+    const salon = soldSix();
+    const { call, days, derya, pay, sold } = salon;
+    pay(sold.receipt, 3000);
+    const status = () => salon.get("billing.receipt", sold.receipt)["status"];
+    expect(lateOf(salon, derya)).toEqual([tl(9000), 0]);
+    expect(status()).toBe("credit");
+    days(38);
+    expect(lateOf(salon, derya)).toEqual([tl(9000), tl(3000)]);
+    expect(status()).toBe("overdue");
+    // An instalment paid in part, then whole: the next one's day has not come.
+    const collect = (lira: number) =>
+      call<{ movement: string }>("billing.collect", {
+        client: derya.id,
+        amount: tl(lira),
+        method: "cash",
+      });
+    collect(1000);
+    expect(lateOf(salon, derya)).toEqual([tl(8000), tl(2000)]);
+    collect(2000);
+    expect(lateOf(salon, derya)).toEqual([tl(6000), 0]);
+    expect(salon.account(derya).dueDate).toBe("2027-02-22");
+    expect(status()).toBe("credit");
+    // Another debt, late as a whole beside it.
+    const cut = salon.receipt(derya, [salon.service("Kesim", 500)]);
+    pay(cut, 0, { dueOn: "2027-01-31" });
+    days(3);
+    expect(lateOf(salon, derya)).toEqual([tl(6500), tl(500)]);
+    days(90);
+    expect(lateOf(salon, derya)).toEqual([tl(6500), tl(6500)]);
+  });
+
+  it("have a down payment taken back with the first of them", () => {
+    const salon = soldSix();
+    const { call, days, derya, pay, sold } = salon;
+    pay(sold.receipt, 3000);
+    const [payment] = salon.detail(sold.receipt).payments;
+    call("billing.collect.reverse", {
+      movement: payment!["id"],
+      reason: "Yanlış",
+    });
+    expect(lateOf(salon, derya)).toEqual([tl(12_000), 0]);
+    days(38);
+    expect(lateOf(salon, derya)).toEqual([tl(12_000), tl(6000)]);
+    const { installments } = salon.packageOf(sold.id);
+    expect(installments.map(({ open }) => open)).toEqual([
+      tl(3000),
+      tl(3000),
+      tl(3000),
+    ]);
+  });
+
+  it("lose what a refund takes off the debt from the last of them", () => {
+    const salon = soldSix();
+    const { call, days, derya, pay, sold } = salon;
+    pay(sold.receipt, 3000);
+    // Five of the six are used: one of 2.000 goes back.
+    for (let index = 0; index < 5; index += 1)
+      visit(salon, derya, salon.laser, 22 + index);
+    call("packages.refund", {
+      package: sold.id,
+      method: "cash",
+      reason: "Taşınıyor",
+    });
+    days(38);
+    expect(lateOf(salon, derya)).toEqual([tl(7000), tl(3000)]);
+    days(62);
+    expect(lateOf(salon, derya)).toEqual([tl(7000), tl(7000)]);
+  });
+
+  it("give way to a day the user gave the whole debt", () => {
+    const salon = soldSix();
+    const { days, derya, pay, sold } = salon;
+    pay(sold.receipt, 3000);
+    dueOn(salon, derya, "2026-12-30");
+    days(10);
+    expect(lateOf(salon, derya)).toEqual([tl(9000), tl(9000)]);
+    // It stays when a payment is taken back.
+    const [payment] = salon.detail(sold.receipt).payments;
+    salon.call("billing.collect.reverse", {
+      movement: payment!["id"],
+      reason: "Yanlış",
+    });
+    expect(lateOf(salon, derya)).toEqual([tl(12_000), tl(12_000)]);
+  });
+
+  it("are written once on the debts of a file made before 1.1.2", () => {
+    const salon = soldSix();
+    const { days, derya, pay, sold } = salon;
+    pay(sold.receipt, 3000);
+    // As 1.1.1 left them: the next instalment's day on the whole debt; the user's own on another.
+    const ayse = salon.client("Ayşe Kaya");
+    const hers = salon.sell({
+      client: ayse.id,
+      name: "3 seans",
+      lines: [{ service: salon.laser.id, sessions: 3 }],
+      amount: tl(6000),
+      expiresOn: null,
+      plan: { downPayment: 0, count: 3, firstDue: "2027-01-22" },
+    });
+    pay(hers.receipt, 0);
+    dueOn(salon, derya, "2027-01-22");
+    dueOn(salon, ayse, "2027-01-25");
+    salon
+      .engine()
+      .data.db.prepare("DELETE FROM salon_setting WHERE key = ?")
+      .run("packages.instalmentsWritten");
+    salon.restart();
+    days(38);
+    expect(lateOf(salon, derya)).toEqual([tl(9000), tl(3000)]);
+    expect(lateOf(salon, ayse)).toEqual([tl(6000), tl(6000)]);
+    // Never again: a day given since then is the user's, the first instalment's too.
+    dueOn(salon, derya, "2027-02-22");
+    salon.restart();
+    days(30);
+    expect(lateOf(salon, derya)).toEqual([tl(9000), tl(9000)]);
   });
 
   it("come from a ready package, and one sold before the program from the user", () => {

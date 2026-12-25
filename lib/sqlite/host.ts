@@ -46,7 +46,7 @@ import { createPackages } from "./packages";
 import { createReceipts } from "./receipts";
 import { ENGINE } from "./schema";
 import { createStaffLedger } from "./staff-account";
-import { createWorld } from "./world";
+import { createWorld, INSTALMENTS_SETTING } from "./world";
 import type { SalonWorld } from "./world";
 
 type SalonDataHostOptions = {
@@ -109,6 +109,11 @@ const createSalonDataHost = ({
         account,
         appointments,
         packages,
+      });
+      engine.context.transaction(() => {
+        if (world.settings.entry(INSTALMENTS_SETTING).version !== null) return;
+        receipts.writeInstalments();
+        world.settings.save(INSTALMENTS_SETTING, true);
       });
       const leads = createLeads(world, appointments);
       const followups = createFollowups(world);

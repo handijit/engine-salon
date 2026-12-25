@@ -1,3 +1,4 @@
+import { duePartsSql } from "@handijitcom/domain-party";
 import type { AccountId } from "@handijitcom/domain-party";
 import { newId, searchText, searchWords } from "@handijitcom/data";
 import { getIsoWeekday } from "@handijitcom/date";
@@ -42,12 +43,15 @@ import { SALON_TABLE } from "../schema";
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
 const method = z.enum(PAY_METHODS);
 
-/** A sale's debt on the ledger as a column of the open one. */
-const debtSql = (column: string): string => `(SELECT ${column}
-  FROM party_movement m JOIN party_open_item o ON o.movement_id = m.id
-  LEFT JOIN party_item_due u ON u.movement_id = m.id AND u.deleted_at IS NULL
-  WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = t.id AND m.side = 'debit')`;
-const OPEN_DEBT = `COALESCE(${debtSql("o.open_amount")}, 0)`;
+const PART = duePartsSql("agreed");
+/** A sale's open debt on the ledger. */
+const DEBT = `FROM party_movement m JOIN party_open_item o ON o.movement_id = m.id`;
+const OF_SALE = `m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = t.id AND m.side = 'debit'`;
+const OPEN_DEBT = `COALESCE((SELECT o.open_amount ${DEBT} WHERE ${OF_SALE}), 0)`;
+/** Some of a sale's debt is past its day: of a package's, an instalment. */
+const lateSql = (today: string): string => `EXISTS (SELECT 1 ${DEBT}
+  LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL ${PART.join}
+  WHERE ${OF_SALE} AND ${PART.open} > 0 AND ${PART.day} < '${today}')`;
 
 /** The rows of services or products still sold, by name. */
 const soldRows = (
@@ -119,7 +123,7 @@ const receiptRecord = (
     WHEN t.status = 'open' THEN 'open'
     WHEN t.kind = 'refund' THEN 'refund'
     WHEN ${OPEN_DEBT} = 0 THEN 'paid'
-    WHEN ${debtSql("u.due_on")} < '${clock.today()}' THEN 'overdue'
+    WHEN ${lateSql(clock.today())} THEN 'overdue'
     ELSE 'credit' END`;
   const record = tableRecord(data, {
     table: SALON_TABLE.receipt,
@@ -207,16 +211,6 @@ const billingModule = (
 
   const clientOf = (clientId: string): RecordServiceRow =>
     needClient(world, clientId);
-  /** The clients of an account: none when the card is gone. */
-  const clientsOfAccount = (accountId: string): readonly string[] =>
-    (
-      db
-        .prepare(
-          `SELECT c.id AS id FROM salon_client c JOIN party_account a ON a.contact_id = c.contact_id
-           WHERE a.id = ? AND c.deleted_at IS NULL`
-        )
-        .all(accountId) as { id: string }[]
-    ).map((row) => row.id);
   const staffName = (staffId: string | null): string | null =>
     staffId === null
       ? null
@@ -756,7 +750,6 @@ const billingModule = (
             method: how,
             allocate: "oldest",
           });
-          receipts.dueByPlan(client);
           return collected(cash.sourceId);
         },
       }),
@@ -788,10 +781,6 @@ const billingModule = (
               : deposit === undefined
                 ? treasury.takeBack(movement.id, { reason: why })
                 : returnDeposit(needDeposit(deposit["id"] as string), why);
-          if (movement.partyAccountId !== null)
-            clientsOfAccount(movement.partyAccountId).forEach(
-              receipts.dueByPlan
-            );
           // A payment of a closed day goes back with a receipt of its own.
           for (const row of back)
             if (row.number !== null)

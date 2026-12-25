@@ -6,6 +6,14 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-26
+
+### Fixed
+
+- A package sold by instalments is late by its late instalments alone, on every screen and in the debtors report. Its
+  debt had the day of the next instalment as a whole; it is due in its instalments now (domain-party 1.25), and a day
+  the user gives the debt takes their place. A file made before has them written once, when it is opened.
+
 ## [1.1.1] - 2026-12-26
 
 ### Changed

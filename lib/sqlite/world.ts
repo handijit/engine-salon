@@ -72,6 +72,9 @@ type SalonWorld = EngineWorld & {
   readonly record: (id: string) => RecordService;
 };
 
+/** The debts of the packages sold before 1.1.2 were given their instalments (once in a file). */
+const INSTALMENTS_SETTING = "packages.instalmentsWritten";
+
 /**
  * One open file's services, made once and handed to every module: engine-kit's world, the
  * company's clock, the settings and the outputs. A module adds the domain services it owns.
@@ -94,7 +97,11 @@ const createWorld = (
   const clock = createCompanyClock(data);
   const settings = createSettingStore(data, {
     table: SETTING_TABLE,
-    defaults: { [SETUP_SETTING]: [], ...base.settings },
+    defaults: {
+      [SETUP_SETTING]: [],
+      [INSTALMENTS_SETTING]: false,
+      ...base.settings,
+    },
   });
   // The words are read at every use: the file learns what it is after it was opened.
   const now = (): SalonProgramDefinition =>
@@ -155,4 +162,4 @@ const createWorld = (
 };
 
 export type { SalonWorld, WorldOptions };
-export { createWorld };
+export { createWorld, INSTALMENTS_SETTING };
