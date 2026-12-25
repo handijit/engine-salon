@@ -365,6 +365,21 @@ describe("S19: what is left unpaid", () => {
   });
 });
 
+it("owes for a receipt closed the next day from the day it was opened on, due as it says", () => {
+  const salon = openSalon();
+  const veli = salon.client("Veli Can");
+  const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
+  salon.days(1);
+  salon.call("billing.receipt.pay", {
+    receipt: id,
+    payments: [{ method: "cash", amount: tl(100) }],
+    dueOn: "2027-01-10",
+  });
+  expect(salon.account(veli).debts).toMatchObject([
+    { date: DAY, open: tl(300), dueOn: "2027-01-10" },
+  ]);
+});
+
 describe("money taken back", () => {
   it("is owed again: a receipt's payment, a collection, and a tip is its staff's no more", () => {
     const salon = openSalon();

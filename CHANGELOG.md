@@ -47,12 +47,14 @@ All notable changes to this package are documented here. The format follows
   person's account keeps the tip and has "Bahşiş geri alındı" on the later day, and the till's day end takes it off. A month's
   prim by what was collected keeps a payment taken back after it; the next month takes it off.
 - A sale's debt that changes later is written on the day of the change: the days before keep what was owed, the debt its
-  first day and its due day. A debt begins on the day its receipt is closed, also when that was opened the day before, or on
-  the day its payment was taken back.
+  first day and its due day. So is one first owed on a later day: of a receipt opened the day before, or whose payment
+  was taken back. "Önceki borcu" corrected later does the same, and an account's statement shows a payment taken back
+  later on both days (domain-party 1.23).
+- Borçlular always says how things stand today.
 - `goodsPaper`, `goodsSums` and `GoodsLineInput` are domain-commercial-document's; the engine exports no copy.
 - Needs app-kit ^8.22.0, ui ^4.25.0, data ^2.19.0, engine-kit ^2.28.0, domain-attachment ^2.0.0,
-  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.22.0, domain-product ^4.0.1,
-  domain-stock ^2.8.0 and domain-treasury ^3.16.0.
+  domain-billing-schedule ^1.4.0, domain-commercial-document ^2.26.0, domain-party ^1.23.0, domain-product ^4.0.1,
+  domain-stock ^2.8.1 and domain-treasury ^3.16.0.
 
 ### Fixed
 
@@ -67,7 +69,8 @@ All notable changes to this package are documented here. The format follows
   there is not dropped without a question.
 - A visit of ten minutes shows its line whole in the calendar.
 - The used materials, the deliveries, the follow-ups, a refund's part of a prim, a client looked for by phone and the count of new
-  applications read an index, not the whole table.
+  applications read an index, not the whole table. A month of the calendar reads the alerts of the clients who
+  have one.
 
 ## [1.0.6] - 2026-12-24
 

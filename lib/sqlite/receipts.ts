@@ -821,34 +821,46 @@ const createReceipts = (
 
   /**
    * Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. A
-   * change is written on its own day, so the days before keep what was owed; the debt still counts
-   * from its first day. A debt begins on the day it is first owed: the day the receipt is closed,
-   * opened the evening before or not, or the day its payment was taken back.
+   * change is written on its own day, so the days before keep what was owed; the debt counts from
+   * the sale's day all along. So does one that is first owed on a later day: of a receipt opened the
+   * evening before, or whose payment was taken back.
    */
   const postDebt = (receiptId: string, dueOn?: string | null): void => {
     const receipt = need(receiptId);
     const accountId = accountOf(receipt);
     if (accountId === null) return;
-    const document = documentOf(receipt);
-    const source = {
-      accountId,
-      sourceType: SALON_RECORD_TYPES.receipt,
-      sourceId: receiptId,
-    };
-    const owed = ledger.findSourceDebt(source);
+    const { date, number } = documentOf(receipt);
     const today = clock.today();
     const forgiven = refundsOf(receiptId).reduce(
       (sum, refund) => sum + refund.credit_amount,
       0
     );
-    ledger.setSourceDebt({
-      ...source,
+    const debt = {
+      accountId,
+      sourceType: SALON_RECORD_TYPES.receipt,
+      sourceId: receiptId,
       amount: (receipt.credit_amount - forgiven) as Kurus,
-      date: owed === null ? today : (owed.countsFrom ?? owed.date),
-      reversedOn: today,
-      reference: document.number as string,
-      ...(dueOn === undefined ? {} : { dueOn }),
+      reference: number as string,
+    };
+    const isNew = debt.amount > 0 && ledger.findSourceDebt(debt) === null;
+    if (!isNew || date === today) {
+      ledger.setSourceDebt({
+        ...debt,
+        date,
+        reversedOn: today,
+        ...(dueOn === undefined ? {} : { dueOn }),
+      });
+      return;
+    }
+    const { id: movementId } = ledger.post({
+      ...debt,
+      kind: "charge",
+      side: "debit",
+      date: today,
+      countsFrom: date,
     });
+    if (typeof dueOn === "string") ledger.setDue({ movementId, dueOn });
+    ledger.settle(accountId);
   };
 
   /** The debt of a client's packages is due on the day of the first instalment still open. */

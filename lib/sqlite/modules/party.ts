@@ -214,26 +214,33 @@ const partyModule = (
   const contactOf = (clientId: string): ContactId =>
     need(clientId)["contact_id"] as ContactId;
 
+  const openAlert = data.db.prepare(
+    `SELECT 1 FROM salon_client_alert
+     WHERE client_id = ? AND closed_at IS NULL AND deleted_at IS NULL LIMIT 1`
+  );
   /** What must be known of a client: their open alerts and what the other modules tell. */
   const alertsOf = (clientId: string): readonly ClientAlert[] => [
-    ...world
-      .record(ALERT.id)
-      .list({
-        search: "",
-        filters: { client: [clientId], open: true },
-        sort: { field: "opened_on", direction: "desc" },
-        offset: 0,
-        limit: 100,
-      })
-      .rows.map((row) => ({
-        id: row.id,
-        kind: world.record("alert_kind").get(row["alert_kind"] as string)?.[
-          "label"
-        ] as string,
-        body: row["body"] as string,
-        requiresAck: row["requires_ack"] as boolean,
-        openedOn: row["opened_on"] as string,
-      })),
+    // Most clients have none: the calendar asks for every appointment of a month.
+    ...(openAlert.get(clientId) === undefined
+      ? []
+      : world
+          .record(ALERT.id)
+          .list({
+            search: "",
+            filters: { client: [clientId], open: true },
+            sort: { field: "opened_on", direction: "desc" },
+            offset: 0,
+            limit: 100,
+          })
+          .rows.map((row) => ({
+            id: row.id,
+            kind: world.record("alert_kind").get(row["alert_kind"] as string)?.[
+              "label"
+            ] as string,
+            body: row["body"] as string,
+            requiresAck: row["requires_ack"] as boolean,
+            openedOn: row["opened_on"] as string,
+          }))),
     ...hooks.alertSources.flatMap((source) => source(clientId)),
   ];
 

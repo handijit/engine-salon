@@ -1,6 +1,6 @@
 import { createStore } from "@handijitcom/data/sqlite";
 import { addDays, daysBetween, getIsoWeekday } from "@handijitcom/date";
-import type { StaffAccount } from "@handijitcom/domain-employee";
+import type { LedgerEntry, StaffAccount } from "@handijitcom/domain-employee";
 import { createStaffAccount } from "@handijitcom/domain-employee/sqlite";
 import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 
@@ -76,8 +76,8 @@ const createStaffLedger = (world: SalonWorld): StaffLedger => {
     const today = clock.today();
     if (amount < 0) {
       // Taken back on a later day, it stays on its own and comes off on this one.
-      if (employee.ledger.bySource(source, tipId)?.date === today)
-        account.unpost(source, tipId);
+      const { date } = employee.ledger.bySource(source, tipId) as LedgerEntry;
+      if (date === today) account.unpost(source, tipId);
       else
         account.post({
           staffId,

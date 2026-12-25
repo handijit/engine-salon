@@ -387,6 +387,11 @@ describe("the reports", () => {
     expect(amounts("performance", LATER, "tips")).toEqual([-tl(30)]);
     expect(owed("2026-12-24")).toBe(tl(200));
     expect(owed(LATER)).toBe(tl(700));
+    // The debt the payment leaves is owed from the sale's day on.
+    expect(salon.account(derya).debts).toHaveLength(2);
+    expect(new Set(salon.account(derya).debts.map(({ date }) => date))).toEqual(
+      new Set([TODAY])
+    );
     expect(account()).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ date: LATER, signed: -tl(30) }),
