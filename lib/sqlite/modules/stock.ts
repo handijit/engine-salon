@@ -79,7 +79,7 @@ const stockModule = (
            EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id) AS isBack
          FROM stock_movement m JOIN product_variant v ON v.id = m.variant_id
          JOIN product_product p ON p.id = v.product_id
-         LEFT JOIN salon_goods_line g ON g.stock_movement_id = m.id
+         LEFT JOIN salon_goods_line g ON g.stock_movement_id = m.id AND g.deleted_at IS NULL
          WHERE m.source_type = '${GOODS}' AND m.source_id = ? AND m.reverses_id IS NULL
          ORDER BY m.created_at, m.id`
         )
@@ -127,7 +127,7 @@ const stockModule = (
         `SELECT m.unit_cost AS cost, g.unit_price AS price, v.product_id AS product
          FROM stock_movement m
          JOIN product_variant v ON v.id = m.variant_id
-         LEFT JOIN salon_goods_line g ON g.stock_movement_id = m.id
+         LEFT JOIN salon_goods_line g ON g.stock_movement_id = m.id AND g.deleted_at IS NULL
          WHERE m.variant_id = ? AND m.source_type = '${GOODS}' AND m.reverses_id IS NULL
            AND m.unit_cost IS NOT NULL
            AND NOT EXISTS (SELECT 1 FROM stock_movement b WHERE b.reverses_id = m.id)

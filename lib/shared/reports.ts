@@ -4,7 +4,7 @@ import type { ReportDefinition, ReportGroup } from "@handijitcom/report";
 
 import { hours, missed, occupancy } from "./reports/calendar";
 import { alerts, followups, leads, packages } from "./reports/care";
-import { groupFilter, staffFilter } from "./reports/common";
+import { groupFilter, staffFilter, TIP_ROWS } from "./reports/common";
 import type { Term } from "./reports/common";
 import { materials, performance, profit, stock } from "./reports/work";
 
@@ -97,13 +97,11 @@ const tips = (term: Term): ReportDefinition => ({
   title: "Bahşiş",
   description: "Toplanan bahşişler ve kime yazıldığı; ciroya girmez.",
   keywords: "bahşiş tip",
-  source: `SELECT p.id AS id, m.date AS date, d.number AS number,
+  source: `SELECT p.id AS id, p.date AS date, d.number AS number,
       COALESCE(e.name, 'Havuzda') AS staff, p.amount AS amount
-    FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
-    JOIN salon_receipt r ON r.id = p.receipt_id
+    FROM ${TIP_ROWS} p JOIN salon_receipt r ON r.id = p.receipt_id
     JOIN commercialdocument_document d ON d.id = r.document_id
-    LEFT JOIN employee_staff e ON e.id = p.staff_id
-    WHERE p.deleted_at IS NULL AND p.reversed_by IS NULL`,
+    LEFT JOIN employee_staff e ON e.id = p.staff_id`,
   rowKey: "id",
   columns: [
     { key: "date", label: "Tarih", kind: "date", sort: true },

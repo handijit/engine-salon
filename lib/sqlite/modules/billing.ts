@@ -491,9 +491,12 @@ const billingModule = (
       {
         label: "Bahşiş (ciroya girmez)",
         amount: daySum(
-          `SELECT COALESCE(SUM(p.amount), 0) AS amount FROM salon_tip p
-           JOIN treasury_movement m ON m.id = p.treasury_movement_id
-           WHERE m.date >= substr(?1, 1, 10) AND m.created_at > ?1 AND p.reversed_by IS NULL AND p.deleted_at IS NULL`,
+          // One taken back since the count is off it, whichever day it was taken on.
+          `SELECT COALESCE(SUM(CASE WHEN m.date >= substr(?1, 1, 10) AND m.created_at > ?1 THEN p.amount ELSE 0 END), 0)
+             - COALESCE(SUM(CASE WHEN b.date >= substr(?1, 1, 10) AND b.created_at > ?1 THEN p.amount ELSE 0 END), 0) AS amount
+           FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
+           LEFT JOIN treasury_movement b ON b.id = p.reversed_by
+           WHERE p.deleted_at IS NULL AND (p.reversed_by IS NULL OR b.id IS NOT NULL)`,
           since
         ),
       },
@@ -507,7 +510,7 @@ const billingModule = (
           since
         ),
       },
-    ].filter((line) => line.amount > 0);
+    ].filter((line) => line.amount !== 0);
   const readSession = () => {
     const today = clock.today();
     const till = treasury.accountFor({ method: "cash" });

@@ -136,7 +136,8 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       db
         .prepare(
           `SELECT s.id AS id FROM salon_client s JOIN party_contact c ON c.id = s.contact_id
-           WHERE s.deleted_at IS NULL AND c.phone_e164 = ? ORDER BY s.created_at LIMIT 1`
+           WHERE s.deleted_at IS NULL AND c.phone_e164 = ?
+             AND c.phone_e164 <> '' AND c.deleted_at IS NULL ORDER BY s.created_at LIMIT 1`
         )
         .get(phone) as { id: string } | undefined
     )?.id ?? null;

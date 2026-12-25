@@ -89,7 +89,6 @@ it.runIf(process.env["VOLUME"] === "1")(
           });
       }
     });
-    db.exec("ANALYZE");
 
     if (process.env["VOLUME_COPY"] !== undefined)
       db.prepare("VACUUM INTO ?").run(process.env["VOLUME_COPY"]);

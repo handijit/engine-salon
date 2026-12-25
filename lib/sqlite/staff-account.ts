@@ -72,14 +72,29 @@ const createStaffLedger = (world: SalonWorld): StaffLedger => {
   });
 
   hooks.events.on("salon.tip.posted", ({ tipId, staffId, amount }) => {
-    if (amount < 0) account.unpost(SALON_RECORD_TYPES.tip, tipId);
-    else
+    const source = SALON_RECORD_TYPES.tip;
+    const today = clock.today();
+    if (amount < 0) {
+      // Taken back on a later day, it stays on its own and comes off on this one.
+      if (employee.ledger.bySource(source, tipId)?.date === today)
+        account.unpost(source, tipId);
+      else
+        account.post({
+          staffId,
+          kind: "adjustment",
+          date: today,
+          amount,
+          description: "Bahşiş geri alındı",
+          sourceType: source,
+          sourceId: `${tipId}:back`,
+        });
+    } else
       account.post({
         staffId,
         kind: "tip",
-        date: clock.today(),
+        date: today,
         amount,
-        sourceType: SALON_RECORD_TYPES.tip,
+        sourceType: source,
         sourceId: tipId,
       });
   });

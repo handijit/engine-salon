@@ -182,14 +182,17 @@ const createCommission = (
     `SELECT l.id AS id, d.date AS date, n.quantity AS taken, o.quantity AS "of",
        x.id AS line
      FROM salon_receipt r JOIN commercialdocument_document d ON d.id = r.document_id
-     JOIN salon_receipt_line l ON l.receipt_id = r.id
+     JOIN salon_receipt_line l ON l.receipt_id = r.id AND l.deleted_at IS NULL
      JOIN commercialdocument_line n ON n.id = l.document_line_id
      JOIN commercialdocument_line o ON o.id = n.source_line_id
-     JOIN salon_receipt_line x ON x.document_line_id = o.id
-     WHERE r.kind = 'refund' AND d.date BETWEEN ? AND ? ORDER BY d.date, l.created_at, l.id`
+     JOIN salon_receipt_line x ON x.document_line_id = o.id AND x.deleted_at IS NULL
+     WHERE r.kind = 'refund' AND r.deleted_at IS NULL AND d.date BETWEEN ? AND ? ORDER BY d.date, l.created_at, l.id`
   );
   const splitsOfLine = db.prepare(`${SPLITS} AND p.receipt_line_id = ?`);
-  /** What came in for a sale up to a day, and what its refunds had taken off it by then. */
+  /**
+   * What came in for a sale up to a day, what its refunds had taken off it by then, and what it was
+   * paid with that was taken back only after that day.
+   */
   const standing = db.prepare(
     `SELECT
        COALESCE((SELECT SUM(CASE WHEN a.reversal_of IS NULL THEN a.amount ELSE -a.amount END)
@@ -200,14 +203,19 @@ const createCommission = (
          WHERE r.refund_of_id = ?1 AND d.date <= ?2), 0) AS refunded,
        COALESCE((SELECT SUM(d.payable_amount - r.credit_amount) FROM salon_receipt r
          JOIN commercialdocument_document d ON d.id = r.document_id
-         WHERE r.refund_of_id = ?1 AND d.date <= ?2), 0) AS back`
+         WHERE r.refund_of_id = ?1 AND d.date <= ?2), 0) AS back,
+       COALESCE((SELECT SUM(m.amount) FROM treasury_movement m
+         JOIN treasury_movement b ON b.source_type = m.source_type AND b.source_id = m.source_id
+           AND (b.id = m.reversed_by OR (b.document_ref_id = m.id AND b.kind IN ('refund', 'adjustment')))
+         WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = ?1
+           AND m.kind = 'collection' AND m.reversal_of IS NULL AND b.date > ?2), 0) AS kept`
   );
   const refundedOfLine = db.prepare(
     `SELECT COALESCE(SUM(n.quantity), 0) AS quantity FROM commercialdocument_line o
-     JOIN salon_receipt_line x ON x.document_line_id = o.id
+     JOIN salon_receipt_line x ON x.document_line_id = o.id AND x.deleted_at IS NULL
      JOIN commercialdocument_line n ON n.source_line_id = o.id
-     JOIN salon_receipt_line l ON l.document_line_id = n.id
-     JOIN salon_receipt r ON r.id = l.receipt_id AND r.kind = 'refund'
+     JOIN salon_receipt_line l ON l.document_line_id = n.id AND l.deleted_at IS NULL
+     JOIN salon_receipt r ON r.id = l.receipt_id AND r.kind = 'refund' AND r.deleted_at IS NULL
      JOIN commercialdocument_document d ON d.id = r.document_id
      WHERE x.id = ? AND d.date <= ?`
   );
@@ -251,10 +259,14 @@ const createCommission = (
     row: SplitRow,
     { startsOn, endsOn }: PeriodDays
   ): WorkFact[] => {
-    const { later, refunded, back } = standing.get(row.receipt, endsOn) as {
+    const { later, refunded, back, kept } = standing.get(
+      row.receipt,
+      endsOn
+    ) as {
       later: number;
       refunded: number;
       back: number;
+      kept: number;
     };
     const { quantity } = refundedOfLine.get(row.line, endsOn) as {
       quantity: number;
@@ -265,7 +277,8 @@ const createCommission = (
     const collected =
       row.coverage === "package" || total <= 0
         ? base
-        : (base * Math.min(total, row.total - row.credit + later - back)) /
+        : (base *
+            Math.min(total, row.total - row.credit + kept + later - back)) /
           total;
     const { amount: known, lastDay } = counted.get(row.id) as {
       amount: number;

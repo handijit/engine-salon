@@ -274,3 +274,31 @@ test("a card's form keeps its VAT rate closed and says the one it takes without 
   expect(form.getByLabelText(/KDV oranı/u)).toHaveProperty("value", "");
   expect(form.getByText("Boş bırakılırsa %20, Firma ayarından.")).toBeTruthy();
 }, 60_000);
+
+test("a row stays in its place when what was written takes it out of the open filter", async () => {
+  const { salon, go } = await openProgram();
+  const oil = salon.product("Hücre serumu", 250);
+  await go({ view: "products" });
+  const pick = async (box: HTMLElement, option: string): Promise<void> => {
+    fireEvent.click(box);
+    await settle(300);
+    fireEvent.click(screen.getByRole("option", { name: option }));
+    await settle(300);
+  };
+  const filter = (): HTMLElement =>
+    screen.getByRole("combobox", { name: "Kullanım" });
+  await pick(filter(), "Satılanlar");
+  const cell = cellOf("Hücre serumu", "Kullanım");
+  fireEvent.click(cell.querySelector("[data-ui-cell-stop]") as HTMLElement);
+  await settle(300);
+  // The cell opens with its choices.
+  fireEvent.click(screen.getByRole("option", { name: "Salonda kullanılır" }));
+  await settle(300);
+  expect(salon.get("catalog.product", oil.id)).toMatchObject({
+    stock_kind: "cabin",
+  });
+  expect(cellOf("Hücre serumu", "Kullanım").textContent).toContain("Salonda");
+  await pick(filter(), "Bütün ürünler");
+  await pick(filter(), "Satılanlar");
+  expect(document.body.textContent).not.toContain("Hücre serumu");
+}, 60_000);

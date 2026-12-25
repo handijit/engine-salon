@@ -1,6 +1,12 @@
 import type { ReportDefinition } from "@handijitcom/report";
 
-import { groupFilter, MONTH_FILTER, staffFilter, valueLabel } from "./common";
+import {
+  groupFilter,
+  MONTH_FILTER,
+  staffFilter,
+  TIP_ROWS,
+  valueLabel,
+} from "./common";
 import type { Term } from "./common";
 
 /** What each person did and sold (R04): their parts of the receipts' lines, and their tips. */
@@ -22,11 +28,9 @@ const performance = (term: Term): ReportDefinition => ({
     JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
     WHERE x.deleted_at IS NULL
     UNION ALL
-    SELECT p.id, m.date, d.number, e.id, e.name, e.name_sort, 'Bahşiş', NULL, 0, 0, 0, p.amount
-    FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
-    JOIN salon_receipt r ON r.id = p.receipt_id JOIN commercialdocument_document d ON d.id = r.document_id
-    JOIN employee_staff e ON e.id = p.staff_id
-    WHERE p.deleted_at IS NULL AND p.reversed_by IS NULL`,
+    SELECT p.id, p.date, d.number, e.id, e.name, e.name_sort, 'Bahşiş', NULL, 0, 0, 0, p.amount
+    FROM ${TIP_ROWS} p JOIN salon_receipt r ON r.id = p.receipt_id JOIN commercialdocument_document d ON d.id = r.document_id
+    JOIN employee_staff e ON e.id = p.staff_id`,
   rowKey: "id",
   columns: [
     { key: "staff", label: term("staff"), kind: "text", sort: "name_sort" },
@@ -123,6 +127,16 @@ const profit = (term: Term): ReportDefinition => ({
   sort: { key: "profit", direction: "desc" },
 });
 
+/** What was used, on its day; what was given back on a later day is off again on that day. */
+const USE_ROWS = `(SELECT u.id AS id, report_day(u.created_at) AS date, u.variant_id AS variant_id,
+      u.service_id AS service_id, u.appointment_id AS appointment_id, u.qty AS qty, u.amount AS amount
+    FROM salon_material_use u LEFT JOIN stock_movement b ON b.id = u.reversed_by
+    WHERE u.deleted_at IS NULL AND (u.reversed_by IS NULL OR b.date > report_day(u.created_at))
+    UNION ALL
+    SELECT u.id || ':back', b.date, u.variant_id, u.service_id, u.appointment_id, -u.qty, -u.amount
+    FROM salon_material_use u JOIN stock_movement b ON b.id = u.reversed_by
+    WHERE u.deleted_at IS NULL AND b.date > report_day(u.created_at))`;
+
 /** What was used in the cabin and what is on the shelf (R10). */
 const materials = (term: Term): ReportDefinition => ({
   id: "materials",
@@ -131,15 +145,14 @@ const materials = (term: Term): ReportDefinition => ({
   description:
     "Hizmetlerde kullanılan ürünler; uygulama yazılınca ya da fiş kapanınca düşer.",
   keywords: "sarf malzeme kullanım maliyet stok",
-  source: `SELECT u.id AS id, report_day(u.created_at) AS date, q.name AS product,
+  source: `SELECT u.id AS id, u.date AS date, q.name AS product,
       COALESCE(w.name, '') AS service, COALESCE(s.name, '') AS client_name,
       u.qty AS quantity, u.amount AS amount
-    FROM salon_material_use u JOIN product_variant v ON v.id = u.variant_id
+    FROM ${USE_ROWS} u JOIN product_variant v ON v.id = u.variant_id
     JOIN product_product q ON q.id = v.product_id
     LEFT JOIN product_product w ON w.id = u.service_id
     LEFT JOIN salon_appointment a ON a.id = u.appointment_id
-    LEFT JOIN salon_client k ON k.id = a.client_id LEFT JOIN party_contact s ON s.id = k.contact_id
-    WHERE u.deleted_at IS NULL AND u.reversed_by IS NULL`,
+    LEFT JOIN salon_client k ON k.id = a.client_id LEFT JOIN party_contact s ON s.id = k.contact_id`,
   rowKey: "id",
   columns: [
     { key: "date", label: "Tarih", kind: "date", sort: true },

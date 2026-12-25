@@ -819,22 +819,33 @@ const createReceipts = (
     ledger.settle(accountId);
   };
 
-  /** Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. */
+  /**
+   * Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. A
+   * change is written on its own day, so the days before keep what was owed; the debt still counts
+   * from its first day. A debt begins on the day it is first owed: the day the receipt is closed,
+   * opened the evening before or not, or the day its payment was taken back.
+   */
   const postDebt = (receiptId: string, dueOn?: string | null): void => {
     const receipt = need(receiptId);
     const accountId = accountOf(receipt);
     if (accountId === null) return;
     const document = documentOf(receipt);
+    const source = {
+      accountId,
+      sourceType: SALON_RECORD_TYPES.receipt,
+      sourceId: receiptId,
+    };
+    const owed = ledger.findSourceDebt(source);
+    const today = clock.today();
     const forgiven = refundsOf(receiptId).reduce(
       (sum, refund) => sum + refund.credit_amount,
       0
     );
     ledger.setSourceDebt({
-      accountId,
-      sourceType: SALON_RECORD_TYPES.receipt,
-      sourceId: receiptId,
+      ...source,
       amount: (receipt.credit_amount - forgiven) as Kurus,
-      date: document.date,
+      date: owed === null ? today : (owed.countsFrom ?? owed.date),
+      reversedOn: today,
       reference: document.number as string,
       ...(dueOn === undefined ? {} : { dueOn }),
     });

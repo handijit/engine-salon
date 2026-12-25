@@ -8,6 +8,8 @@ import {
   DEFAULT_ALLOW,
   defineQa,
   electronHooks,
+  engineOf,
+  keepScreenList,
   runQa,
 } from "@handijitcom/qa";
 import type { QaPage } from "@handijitcom/qa";
@@ -23,6 +25,10 @@ import {
   settings,
 } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
+
+const ROOT = join(import.meta.dirname, "../..");
+const REPORTS_FOLDER = join(import.meta.dirname, "../qa-report");
+const ENGINE = engineOf(ROOT);
 
 /** qa hands its structural page; the program's page is Playwright's. */
 const asPage = (page: QaPage): Page => page as unknown as Page;
@@ -129,11 +135,13 @@ const PANELS: readonly (readonly [string, string, ...string[]])[] = [
 /** Ayarlar's closed list. */
 const SETTINGS = [
   "Firma",
+  "Belge seçenekleri",
   "Mesaj metinleri",
   "İçe ve dışa aktarma",
   "Yedekleme",
   "Örnek veri",
   "Lisans",
+  "Görünüm",
 ] as const;
 
 /** The screens that only write: their way in is greyed while the program is read-only. */
@@ -523,13 +531,14 @@ test("QA gates", async () => {
   page.setDefaultTimeout(15_000);
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
+    engine: ENGINE,
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
     routes: routes({ hasDialogs: true }),
     ...quick,
   });
   const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report"),
+    out: join(REPORTS_FOLDER, "gates"),
     checks: ["tour"],
   });
   await app.close();
@@ -547,6 +556,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
     const { app, page } = await launchHost();
     await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
     const qa = defineQa({
+      engine: ENGINE,
       app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
       allow,
       routes: group,
@@ -555,7 +565,7 @@ for (let from = 0; from < ALL.length; from += GROUP) {
       themes: ["light"],
     });
     const report = await runQa(page, qa, {
-      out: join(import.meta.dirname, `../qa-report/buttons-${from / GROUP}`),
+      out: join(REPORTS_FOLDER, `buttons-${from / GROUP}`),
       checks: ["buttons"],
     });
     await app.close();
@@ -570,6 +580,7 @@ test("QA typing", async () => {
   page.setDefaultTimeout(15_000);
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
+    engine: ENGINE,
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
     routes: ALL,
@@ -577,7 +588,7 @@ test("QA typing", async () => {
     themes: ["light"],
   });
   const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report/typing"),
+    out: join(REPORTS_FOLDER, "typing"),
     checks: ["typing"],
   });
   await app.close();
@@ -589,6 +600,7 @@ test("QA guided tours", async () => {
   const { app, page } = await launchHost();
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
   const qa = defineQa({
+    engine: ENGINE,
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
     routes: [{ name: "Bugün", open: (each) => menu(asPage(each), "Bugün") }],
@@ -601,7 +613,7 @@ test("QA guided tours", async () => {
     },
   });
   const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report/tours"),
+    out: join(REPORTS_FOLDER, "tours"),
     checks: ["tours"],
   });
   await app.close();
@@ -612,15 +624,26 @@ test("QA gates of the read-only program", async () => {
   test.setTimeout(30 * 60_000);
   const { app, page } = await launchReadOnlyHost("Demir Ticaret");
   const qa = defineQa({
+    engine: ENGINE,
     app: { name: PROGRAM.name, surface: "desktop", ...electronHooks(app) },
     allow,
     routes: routes({ hasDialogs: false }),
   });
   const report = await runQa(page, qa, {
-    out: join(import.meta.dirname, "../qa-report/read-only"),
+    out: join(REPORTS_FOLDER, "read-only"),
     // Its buttons are the shell test's: which are greyed, which stay open.
     checks: ["tour"],
   });
   await app.close();
   assertQaPassed(report);
+});
+
+// What a program of the engine only looks at: the screens this version's whole tour passed.
+test("QA screen list", () => {
+  keepScreenList({
+    reports: REPORTS_FOLDER,
+    engine: ENGINE,
+    program: PROGRAM,
+    file: join(ROOT, "qa-screens.json"),
+  });
 });

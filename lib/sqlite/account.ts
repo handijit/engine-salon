@@ -79,7 +79,8 @@ const createClientAccount = ({
           movement.sourceType === SALON_RECORD_TYPES.receipt
             ? `${program.term("receipt")} ${movement.reference}`
             : "Devir",
-        date: movement.date,
+        // One changed later is written on that day and still counts from its first.
+        date: movement.countsFrom ?? movement.date,
         open: movement.openAmount,
         dueOn,
         isOverdue: overdue,

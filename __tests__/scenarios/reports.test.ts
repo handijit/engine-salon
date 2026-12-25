@@ -1,3 +1,4 @@
+import { openItemsOnSql } from "@handijitcom/domain-party";
 import { describe, expect, it } from "vitest";
 
 import { openSalon, price, tl } from "../support/salon";
@@ -330,23 +331,67 @@ describe("the reports", () => {
       expect([day, asOf(day)]).toEqual([day, rows]);
   });
 
-  it("tell the debts as they stood on the day asked about", () => {
-    const salon = openSalon();
-    const derya = salon.client("Derya", { opening_balance: tl(1000) });
-    const owed = (day: string) =>
-      report(salon, "debtors", { filters: { as_of: day } });
-    const stood = owed("2026-12-22");
-    expect(stood).toHaveLength(1);
-    salon.days(3);
-    salon.call("billing.collect", {
-      client: derya.id,
-      amount: tl(600),
-      method: "cash",
+  // Money that came in on its day goes out on the day it was taken back; the debt with it.
+  it("tell what was taken back later on both days, and what was the same day on neither", () => {
+    const salon = day();
+    const { call, cut, derya, usta } = salon;
+    const TODAY = "2026-12-22";
+    const LATER = "2026-12-25";
+    const filters = (date: string) => ({
+      filters: { period: { from: date, to: date } },
     });
-    salon.client("Ayşe", { opening_balance: tl(250) });
-    expect(owed("2026-12-22")).toEqual(stood);
-    expect(owed("2026-12-25")).toHaveLength(2);
-    expect(owed("2026-12-25")).not.toEqual(stood);
+    const amounts = (id: string, date: string, key = "amount") =>
+      report(salon, id, filters(date))
+        .map((row) => row[key] as number)
+        .sort((a, b) => a - b);
+    const moneyOf = (receipt: string, kind: string): string =>
+      salon.detail(receipt).payments.find((row) => row["kind"] === kind)!.id;
+    const sale = (): string => {
+      const id = salon.receipt(derya, [cut]);
+      salon.pay(id, 500, {
+        tips: [{ staff: usta.id, amount: tl(30), method: "cash" }],
+      });
+      return id;
+    };
+    const owed = (day: string) =>
+      (
+        salon
+          .engine()
+          .data.db.prepare(
+            `SELECT SUM(open_amount) AS owed FROM ${openItemsOnSql("?")}`
+          )
+          .get(day) as { owed: number }
+      ).owed;
+    const reverse = (movement: string): void => {
+      call("billing.collect.reverse", { movement, reason: "Yanlış" });
+    };
+    const account = () =>
+      call<{ rows: { date: string; signed: number }[] }>("personnel.ledger", {
+        staff: usta.id,
+      }).rows;
+
+    const [kept, gone] = [sale(), sale()];
+    reverse(moneyOf(gone, "tip"));
+    expect(amounts("tips", TODAY)).toEqual([tl(30), tl(50)]);
+    const before = [owed(TODAY), report(salon, "performance", filters(TODAY))];
+    expect(owed(TODAY)).toBe(tl(200));
+
+    salon.days(3);
+    reverse(moneyOf(kept, "tip"));
+    reverse(moneyOf(kept, "collection"));
+    expect(amounts("tips", TODAY)).toEqual([tl(30), tl(50)]);
+    expect(amounts("tips", LATER)).toEqual([-tl(30)]);
+    expect([owed(TODAY), report(salon, "performance", filters(TODAY))]).toEqual(
+      before
+    );
+    expect(amounts("performance", LATER, "tips")).toEqual([-tl(30)]);
+    expect(owed("2026-12-24")).toBe(tl(200));
+    expect(owed(LATER)).toBe(tl(700));
+    expect(account()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ date: LATER, signed: -tl(30) }),
+      ])
+    );
   });
 
   it("lists the alerts, the open and the closed", () => {

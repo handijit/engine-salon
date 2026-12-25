@@ -1035,11 +1035,13 @@ const SALON_SCHEMA_V1_SQL = [
 
 /**
  * What a delivery's lines cost with their VAT, the cancelled invoices of a receipt, the used
- * materials in the order they are listed, and the columns nothing ever wrote taken off.
+ * materials in the order they are listed, a client by their contact (a removed one's too), and the
+ * columns nothing ever wrote taken off.
  */
 const SALON_SCHEMA_V2_SQL = [
   ...Object.entries(LATER_TABLES).map(([short, table]) => sqlOf(short, table)),
   "CREATE INDEX salon_material_use_live_idx ON salon_material_use (created_at) WHERE reversed_by IS NULL;",
+  "CREATE INDEX salon_client_contact_idx ON salon_client (contact_id);",
   ...Object.entries(TABLES).flatMap(([short, { columns }]) =>
     Object.entries(columns).flatMap(([column, { isDropped }]) =>
       isDropped === true

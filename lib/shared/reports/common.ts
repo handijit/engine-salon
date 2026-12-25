@@ -31,5 +31,20 @@ const MONTH_FILTER: ReportFilter = Object.freeze({
   default: "month",
 });
 
+/**
+ * The tips as a period counts them: each on its day, and one taken back on a later day off again
+ * on that day; one taken back on its own day is in neither. A pooled tip is its shares.
+ */
+const TIP_ROWS = `(SELECT p.id AS id, m.date AS date, p.receipt_id AS receipt_id, p.staff_id AS staff_id,
+      p.amount AS amount
+    FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
+    LEFT JOIN treasury_movement b ON b.id = p.reversed_by
+    WHERE p.deleted_at IS NULL AND (p.reversed_by IS NULL OR b.date > m.date)
+    UNION ALL
+    SELECT p.id || ':back', b.date, p.receipt_id, p.staff_id, -p.amount
+    FROM salon_tip p JOIN treasury_movement m ON m.id = p.treasury_movement_id
+    JOIN treasury_movement b ON b.id = p.reversed_by AND b.date > m.date
+    WHERE p.deleted_at IS NULL)`;
+
 export type { Term };
-export { groupFilter, MONTH_FILTER, staffFilter, valueLabel };
+export { groupFilter, MONTH_FILTER, staffFilter, TIP_ROWS, valueLabel };

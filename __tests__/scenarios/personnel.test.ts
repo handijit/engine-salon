@@ -367,6 +367,29 @@ describe("the commission of a month (S05)", () => {
     ]);
   });
 
+  it("keeps a month's collected prim when a payment is taken back in the next", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Usta");
+    rule(salon, { basis: "collected" });
+    const sold = salon.receipt(salon.client("Derya"), [
+      salon.service("Keratin", 3000),
+      { performer: usta.id },
+    ]);
+    salon.pay(sold, 1000);
+    const [paid] = salon.detail(sold).payments;
+    salon.days(14);
+    salon.call("billing.collect.reverse", {
+      movement: paid?.id,
+      reason: "Yanlış",
+    });
+    const december = compute(salon, "2026-12");
+    expect(paidOf(december, usta)).toBe(tl(200));
+    salon.call("commission.period.approve", versionOf(december.period));
+    expect(compute(salon, "2027-01").entries).toMatchObject([
+      { commissionAmount: -tl(200), payableAmount: 0 },
+    ]);
+  });
+
   it("leaves the material's cost out, and pays nobody who rents a chair alone", () => {
     const salon = openSalon();
     const { add, call, client, employee, get, item, pay, product, receipt } =

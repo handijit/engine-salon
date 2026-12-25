@@ -1,3 +1,5 @@
+import { openItemsOnSql } from "@handijitcom/domain-party";
+import { countedMovementSql, takesBackSql } from "@handijitcom/domain-treasury";
 import { checkWorlds, runWorld } from "@handijitcom/engine-kit/testing";
 import type { Invariant, WorldStep } from "@handijitcom/engine-kit/testing";
 import { createTestWorld } from "@handijitcom/engine-salon/testing";
@@ -26,7 +28,7 @@ type World = {
   readonly cancelReason: string;
   /** The accounts' days that were closed, as they were then (invariant 6). */
   readonly closed: Map<string, string>;
-  /** The packages report of each day as it last stood on that day. */
+  /** What the reports said of each day as it last stood on that day. */
   readonly stood: Map<string, string>;
   /** What the closings compared with the card machine. */
   readonly counted: { card: number };
@@ -498,22 +500,55 @@ const sessionTotal = (world: World, id: string): string =>
     )
   );
 
-/** The packages report asked about a day, without the names a merge changes. */
-const packagesOn = ({ host }: World, day: string): string =>
-  JSON.stringify(
-    host
-      .call<{ rows: { values: Record<string, unknown> }[] }>(
-        "dashboard.report.page",
-        {
-          id: "packages",
-          request: {
-            filters: { period: { from: null, to: null }, today: day },
-            sort: { key: "date", direction: "asc" },
-          },
-        }
-      )
-      .rows.map(({ values }) => ({ ...values, client_name: "", name_sort: "" }))
+type Rows = readonly Record<string, unknown>[];
+const reportOf = ({ host }: World, id: string, request: object): Rows =>
+  host
+    .call<{ rows: { values: Rows[number] }[] }>("dashboard.report.page", {
+      id,
+      request: { ...request, limit: 500 },
+    })
+    .rows.map(({ values }) => values);
+
+/** What the clients owed at the end of a day, by the ledger. */
+const owedOn = (world: World, day: string): number =>
+  (
+    all<{ owed: number }>(
+      world,
+      `SELECT COALESCE(SUM(CASE o.side WHEN 'debit' THEN o.open_amount ELSE -o.open_amount END), 0) AS owed
+       FROM ${openItemsOnSql(`'${day}'`)} o`
+    )[0] as { owed: number }
+  ).owed;
+
+const amountOf = (world: World, id: string, day: string): number =>
+  reportOf(world, id, { filters: { period: { from: day, to: day } } }).reduce(
+    (total, row) => total + (row["amount"] as number),
+    0
   );
+
+/** The days whose tips are not what the till's own reports would count of them. */
+const wrongTips = (world: World): string[] =>
+  all<{ day: string; amount: number }>(
+    world,
+    `SELECT m.date AS day, SUM(CASE WHEN ${countedMovementSql("m")} THEN m.amount ELSE 0 END) AS amount
+     FROM treasury_movement m LEFT JOIN treasury_movement o ON o.id = ${takesBackSql("m")}
+     WHERE COALESCE(o.kind, m.kind) = 'tip' GROUP BY m.date`
+  )
+    .filter(({ day, amount }) => amountOf(world, "tips", day) !== amount)
+    .map(({ day }) => `tips of ${day}`);
+
+/** What the reports and the ledger say of a day, without the names a merge changes. */
+const dayOf = (world: World, day: string): string =>
+  JSON.stringify({
+    packages: reportOf(world, "packages", {
+      filters: { period: { from: null, to: null }, today: day },
+      sort: { key: "date", direction: "asc" },
+    }).map((row) => ({ ...row, client_name: "", name_sort: "" })),
+    cash: amountOf(world, "cash-day", day),
+    tips: amountOf(world, "tips", day),
+    materials: amountOf(world, "materials", day),
+    // The debts less the money no debt has taken: what a merge nets is the same sum.
+    owed: owedOn(world, day),
+  });
 
 const INVARIANTS: readonly Invariant<World>[] = [
   {
@@ -699,15 +734,18 @@ const INVARIANTS: readonly Invariant<World>[] = [
   },
   {
     // The report of a past day is the report of a file whose later rows were never written.
-    name: "a past day's packages are told as they stood",
+    name: "a past day's reports stay as they stood",
     check: (world) => {
       const now = today(world);
       const days = [...world.stood.keys()];
       const isNewDay = !world.stood.has(now);
-      world.stood.set(now, packagesOn(world, now));
+      world.stood.set(now, dayOf(world, now));
       // What a day wrote is looked for in the days before it once it is over.
       return isNewDay
-        ? days.filter((day) => packagesOn(world, day) !== world.stood.get(day))
+        ? [
+            ...wrongTips(world),
+            ...days.filter((day) => dayOf(world, day) !== world.stood.get(day)),
+          ]
         : [];
     },
   },
