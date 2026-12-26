@@ -11,7 +11,7 @@ All notable changes to this package are documented here. The format follows
 ### Changed
 
 - Requires `@handijitcom/ui` 4.26.1, `@handijitcom/app-kit` 8.25.2, `@handijitcom/domain-commission` 1.6.2,
-  `@handijitcom/domain-commercial-document` 2.26.1, `@handijitcom/domain-treasury` 3.18.2 and `@handijitcom/report` 1.8.2.
+  `@handijitcom/domain-commercial-document` 2.27.0, `@handijitcom/domain-treasury` 3.18.2 and `@handijitcom/report` 1.8.2.
 
 ### Fixed
 
@@ -25,6 +25,8 @@ All notable changes to this package are documented here. The format follows
   Example: 1.000 TL sold, 400 TL collected, 20 %: December paid 200 TL and January 80 TL more; January now pays nothing for
   it. So a month that is not approved yet may show less than before. A refund of such a sale is taken off as it was paid.
   Approved and paid months, their statements and the staff's accounts stay as they are.
+- The invoices' "e-Belgesi yok" filter, their states and their order by name read only the page's invoices: with 60.000 of
+  them the filter took seconds. The invoices found are the same.
 - "Çalışan performansı" reads the receipts of its days only: with years of receipts a month took as long as all of them.
   The rows are the same.
 

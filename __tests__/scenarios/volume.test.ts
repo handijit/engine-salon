@@ -24,6 +24,8 @@ const LINES = 500_000;
 const DAYS = 1_500;
 /** Packages sold by instalments and not paid up yet, one to each of these clients. */
 const PLANS = 20_000;
+/** Receipts an invoice was made of. */
+const INVOICES = 60_000;
 /** Sales partly on account over the years, one to each of these clients; half were paid up later. */
 const CREDITS = 10_000;
 const ONLY = process.env["VOLUME_ONLY"] ?? "";
@@ -73,6 +75,14 @@ it.runIf(process.env["VOLUME"] === "1")(
       receipt: carded,
       payments: [{ method: "card", amount: tl(500) }],
       tips: [{ staff: staff[0]?.id, amount: tl(20), method: "card" }],
+    });
+    const invoice = salon.call<{ id: string; version: number }>(
+      "billing.invoice.draft",
+      { receipt: carded }
+    );
+    salon.call("billing.invoice.issue", {
+      invoice: invoice.id,
+      version: invoice.version,
     });
     // Of four, five and six instalments: none paid yet, one, one and a half, all but the last.
     const sales = [4, 5, 6].flatMap((count) =>
@@ -157,6 +167,31 @@ it.runIf(process.env["VOLUME"] === "1")(
       "salon_tip",
       idOf("SELECT id FROM salon_tip WHERE receipt_id = ?", carded)
     );
+    const invoices = copier(db, "commercialdocument_document", invoice.id);
+    const invoiceLines = copier(
+      db,
+      "commercialdocument_line",
+      idOf(
+        "SELECT id FROM commercialdocument_line WHERE document_id = ?",
+        invoice.id
+      )
+    );
+    /** One in fifty is a draft, and one in ten has no e-document yet. */
+    const invoiced = (index: number, day: string, at: string): string => {
+      const isDraft = index % 50 === 0;
+      const id = invoices({
+        number: isDraft ? null : `FT${String(index)}`,
+        status: isDraft ? "draft" : "final",
+        finalized_at: isDraft ? null : at,
+        date: day,
+        party_name: `Alıcı ${String((index * 7919) % INVOICES)}`,
+        payable_amount: tl(100 + (index % 5_000)),
+        edocument_number:
+          index % 10 === 0 ? null : `ABC2026${String(index).padStart(9, "0")}`,
+      });
+      invoiceLines({ document_id: id });
+      return id;
+    };
     data.transaction(() => {
       for (let index = 0; index < LINES / lines.length; index += 1) {
         const day = addDays(DAY, -(index % DAYS) - 1);
@@ -170,6 +205,8 @@ it.runIf(process.env["VOLUME"] === "1")(
         const id = receipts({
           document_id: paper,
           client_id: clients[index % clients.length],
+          invoice_document_id:
+            index < INVOICES ? invoiced(index, day, at) : null,
         });
         const movement = (index % 2 === 0 ? cash : card)({
           number: `V${String(index)}`,
@@ -301,6 +338,31 @@ it.runIf(process.env["VOLUME"] === "1")(
     measure("receipts, late", 300, () =>
       salon.list("billing.receipt", { filters: { status: ["overdue"] } })
     );
+    // Every filter and every heading of the invoices' list.
+    const invoiceList = (name: string, query: Record<string, unknown>): void =>
+      measure(`invoices${name}`, 300, () =>
+        salon.list("billing.invoice", { limit: 50, ...query })
+      );
+    invoiceList("", {});
+    invoiceList(" by a name", { search: "alıcı 123" });
+    for (const [filter, value] of [
+      ["date", { from: addDays(DAY, -30), to: DAY }],
+      ["status", ["draft"]],
+      ["status", ["final"]],
+      ["status", ["cancelled"]],
+      ["type", ["sales_invoice"]],
+      ["type", ["sales_return"]],
+      ["no-e-document", true],
+      ["no-e-document", false],
+    ] as const)
+      invoiceList(`, ${filter} ${JSON.stringify(value)}`, {
+        filters: { [filter]: value },
+      });
+    for (const field of ["number", "date", "party_name", "payable"])
+      for (const direction of ["asc", "desc"])
+        invoiceList(` by ${field} ${direction}`, {
+          sort: { field, direction },
+        });
     measure("collect of an instalment", 300, () =>
       salon.call("billing.collect", {
         client: buyer,

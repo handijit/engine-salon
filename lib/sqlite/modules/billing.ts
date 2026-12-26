@@ -245,8 +245,9 @@ const billingModule = (
       types: [...SALES_INVOICE_TYPES],
       row: invoiceRow,
       filters: {
-        "no-e-document": (row, value) =>
-          (row as Record<string, unknown>)["lacks_e_document"] === value,
+        "no-e-document": {
+          query: (value) => ({ lacksEDocument: value === true }),
+        },
       },
     }),
     "restore"
