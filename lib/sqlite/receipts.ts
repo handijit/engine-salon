@@ -891,10 +891,10 @@ const createReceipts = (
       .prepare(
         `SELECT m.id AS movement, m.amount AS amount, d.due_on AS dueOn, k.id AS packageId,
            k.billingschedule_plan_id AS plan
-         FROM salon_package k JOIN party_movement m
+         FROM salon_package k CROSS JOIN party_movement m
            ON m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = k.sale_receipt_id
-         JOIN party_open_item o ON o.movement_id = m.id AND o.side = 'debit'
-         JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL AND d.parts IS NULL
+         CROSS JOIN party_open_item o ON o.movement_id = m.id AND o.side = 'debit'
+         CROSS JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL AND d.parts IS NULL
          WHERE k.status = 'active' AND k.deleted_at IS NULL
            AND k.billingschedule_plan_id IS NOT NULL`
       )

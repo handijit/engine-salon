@@ -202,15 +202,13 @@ const PackagesPage = ({
 
   const packages = (status: readonly string[]): Promise<Page<unknown>> =>
     call("packages.package:list", { filters: { status }, limit: 1 });
-  const installments = (): Promise<readonly DueInstallment[]> =>
-    call("packages.installments.due");
   const counts = useLoad(
     () =>
       Promise.all([
         packages(STATUSES.packages),
         packages(STATUSES.frozen),
         packages(STATUSES.finished),
-        installments(),
+        call<Page<unknown>>("packages.installments.due", { limit: 1 }),
         hasEvents
           ? call<Page<unknown>>("leads.event:list", { ...OPEN, limit: 1 })
           : Promise.resolve(null),
@@ -234,14 +232,11 @@ const PackagesPage = ({
   const eventCells = useProgramRecordCells<EventRow>("event_file", {
     onChanged: files.reload,
   });
-  const due = useLoad(async (): Promise<Page<DueInstallment> | null> => {
-    if (tab !== "installments") return null;
-    const wanted = search.toLocaleLowerCase("tr-TR");
-    const rows = (await installments()).filter(({ clientName }) =>
-      clientName.toLocaleLowerCase("tr-TR").includes(wanted)
-    );
-    return { rows, total: rows.length };
-  }, [tab, search, revision]);
+  const due = useMoreList<DueInstallment>(
+    tab === "installments" ? "packages.installments.due" : null,
+    searched(search),
+    [revision]
+  );
   const current =
     tab === "events" ? files : tab === "installments" ? due : list;
   const sell = {
@@ -306,7 +301,7 @@ const PackagesPage = ({
             {
               id: "installments",
               label: "Taksitler",
-              count: dues?.length ?? null,
+              count: dues?.total ?? null,
             },
             {
               id: "frozen",

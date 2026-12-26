@@ -272,12 +272,10 @@ const createServices = (
       (
         data.db
           .prepare(
-            `SELECT DISTINCT m.id AS id FROM party_movement m
-             JOIN salon_receipt_line x ON x.receipt_id = m.source_id
-               AND x.source_type = '${SALON_RECORD_TYPES.packageLine}' AND x.deleted_at IS NULL
-             JOIN salon_package_line l ON l.id = x.source_id
-             WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.side = 'debit'
-               AND l.package_id = ?`
+            `SELECT m.id AS id FROM salon_package k JOIN party_movement m
+               ON m.source_type = '${SALON_RECORD_TYPES.receipt}'
+                 AND m.source_id = k.sale_receipt_id AND m.side = 'debit'
+             WHERE k.id = ?`
           )
           .all(plan.sourceId) as { id: MovementId }[]
       ).map(({ id }) => id),

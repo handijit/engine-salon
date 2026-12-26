@@ -6,6 +6,8 @@ import type { Row } from "../support/salon";
 
 /** The tables a salon of some years has ten thousands of rows in. */
 const GROWING = [
+  "billingschedule_installment",
+  "billingschedule_plan",
   "casefile_file",
   "commercialdocument_document",
   "commercialdocument_line",

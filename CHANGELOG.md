@@ -8,8 +8,17 @@ All notable changes to this package are documented here. The format follows
 
 ## [1.1.2] - 2026-12-26
 
+### Changed
+
+- `packages.installments.due` answers a page (`{ rows, total }`; `search`, `offset`, `limit`) and Paketler › Taksitler
+  shows more on demand like the other lists; its search finds a telephone number too. It has no `to` any more.
+- Needs `@handijitcom/domain-billing-schedule` 1.6.0.
+
 ### Fixed
 
+- Bugün and Taksitler read the instalments of every package at once. They worked out one plan after another, each
+  reading every sale: with 2,400 packages Bugün took two seconds, with 20,000 now a quarter of one. Bugün counts the
+  day's receipts by their day too, no longer by reading every closed one.
 - A package sold by instalments is late by its late instalments alone, on every screen and in the debtors report. Its
   debt had the day of the next instalment as a whole; it is due in its instalments now (domain-party 1.25), and a day
   the user gives the debt takes their place. A file made before has them written once, when it is opened.

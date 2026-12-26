@@ -4,8 +4,13 @@ import { initialValues } from "@handijitcom/report";
 import type { OpenedReport } from "@handijitcom/report";
 import { expect, it } from "vitest";
 
-import { copier, writeHistory } from "../support/history";
-import { DAY, openSalon } from "../support/salon";
+import {
+  copier,
+  recordSale,
+  writeHistory,
+  writeSales,
+} from "../support/history";
+import { DAY, openSalon, tl } from "../support/salon";
 
 /**
  * S16: ten years of a busy salon in one file. Written once in minutes, so it runs only when asked:
@@ -14,9 +19,11 @@ import { DAY, openSalon } from "../support/salon";
 const CLIENTS = 30_000;
 const VISITS = 10;
 const LINES = 500_000;
+/** Packages sold by instalments and not paid up yet, one to each of these clients. */
+const PLANS = 20_000;
 
 it.runIf(process.env["VOLUME"] === "1")(
-  "S16: 30.000 clients, 300.000 appointments and 500.000 receipt lines answer at once",
+  "S16: 30.000 clients, 300.000 appointments and 500.000 receipt lines and 20.000 packages by instalments answer at once",
   { timeout: 1_800_000 },
   () => {
     const salon = openSalon();
@@ -43,6 +50,35 @@ it.runIf(process.env["VOLUME"] === "1")(
       ...Array.from({ length: 5 }, () => [cut] as const)
     );
     salon.pay(receipt, 2500);
+    // Of four, five and six instalments: none paid yet, one, one and a half, all but the last.
+    const sales = [4, 5, 6].flatMap((count) =>
+      [0, 1, 1.5, count - 1].map((paid) => {
+        const { id } = salon.client(
+          `Taksitli ${String(count)}-${String(paid)}`
+        );
+        return recordSale(salon.engine(), id, () => {
+          const sold = salon.call<{ receipt: string }>("packages.sell", {
+            client: id,
+            name: `${String(count)} taksitli paket`,
+            lines: [{ service: cut.id, sessions: 10 }],
+            amount: tl(2000 + count * 1000),
+            expiresOn: null,
+            plan: {
+              downPayment: tl(2000),
+              count,
+              firstDue: addDays(DAY, 30),
+            },
+          });
+          salon.pay(sold.receipt, 2000);
+          if (paid > 0)
+            salon.call("billing.collect", {
+              client: id,
+              amount: tl(paid * 1000),
+              method: "cash",
+            });
+        });
+      })
+    );
     const clients = writeHistory(salon.engine(), {
       client: first.id,
       appointment,
@@ -89,6 +125,21 @@ it.runIf(process.env["VOLUME"] === "1")(
           });
       }
     });
+
+    const buyers = clients.slice(0, PLANS);
+    writeSales(salon.engine(), {
+      sales,
+      clients: buyers,
+      daysAgo: (index) => (index * 7) % 180,
+    });
+    const [plans] = salon.read<{ open: number; late: number; partly: number }>(
+      `SELECT COUNT(*) AS open, SUM(late > 0) AS late, SUM(late > 0 AND late < open) AS partly
+       FROM (SELECT SUM(MAX(0, MIN(p.amount, o.open_amount - p.after))) AS open,
+           SUM(CASE WHEN p.due_on < '${DAY}'
+             THEN MAX(0, MIN(p.amount, o.open_amount - p.after)) ELSE 0 END) AS late
+         FROM party_due_part p JOIN party_open_item o ON o.movement_id = p.movement_id
+         GROUP BY p.movement_id)`
+    );
 
     if (process.env["VOLUME_COPY"] !== undefined)
       db.prepare("VACUUM INTO ?").run(process.env["VOLUME_COPY"]);
@@ -142,6 +193,40 @@ it.runIf(process.env["VOLUME"] === "1")(
     measure("client page", 300, () =>
       salon.call("party.client.summary", { client: clients[0] })
     );
+    const buyer = buyers[6] as string;
+    measure("client page, by instalments", 300, () =>
+      salon.call("party.client.summary", { client: buyer })
+    );
+    measure("debtors", 300, () => salon.call("party.account.debtors", {}));
+    measure("debtors, late", 300, () =>
+      salon.call("party.account.debtors", { overdue: true })
+    );
+    measure("debtors search", 150, () =>
+      salon.call("party.account.debtors", { search: "geçmiş 123" })
+    );
+    measure("debtors search, late", 150, () =>
+      salon.call("party.account.debtors", {
+        search: "geçmiş 123",
+        overdue: true,
+      })
+    );
+    measure("instalments", 300, () =>
+      salon.call("packages.installments.due", {})
+    );
+    measure("instalments search", 300, () =>
+      salon.call("packages.installments.due", { search: "geçmiş 123" })
+    );
+    measure("receipts", 300, () => salon.list("billing.receipt"));
+    measure("receipts, late", 300, () =>
+      salon.list("billing.receipt", { filters: { status: ["overdue"] } })
+    );
+    measure("collect of an instalment", 300, () =>
+      salon.call("billing.collect", {
+        client: buyer,
+        amount: tl(10),
+        method: "cash",
+      })
+    );
     const reports = salon
       .call<{ reports: { id: string }[] }[]>("dashboard.report.list")
       .flatMap((group) => group.reports);
@@ -159,6 +244,29 @@ it.runIf(process.env["VOLUME"] === "1")(
     salon.call("followups.scan");
     times["followups.scan"] = Math.round(performance.now() - start);
     expect.soft(times["followups.scan"], "scan").toBeLessThanOrEqual(30_000);
-    process.stderr.write(`${JSON.stringify({ ...counts[0], times })}\n`);
+
+    // The first opening after a version before 1.1.2, whose debts had one day: the next instalment's.
+    const reopen = (): number => {
+      const began = performance.now();
+      salon.restart();
+      return Math.round(performance.now() - began);
+    };
+    times["opening"] = reopen();
+    salon.engine().data.db.exec(`
+      UPDATE party_item_due SET due_on = (SELECT MIN(p.due_on) FROM party_due_part p
+          JOIN party_open_item o ON o.movement_id = p.movement_id
+          WHERE p.movement_id = party_item_due.movement_id AND o.open_amount > p.after)
+        WHERE parts IS NOT NULL;
+      UPDATE party_item_due SET parts = NULL WHERE parts IS NOT NULL;
+      DELETE FROM salon_setting WHERE key = 'packages.instalmentsWritten'`);
+    times["opening, instalments written"] = reopen();
+    expect
+      .soft(times["opening, instalments written"], "first opening")
+      .toBeLessThanOrEqual(15_000);
+    const [written] = salon.read<{ count: number }>(
+      "SELECT COUNT(*) AS count FROM party_item_due WHERE parts IS NOT NULL"
+    );
+    expect(written?.count).toBe(PLANS + sales.length);
+    process.stderr.write(`${JSON.stringify({ ...counts[0], plans, times })}\n`);
   }
 );

@@ -7,12 +7,14 @@ import {
   MAX_SESSIONS,
   PACKAGE,
   PACKAGE_TEMPLATE,
+  SALON_RECORD_TYPES,
   salonError,
 } from "@handijitcom/engine-salon";
 import {
   inClause,
   operation,
   operationTable,
+  searchClause,
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
@@ -28,6 +30,29 @@ import { SALON_TABLE } from "../schema";
 
 /** An instalment is near this many days before its day. */
 const NEAR_DAYS = 7;
+
+/**
+ * The running packages' instalments something is open of, all in one reading: what
+ * `getPlanStanding` of domain-billing-schedule says of one plan. What is open of the debt is that
+ * of the last instalments, so an instalment has open what the later ones leave of it; what the
+ * debt has over the plan is paid first. `where` narrows the packages (`k`) or the instalments (`i`).
+ */
+const openInstallmentsSql = (where: string): string => `WITH line AS (
+    SELECT i.id AS id, k.id AS package, i.seq AS seq, i.due_date AS dueOn, i.amount AS amount,
+      o.open_amount + MAX(0, b.total - m.amount) - COALESCE((
+        SELECT SUM(later.amount) FROM billingschedule_installment later
+        WHERE later.plan_id = i.plan_id AND later.deleted_at IS NULL AND later.seq > i.seq
+      ), 0) AS rest
+    FROM salon_package k
+    CROSS JOIN party_movement m ON m.source_type = '${SALON_RECORD_TYPES.receipt}'
+      AND m.source_id = k.sale_receipt_id AND m.side = 'debit' AND m.reversed_by IS NULL
+    CROSS JOIN party_open_item o ON o.movement_id = m.id AND o.open_amount > 0
+    CROSS JOIN billingschedule_plan b ON b.id = k.billingschedule_plan_id
+    CROSS JOIN billingschedule_installment i ON i.plan_id = b.id AND i.deleted_at IS NULL
+    WHERE k.status = 'active' AND k.deleted_at IS NULL${where}
+  ), instalment AS MATERIALIZED (
+    SELECT id, package, seq, dueOn, amount, MIN(amount, rest) AS open FROM line WHERE rest > 0
+  )`;
 
 const packageRecord = ({ clock, data }: SalonWorld): RecordService => {
   // The status column reads the row as `k`, as the client's page does.
@@ -197,44 +222,32 @@ const packagesModule = (
           )?.label ?? null,
       }));
 
-  /** The instalments with something open, the earliest first. */
-  const dueInstallments = (to: string | undefined) =>
-    billingSchedule
-      .listDueInstallments({
-        asOf: clock.today(),
-        ...(to === undefined ? {} : { to }),
-      })
-      .flatMap((line) => {
-        const row = packages.need(line.sourceId as string);
-        if (row.status !== "active") return [];
-        const card = needClient(world, row.client_id);
-        return [
-          {
-            id: line.id as string,
-            package: row.id,
-            packageName: row.name,
-            client: row.client_id,
-            clientName: card["name"] as string,
-            phone: card["phone"] as string | null,
-            seq: line.seq,
-            dueOn: line.effectiveDueDate,
-            amount: line.amount as number,
-            open: line.open as number,
-            daysOverdue: line.daysOverdue,
-            status: installmentStatus(line),
-          },
-        ];
-      });
+  type OpenInstallment = {
+    readonly id: string;
+    readonly package: string;
+    readonly packageName: string;
+    readonly client: string;
+    readonly clientName: string;
+    readonly phone: string | null;
+    readonly seq: number;
+    readonly dueOn: string;
+    readonly amount: number;
+    readonly open: number;
+  };
   hooks.today.push(() => {
-    const due = dueInstallments(addDays(clock.today(), NEAR_DAYS));
-    const late = due.filter(({ status }) => status === "late");
-    return {
-      installments: {
-        near: due.length - late.length,
-        late: late.length,
-        lateAmount: late.reduce((sum, { open }) => sum + open, 0),
-      },
-    };
+    const today = clock.today();
+    const { near, late, lateAmount } = db
+      .prepare(
+        `${openInstallmentsSql(" AND i.due_date <= ?")}
+         SELECT COALESCE(SUM(dueOn >= ?), 0) AS near, COALESCE(SUM(dueOn < ?), 0) AS late,
+           COALESCE(SUM(CASE WHEN dueOn < ? THEN open END), 0) AS lateAmount
+         FROM instalment`
+      )
+      .get(addDays(today, NEAR_DAYS), today, today, today) as Record<
+      "near" | "late" | "lateAmount",
+      number
+    >;
+    return { installments: { near, late, lateAmount } };
   });
 
   return {
@@ -550,8 +563,57 @@ const packagesModule = (
         },
       }),
       "packages.installments.due": operation({
-        input: z.object({ to: day.optional() }).optional(),
-        run: (input) => dueInstallments(input?.to),
+        input: z.object({
+          search: z.string().default(""),
+          offset: z.number().int().min(0).default(0),
+          limit: z.number().int().min(1).max(200).default(50),
+        }),
+        // The earliest first.
+        run: ({ search, offset, limit }) => {
+          const today = clock.today();
+          const { sql, params } = searchClause("c.search", search);
+          const rows = db
+            .prepare(
+              `${openInstallmentsSql(
+                sql === ""
+                  ? ""
+                  : ` AND k.client_id IN (SELECT s.id FROM party_contact c
+                      CROSS JOIN salon_client s ON s.contact_id = c.id WHERE ${sql})`
+              )}, page AS (
+                 SELECT *, (SELECT COUNT(*) FROM instalment) AS total FROM instalment
+                 ORDER BY dueOn, seq, id LIMIT ? OFFSET ?
+               )
+               SELECT page.*, k.name AS packageName, k.client_id AS client,
+                 c.name AS clientName, c.phone_e164 AS phone
+               FROM page CROSS JOIN salon_package k ON k.id = page.package
+               CROSS JOIN salon_client s ON s.id = k.client_id
+               CROSS JOIN party_contact c ON c.id = s.contact_id
+               ORDER BY page.dueOn, page.seq, page.id`
+            )
+            .all(...params, limit, offset) as (OpenInstallment & {
+            readonly total: number;
+          })[];
+          return {
+            total: rows[0]?.total ?? 0,
+            rows: rows.map((row) => ({
+              id: row.id,
+              package: row.package,
+              packageName: row.packageName,
+              client: row.client,
+              clientName: row.clientName,
+              phone: row.phone,
+              seq: row.seq,
+              dueOn: row.dueOn,
+              amount: row.amount,
+              open: row.open,
+              daysOverdue: Math.max(0, daysBetween(row.dueOn, today)),
+              status: installmentStatus({
+                open: row.open,
+                effectiveDueDate: row.dueOn,
+              }),
+            })),
+          };
+        },
       }),
     }),
   };

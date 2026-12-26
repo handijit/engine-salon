@@ -68,11 +68,41 @@ const visit = (salon: Salon, client: Row, service: Row, day = 22) => {
   return id;
 };
 
+/** Taksitler reads every package at once: what the schedule says of each plan. */
+const expectInstallments = (salon: Salon): void => {
+  const { billingSchedule } = salon.engine().services;
+  const { rows, total } = salon.call<{ rows: Row[]; total: number }>(
+    "packages.installments.due",
+    {}
+  );
+  expect(total).toBe(rows.length);
+  expect(rows).toMatchObject(
+    billingSchedule
+      .listDueInstallments({ asOf: salon.engine().clock.today() })
+      .filter(
+        ({ sourceId }) =>
+          !["refunded", "cancelled"].includes(
+            salon.get("packages.package", sourceId as string)[
+              "status"
+            ] as string
+          )
+      )
+      .map(({ id, seq, amount, open, daysOverdue, effectiveDueDate }) => ({
+        id,
+        seq,
+        amount,
+        open,
+        daysOverdue,
+        dueOn: effectiveDueDate,
+      }))
+  );
+};
 /**
  * What a client owes and how much of it is late: the client's page, Borçlular (Bugün reads the same
  * list) and the debtors report, spread there over its columns of days, say one amount.
  */
 const lateOf = (salon: Salon, client: Row): readonly [number, number] => {
+  expectInstallments(salon);
   const { balance, overdueAmount } = salon.account(client);
   const { rows } = salon.call<{ rows: Row[] }>("party.account.debtors", {
     overdue: true,
@@ -215,24 +245,36 @@ describe("packages (S03)", () => {
     });
     expect(account(derya).balance).toBe(0);
     expect(salon.packageOf(sold.id).package.status).toBe("refunded");
-    expect(call("packages.installments.due")).toEqual([]);
+    expect(call("packages.installments.due", {})).toEqual({
+      rows: [],
+      total: 0,
+    });
   });
 
   it("list the instalments near and late, for Taksitler and Bugün", () => {
-    const { call, days, pay, sold } = soldSix();
+    const salon = soldSix();
+    const { call, days, pay, sold } = salon;
     pay(sold.receipt, 3000);
     days(28);
-    expect(
-      call("packages.installments.due", { to: "2027-01-31" })
-    ).toMatchObject([
-      { clientName: "Derya Kaya", status: "near", open: tl(3000) },
-    ]);
+    const due = (search: string) =>
+      call("packages.installments.due", { search, limit: 2 });
+    const { phone } = salon.derya;
+    expect(due("derya")).toMatchObject({
+      rows: [
+        { clientName: "Derya Kaya", phone, status: "near", open: tl(3000) },
+        { status: "planned", daysOverdue: 0 },
+      ],
+      total: 3,
+    });
+    expect(due("ayşe")).toEqual({ rows: [], total: 0 });
+    expect(call("dashboard.today")).toMatchObject({
+      installments: { near: 1, late: 0, lateAmount: 0 },
+    });
     days(10);
-    expect(call("packages.installments.due")).toMatchObject([
-      { status: "late", daysOverdue: 7 },
-      { status: "planned" },
-      { status: "planned" },
-    ]);
+    expect(due("")).toMatchObject({
+      rows: [{ status: "late", daysOverdue: 7 }, { status: "planned" }],
+      total: 3,
+    });
     expect(call("dashboard.today")).toMatchObject({
       installments: { near: 0, late: 1, lateAmount: tl(3000) },
     });

@@ -54,8 +54,9 @@ const dashboardModule = ({
         const closed = raw
           .prepare(
             `SELECT COUNT(*) AS count, COALESCE(SUM(d.payable_amount), 0) AS total
-             FROM salon_receipt r JOIN commercialdocument_document d ON d.id = r.document_id
-             WHERE r.status = 'closed' AND r.kind = 'sale' AND r.deleted_at IS NULL AND d.date = ?`
+             FROM commercialdocument_document d CROSS JOIN salon_receipt r ON r.document_id = d.id
+             WHERE d.date = ? AND d.deleted_at IS NULL
+               AND r.status = 'closed' AND r.kind = 'sale' AND r.deleted_at IS NULL`
           )
           .get(today) as { count: number; total: number };
         return {

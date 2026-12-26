@@ -1,5 +1,6 @@
 import type { SalonWorld } from "@handijitcom/engine-salon/sqlite";
 import { newId } from "@handijitcom/data";
+import { addDays } from "@handijitcom/date";
 
 type Values = Readonly<Record<string, unknown>>;
 type Db = SalonWorld["data"]["db"];
@@ -156,4 +157,131 @@ const writeHistory = (
   return ids;
 };
 
-export { copier, writeHistory };
+/** What a package sold on account writes, as its operations do; what others name comes first. */
+const SALE_TABLES = [
+  "commercialdocument_document",
+  "commercialdocument_line",
+  "commercialdocument_tax",
+  "party_movement",
+  "party_balance",
+  "party_open_item",
+  // Its trigger writes the parts one by one.
+  "party_item_due",
+  "party_allocation",
+  "treasury_movement",
+  "billingschedule_plan",
+  "billingschedule_installment",
+  "entitlement_package",
+  "entitlement_movement",
+  "salon_receipt",
+  "salon_package",
+  "salon_package_line",
+  "salon_package_state",
+  "salon_receipt_line",
+];
+
+type Sale = {
+  /** The client it was sold to, who has no other. */
+  readonly client: string;
+  /** Every row it wrote, as text. */
+  readonly rows: readonly { readonly table: string; readonly row: string }[];
+};
+
+/** Sells to a client and keeps every row that wrote, for `writeSales` to copy. */
+const recordSale = (
+  { data: { db } }: SalonWorld,
+  client: string,
+  sell: () => void
+): Sale => {
+  const read = () =>
+    SALE_TABLES.flatMap((table) =>
+      db
+        .prepare(`SELECT * FROM ${table}`)
+        .all()
+        .map((row) => ({ table, row: JSON.stringify(row) }))
+    );
+  const before = new Set(read().map(({ row }) => row));
+  sell();
+  return { client, rows: read().filter(({ row }) => !before.has(row)) };
+};
+
+/**
+ * Copies the recorded sales in turn, one to each client: new ids and numbers, the client's own
+ * name and account, every day `daysAgo` earlier.
+ */
+const writeSales = (
+  { data }: SalonWorld,
+  {
+    sales,
+    clients,
+    daysAgo,
+  }: {
+    readonly sales: readonly Sale[];
+    readonly clients: readonly string[];
+    readonly daysAgo: (client: number) => number;
+  }
+): void => {
+  const { db } = data;
+  const own = db.prepare(
+    `SELECT s.id AS client, s.contact_id AS contact, a.id AS account, c.name AS name
+     FROM salon_client s JOIN party_contact c ON c.id = s.contact_id
+     JOIN party_account a ON a.contact_id = c.id AND a.deleted_at IS NULL
+     WHERE s.id = ?`
+  );
+  type Own = { client: string; contact: string; account: string; name: string };
+  const inserts = new Map<string, ReturnType<Db["prepare"]>>();
+  const insert = (table: string, row: Record<string, unknown>): void => {
+    const columns = Object.keys(row);
+    const statement =
+      inserts.get(table) ??
+      db.prepare(
+        `INSERT INTO ${table} (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`
+      );
+    inserts.set(table, statement);
+    statement.run(...(Object.values(row) as never[]));
+  };
+  const templates = sales.map(({ client, rows }) => ({
+    from: own.get(client) as Own,
+    rows,
+    ids: rows
+      .map(({ row }) => (JSON.parse(row) as { id?: string }).id)
+      .filter((id) => id !== undefined),
+  }));
+  data.transaction(() => {
+    for (const [index, client] of clients.entries()) {
+      const { from, ids, rows } = templates[
+        index % templates.length
+      ] as (typeof templates)[number];
+      const to = own.get(client) as Own;
+      const renamed = new Map<string, string>([
+        ...ids.map((id) => [id, newId()] as const),
+        [from.client, to.client],
+        [from.contact, to.contact],
+        [from.account, to.account],
+      ]);
+      const days = daysAgo(index);
+      for (const { table, row } of rows)
+        insert(
+          table,
+          JSON.parse(
+            row
+              .replace(
+                /[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gu,
+                (id) => renamed.get(id) ?? id
+              )
+              .replace(/\d{4}-\d{2}-\d{2}(?=[T"\\])/gu, (day) =>
+                addDays(day, -days)
+              )
+              .replace(
+                /"((?:P|F|TH-\d{4}-))(\d{6})"/giu,
+                (_, prefix: string, number: string) =>
+                  `"${prefix}${number}-${String(index)}"`
+              )
+              .replaceAll(from.name, to.name)
+          ) as Record<string, unknown>
+        );
+    }
+  });
+};
+
+export { copier, recordSale, writeHistory, writeSales };
