@@ -18,7 +18,8 @@ All notable changes to this package are documented here. The format follows
 - A button that writes, prints or opens by the press alone is at work until the answer and takes no second press: the
   visit's and the receipt's steps, "Kaldır", "Çıkar", "Yeniden aç", "Aynısını kullan", "Fişini aç", the prints, the
   actions in ⋯ and a row that prints when pressed.
-- A month's prim by what was collected asks for the credit sales at once instead of one by one. The amounts are the same.
+- A month's prim by what was collected asks for the credit sales at once instead of one by one, and looks up approved
+  months, refunds and session counts only for the sales that can have them. The amounts are the same.
 - **A credit sale's prim was paid twice after its rule was changed** from "with the sale" to "as the money comes in". The
   approved month had paid the whole prim with the receipt, and the next month paid it again for what had been collected.
   Example: 1.000 TL sold, 400 TL collected, 20 %: December paid 200 TL and January 80 TL more; January now pays nothing for
