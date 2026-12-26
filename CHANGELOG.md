@@ -11,13 +11,14 @@ All notable changes to this package are documented here. The format follows
 ### Changed
 
 - Requires `@handijitcom/ui` 4.26.1, `@handijitcom/app-kit` 8.25.2, `@handijitcom/domain-commission` 1.6.2,
-  `@handijitcom/domain-commercial-document` 2.27.0, `@handijitcom/domain-treasury` 3.18.2 and `@handijitcom/report` 1.8.2.
+  `@handijitcom/domain-commercial-document` 2.27.0, `@handijitcom/domain-treasury` 3.18.2,
+  `@handijitcom/electron` 2.8.1 and `@handijitcom/report` 1.8.3.
 
 ### Fixed
 
 - A button that writes, prints or opens by the press alone is at work until the answer and takes no second press: the
   visit's and the receipt's steps, "Kaldır", "Çıkar", "Yeniden aç", "Aynısını kullan", "Fişini aç", the prints, the
-  actions in ⋯ and a row that prints when pressed.
+  actions in ⋯, a row that prints when pressed, and a package's sale until its contract is ready.
 - A month's prim by what was collected asks for the credit sales at once instead of one by one, and looks up approved
   months, refunds and session counts only for the sales that can have them. The amounts are the same.
 - **A credit sale's prim was paid twice after its rule was changed** from "with the sale" to "as the money comes in". The
@@ -25,7 +26,7 @@ All notable changes to this package are documented here. The format follows
   Example: 1.000 TL sold, 400 TL collected, 20 %: December paid 200 TL and January 80 TL more; January now pays nothing for
   it. So a month that is not approved yet may show less than before. A refund of such a sale is taken off as it was paid.
   Approved and paid months, their statements and the staff's accounts stay as they are.
-- The invoices' "e-Belgesi yok" filter, their states and their order by name read only the page's invoices: with 60.000 of
+- The invoices' "e-Belgesi girilmemiş" filter, their states and their order by name read only the page's invoices: with 60.000 of
   them the filter took seconds. The invoices found are the same.
 - "Çalışan performansı" reads the receipts of its days only: with years of receipts a month took as long as all of them.
   The rows are the same.

@@ -231,7 +231,7 @@ const SellPackagePage = ({
     const { id: sold, receipt } = made;
     const contract = { output: "package-contract", record: sold };
     if (!isOnScreen() || receipt === null) {
-      if (isPrinted) void print(contract);
+      if (isPrinted) await print(contract);
       if (isOnScreen()) navigation.navigate({ view: "package", id: sold });
       return;
     }
