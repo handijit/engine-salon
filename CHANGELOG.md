@@ -19,6 +19,8 @@ All notable changes to this package are documented here. The format follows
   visit's and the receipt's steps, "Kaldır", "Çıkar", "Yeniden aç", "Aynısını kullan", "Fişini aç", the prints, the
   actions in ⋯ and a row that prints when pressed.
 - A month's prim by what was collected asks for the credit sales at once instead of one by one. The amounts are the same.
+- A prim rule changed to pay as the money comes in no longer pays again for a credit sale an approved month had already
+  paid with its receipt; a refund of it is taken back as it was paid.
 
 ## [1.1.4] - 2026-12-26
 

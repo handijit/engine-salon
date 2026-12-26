@@ -263,6 +263,15 @@ const createCommission = (
      GROUP BY asked.value`
   );
 
+  /** The parts an approved period paid with their sale, by a rule that did not wait for the money. */
+  const paidWithSale = db.prepare(
+    `SELECT asked.value AS id FROM json_each(?1) asked
+     WHERE EXISTS (SELECT 1 FROM commission_line l
+       CROSS JOIN commission_period p ON p.id = l.period_id
+       WHERE l.source_type = '${SALON_RECORD_TYPES.split}' AND l.source_id = asked.value
+         AND l.deleted_at IS NULL AND p.deleted_at IS NULL AND p.status IN ('approved', 'paid'))`
+  );
+
   const groups = db.prepare(
     "SELECT id, group_code AS code FROM salon_service WHERE group_code IS NOT NULL"
   );
@@ -407,7 +416,7 @@ const createCommission = (
   };
 
   const facts = (days: PeriodDays, rules: RuleReader): PeriodFacts => {
-    const isCollected = (row: SplitRow): boolean =>
+    const waits = (row: SplitRow): boolean =>
       rules.ruleOf(factOf(row))?.basis === "collected";
     const rowsOf = reader();
     const { startsOn, endsOn } = days;
@@ -442,14 +451,32 @@ const createCommission = (
           : fact,
       ];
     });
-    const collected = collectedIn(waiting, days);
-    const refunds = (
-      refundsIn.all(days.startsOn, days.endsOn) as (RefundRow & {
-        line: string;
-      })[]
-    ).flatMap((refund): RefundFact[] =>
-      rowsOf(splitsOfLine.all(refund.line))
-        .filter((row) => !isCollected(row))
+    const returned = (
+      refundsIn.all(startsOn, endsOn) as (RefundRow & { line: string })[]
+    ).map((refund) => ({
+      refund,
+      rows: rowsOf(splitsOfLine.all(refund.line)),
+    }));
+    // The rule may have been changed since: what was paid with its sale is not paid again as its
+    // money comes in, and is taken back as it was paid.
+    const paid = new Set(
+      (
+        paidWithSale.all(
+          JSON.stringify(
+            [...waiting, ...returned.flatMap(({ rows }) => rows)].map(
+              ({ id }) => id
+            )
+          )
+        ) as { id: string }[]
+      ).map(({ id }) => id)
+    );
+    const collected = collectedIn(
+      waiting.filter(({ id }) => !paid.has(id)),
+      days
+    );
+    const refunds = returned.flatMap(({ refund, rows }): RefundFact[] =>
+      rows
+        .filter((row) => paid.has(row.id) || !waits(row))
         .map((row) => ({
           sourceType: SALON_RECORD_TYPES.split,
           sourceId: row.id,

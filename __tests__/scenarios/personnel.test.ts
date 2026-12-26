@@ -439,6 +439,35 @@ describe("the commission of a month (S05)", () => {
     ]);
   });
 
+  it("pays no sale twice when the rule is changed to wait for the money", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Usta");
+    const saved = rule(salon, {});
+    const sold = salon.receipt(salon.client("Derya"), [
+      salon.service("Keratin", 1000),
+      { performer: usta.id },
+    ]);
+    salon.pay(sold, 400);
+    const december = compute(salon, "2026-12");
+    expect(paidOf(december, usta)).toBe(tl(200));
+    salon.call("commission.period.approve", versionOf(december.period));
+    salon.days(30);
+    salon.change("commission.rule", salon.get("commission.rule", saved.id), {
+      basis: "collected",
+    });
+    expect(compute(salon, "2027-01").entries).toEqual([]);
+    // What comes back of it is taken off as it was paid.
+    salon.call("billing.refund", {
+      receipt: sold,
+      lines: [{ line: salon.detail(sold).lines[0]?.id, quantity: 10_000 }],
+      method: "cash",
+      reason: "İptal",
+    });
+    expect(compute(salon, "2027-01").entries).toMatchObject([
+      { deductionAmount: -tl(200), payableAmount: 0 },
+    ]);
+  });
+
   it("leaves the material's cost out, and pays nobody who rents a chair alone", () => {
     const salon = openSalon();
     const { add, call, client, employee, get, item, pay, product, receipt } =
