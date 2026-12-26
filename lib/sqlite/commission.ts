@@ -77,6 +77,7 @@ type RefundRow = {
 
 /** `standing`'s answer. */
 type Standing = {
+  readonly id: string;
   readonly later: number;
   readonly refunded: number;
   readonly back: number;
@@ -213,25 +214,26 @@ const createCommission = (
     CROSS JOIN commercialdocument_document d ON d.id = r.document_id`)} AND p.receipt_line_id = ?`
   );
   /**
-   * What came in for a sale up to a day, what its refunds had taken off it by then, and what it was
-   * paid with that was taken back only after that day.
+   * What came in for each sale up to a day, what its refunds had taken off it by then, and what it
+   * was paid with that was taken back only after that day. One question for the whole list.
    */
   const standing = db.prepare(
-    `SELECT
+    `SELECT asked.value AS id,
        COALESCE((SELECT SUM(CASE WHEN a.reversal_of IS NULL THEN a.amount ELSE -a.amount END)
          FROM party_allocation a JOIN party_movement m ON m.id = a.debit_id
-         WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = ?1 AND a.date <= ?2), 0) AS later,
+         WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = asked.value AND a.date <= ?2), 0) AS later,
        COALESCE((SELECT SUM(d.payable_amount) FROM salon_receipt r
          JOIN commercialdocument_document d ON d.id = r.document_id
-         WHERE r.refund_of_id = ?1 AND d.date <= ?2), 0) AS refunded,
+         WHERE r.refund_of_id = asked.value AND d.date <= ?2), 0) AS refunded,
        COALESCE((SELECT SUM(d.payable_amount - r.credit_amount) FROM salon_receipt r
          JOIN commercialdocument_document d ON d.id = r.document_id
-         WHERE r.refund_of_id = ?1 AND d.date <= ?2), 0) AS back,
+         WHERE r.refund_of_id = asked.value AND d.date <= ?2), 0) AS back,
        COALESCE((SELECT SUM(m.amount) FROM treasury_movement m
          JOIN treasury_movement b ON b.source_type = m.source_type AND b.source_id = m.source_id
            AND (b.id = m.reversed_by OR (b.document_ref_id = m.id AND b.kind IN ('refund', 'adjustment')))
-         WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = ?1
-           AND m.kind = 'collection' AND m.reversal_of IS NULL AND b.date > ?2), 0) AS kept`
+         WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = asked.value
+           AND m.kind = 'collection' AND m.reversal_of IS NULL AND b.date > ?2), 0) AS kept
+     FROM json_each(?1) asked`
   );
   const refundedOfLine = db.prepare(
     `SELECT COALESCE(SUM(n.quantity), 0) AS quantity FROM commercialdocument_line o
@@ -328,15 +330,15 @@ const createCommission = (
     },
   });
 
-  /** What of a person's share is collected by the end of the days, as its sale stands then. */
+  /**
+   * What of a person's share is collected as its sale stands at the end of the days; `quantity` is
+   * what had come back of the line by then.
+   */
   const collectedOf = (
     row: SplitRow,
     { later, refunded, back, kept }: Standing,
-    endsOn: string
+    quantity: number
   ): number => {
-    const { quantity } = refundedOfLine.get(row.line, endsOn) as {
-      quantity: number;
-    };
     const base = (row.base * (row.quantity - quantity)) / row.quantity;
     const total = row.total - refunded;
     // What a package paid was collected with the package.
@@ -363,19 +365,30 @@ const createCommission = (
         }[]
       ).map((row) => [row.id, row])
     );
-    const stands = new Map<string, Standing>();
-    const standingOf = (receipt: string): Standing => {
-      const read =
-        stands.get(receipt) ?? (standing.get(receipt, endsOn) as Standing);
-      stands.set(receipt, read);
-      return read;
-    };
+    // A sale paid in full at the till that nothing came back of is collected as it stands.
+    const isSettled = (row: SplitRow): boolean =>
+      row.credit === 0 && !refunded.has(row.receipt);
+    const open = rows.filter((row) => !isSettled(row));
+    const stands = new Map(
+      (
+        standing.all(
+          JSON.stringify([...new Set(open.map((row) => row.receipt))]),
+          endsOn
+        ) as Standing[]
+      ).map((row) => [row.id, row])
+    );
+    const quantityOf = ({ line, receipt }: SplitRow): number =>
+      refunded.has(receipt)
+        ? (refundedOfLine.get(line, endsOn) as { quantity: number }).quantity
+        : 0;
     return rows.flatMap((row): WorkFact[] => {
-      // A sale paid in full at the till that nothing came back of is collected as it stands.
-      const collected =
-        row.credit === 0 && !refunded.has(row.receipt)
-          ? row.base
-          : collectedOf(row, standingOf(row.receipt), endsOn);
+      const collected = isSettled(row)
+        ? row.base
+        : collectedOf(
+            row,
+            stands.get(row.receipt) as Standing,
+            quantityOf(row)
+          );
       const before = known.get(row.id);
       const amount = Math.round(collected) - (before?.amount ?? 0);
       // A period approved after this one has counted it already.
