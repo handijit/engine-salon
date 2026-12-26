@@ -47,8 +47,6 @@ test("S14: the data opens whole on another computer and goes out to Excel", asyn
     await dialog(page).getByRole("combobox", { name: /Form/ }).click();
     await page.getByRole("option", { name: "Fotoğraf izni" }).click();
     await button(dialog(page), "Formu aç").click();
-    const next = button(page, "İleri");
-    if (await next.isVisible()) await next.click();
     await page.getByLabel(/kayıtta saklanmasına/).check();
     await page.getByLabel(/^İmzalayan/).fill("Derya Öztürk");
     await button(page, "Kaydet").click();

@@ -98,10 +98,10 @@ const Signing = ({
     });
     if (isOnScreen()) back();
   };
-  const signStep = {
-    id: "sign",
-    label: "İmza",
-    render: () => (
+  const render = (): ReactElement => (
+    <>
+      {form.body !== null && <p className="salon-body-text">{form.body}</p>}
+      {form.fields.length > 0 && <FormFill form={fill} />}
       <FormGrid>
         {form.isHealth && (
           <>
@@ -187,31 +187,19 @@ const Signing = ({
           />
         </FormGridItem>
       </FormGrid>
-    ),
-  };
+    </>
+  );
   return (
     <Wizard
       title={`${form.name} · ${client.name}`}
       steps={[
-        ...(form.fields.length === 0 && form.body === null
-          ? []
-          : [
-              {
-                id: "form",
-                label: form.name,
-                render: () => (
-                  <>
-                    {form.body !== null && (
-                      <p className="salon-body-text">{form.body}</p>
-                    )}
-                    <FormFill form={fill} />
-                  </>
-                ),
-                validate: () =>
-                  fill.check() === null ? "İşaretli alanları doldurun." : null,
-              },
-            ]),
-        signStep,
+        {
+          id: "sign",
+          label: form.name,
+          render,
+          validate: () =>
+            fill.check() === null ? "İşaretli alanları doldurun." : null,
+        },
       ]}
       finishLabel={signature === null ? "Kaydet" : "İmzalandı olarak kaydet"}
       isDirty={fill.isDirty || signature !== null}
@@ -222,7 +210,7 @@ const Signing = ({
   );
 };
 
-/** Form imzala: what is asked first, then the consents, the name and the signature. */
+/** Form imzala, one screen: the text, the questions, the consents, the names and the signature. */
 const SignPage = ({ route }: { readonly route: SignRoute }): ReactElement => {
   const { call } = useEngine();
   const load = useLoad(

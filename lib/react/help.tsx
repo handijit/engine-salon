@@ -146,8 +146,9 @@ const helpOf = ({
         <p>
           Prim kuralı Personel &gt; Kurallar&apos;dadır. Ay bitince Personel
           &gt; Diğer işlemler &gt; Ayın primini hesapla ile tutarları kontrol
-          edip onaylayın; prim çalışanın alacağına yazılır. Avans ve maaşı
-          çalışanın sayfasında Ödeme yap ile yazın.
+          edip onaylayın; prim çalışanın alacağına yazılır ve onaylı ayın dökümü
+          aynı ekrandan yazdırılır. Avans ve maaşı çalışanın sayfasında Ödeme
+          yap ile yazın.
         </p>
       ),
       keywords: ["prim", "maaş", "avans", "koltuk kirası"],

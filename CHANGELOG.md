@@ -6,6 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.4] - 2026-12-26
+
+### Changed
+
+- "Form imzala" is one screen: the text, the questions, the result, the names and the signature under one another. What
+  must be answered and what is kept are the same.
+- "Ayın primini hesapla" is one screen (`@handijitcom/domain-commission` 1.6.1): a month is shown without being written
+  and is computed and approved by "Primi onayla". An approved month prints its statement from there.
+- The day end is one screen (`@handijitcom/domain-treasury` 3.18.0): the count, the difference and its reason with
+  "Kasayı kapat" under them.
+
+### Fixed
+
+- A month's commission of a salon with years of receipts reads that month's receipts only. The amounts are the same.
+
 ## [1.1.3] - 2026-12-26
 
 ### Changed

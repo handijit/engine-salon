@@ -1,4 +1,4 @@
-import { addDays } from "@handijitcom/date";
+import { addDays, addMonths } from "@handijitcom/date";
 import { newId } from "@handijitcom/data";
 import { initialValues } from "@handijitcom/report";
 import type { OpenedReport } from "@handijitcom/report";
@@ -14,13 +14,15 @@ import { DAY, openSalon, tl } from "../support/salon";
 
 /**
  * S16: ten years of a busy salon in one file. Written once in minutes, so it runs only when asked:
- * `VOLUME=1 npx vitest run __tests__/scenarios/volume.test.ts`.
+ * `VOLUME=1 npx vitest run __tests__/scenarios/volume.test.ts`. `VOLUME_ONLY=prim` measures only
+ * what has that in its name.
  */
 const CLIENTS = 30_000;
 const VISITS = 10;
 const LINES = 500_000;
 /** Packages sold by instalments and not paid up yet, one to each of these clients. */
 const PLANS = 20_000;
+const ONLY = process.env["VOLUME_ONLY"] ?? "";
 
 it.runIf(process.env["VOLUME"] === "1")(
   "S16: 30.000 clients, 300.000 appointments and 500.000 receipt lines and 20.000 packages by instalments answer at once",
@@ -156,6 +158,7 @@ it.runIf(process.env["VOLUME"] === "1")(
     const times: Record<string, number> = {};
     /** The middle of five: the first one fills the cache a program in use has. */
     const measure = (name: string, limit: number, ask: () => unknown): void => {
+      if (!name.includes(ONLY)) return;
       const began = performance.now();
       ask();
       const cold = Math.round(performance.now() - began);
@@ -246,6 +249,55 @@ it.runIf(process.env["VOLUME"] === "1")(
         salon.call("dashboard.report.page", { id, request: { filters } })
       );
     }
+    // Every sold line was done by one of the four; the year before was approved month by month.
+    const rule = salon.add("commission.rule", {
+      name: "Hizmet primi",
+      applies_to: "service",
+      method: "percent",
+      rate: 1_000,
+    });
+    const people = staff
+      .map(({ id }, index) => `WHEN ${String(index)} THEN '${id}'`)
+      .join(" ");
+    salon.engine().data.db.exec(`
+      INSERT INTO salon_commission_split (id, version, created_at, updated_at, receipt_line_id, staff_id, share_pct, base_amount)
+        SELECT l.id, 1, l.created_at, l.created_at, l.id, CASE l.rowid % 4 ${people} END, 10000, n.payable_amount
+        FROM salon_receipt_line l JOIN commercialdocument_line n ON n.id = l.document_line_id
+        WHERE NOT EXISTS (SELECT 1 FROM salon_commission_split p WHERE p.receipt_line_id = l.id)`);
+    const months = Array.from({ length: 13 }, (_, index) =>
+      addMonths(`${DAY.slice(0, 7)}-01`, index - 13).slice(0, 7)
+    );
+    const last = months.pop() as string;
+    const seen = (month: string) =>
+      salon.call<{
+        startsOn: string;
+        endsOn: string;
+        entries: { staffId: string; payableAmount: number }[];
+      }>("commission.period.preview", { month });
+    const approving = performance.now();
+    for (const month of months) {
+      const { startsOn, endsOn, entries } = seen(month);
+      expect(entries).toHaveLength(4);
+      salon.call("commission.period.approve", {
+        startsOn,
+        endsOn,
+        shown: entries.map(({ staffId, payableAmount }) => ({
+          staffId,
+          amount: payableAmount,
+        })),
+      });
+    }
+    times["twelve months approved"] = Math.round(performance.now() - approving);
+    expect
+      .soft(times["twelve months approved"], "twelve months approved")
+      .toBeLessThanOrEqual(60_000);
+    measure("month's prim", 300, () => seen(last));
+    measure("month's prim, approved", 300, () => seen(months.at(-1) as string));
+    salon.change("commission.rule", salon.get("commission.rule", rule.id), {
+      basis: "collected",
+    });
+    measure("month's prim, as it is collected", 300, () => seen(last));
+    if (ONLY !== "") return;
     const start = performance.now();
     salon.call("followups.scan");
     times["followups.scan"] = Math.round(performance.now() - start);

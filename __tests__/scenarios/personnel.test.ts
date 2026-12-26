@@ -367,6 +367,55 @@ describe("the commission of a month (S05)", () => {
     ]);
   });
 
+  it("pays the services as they are collected and the products once, on the day of the sale", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Usta");
+    rule(salon, { basis: "collected" });
+    rule(salon, { name: "Ürün primi", applies_to: "product", rate: 1_000 });
+    const derya = salon.client("Derya");
+    const sold = salon.receipt(
+      derya,
+      [salon.service("Keratin", 1000), { performer: usta.id }],
+      [salon.product("Şampuan", 1000), { performer: usta.id }]
+    );
+    salon.pay(sold, 1000);
+    // Half of the service came in; the product counts as it was sold.
+    const december = compute(salon, "2026-12");
+    expect(paidOf(december, usta)).toBe(tl(200));
+    salon.call("commission.period.approve", versionOf(december.period));
+    salon.days(30);
+    salon.call("billing.collect", {
+      client: derya.id,
+      amount: tl(1000),
+      method: "cash",
+    });
+    expect(paidOf(compute(salon, "2027-01"), usta)).toBe(tl(100));
+  });
+
+  it("pays a sale paid in full at once, and takes it back when it is refunded", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Usta");
+    rule(salon, { basis: "collected" });
+    const sold = salon.receipt(salon.client("Derya"), [
+      salon.service("Keratin", 1000),
+      { performer: usta.id },
+    ]);
+    salon.pay(sold, 1000);
+    const december = compute(salon, "2026-12");
+    expect(paidOf(december, usta)).toBe(tl(200));
+    salon.call("commission.period.approve", versionOf(december.period));
+    salon.days(30);
+    salon.call("billing.refund", {
+      receipt: sold,
+      lines: [{ line: salon.detail(sold).lines[0]?.id, quantity: 10_000 }],
+      method: "cash",
+      reason: "İptal",
+    });
+    expect(compute(salon, "2027-01").entries).toMatchObject([
+      { commissionAmount: -tl(200), payableAmount: 0 },
+    ]);
+  });
+
   it("keeps a month's collected prim when a payment is taken back in the next", () => {
     const salon = openSalon();
     const usta = salon.employee("Usta");

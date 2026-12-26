@@ -220,12 +220,10 @@ task(
 
 task(
   "U7: the month's prim is approved and seen in an account",
-  8,
+  6,
   async (page) => {
     await menu(page, "Personel");
     await more(page, "Ayın primini hesapla");
-    await button(page, "İleri").click();
-    await button(page, "İleri").click();
     await button(page, "Primi onayla").click();
     await said(page, /primi onaylandı/);
     await menu(page, "Personel");
@@ -236,11 +234,10 @@ task(
 
 task(
   "U8 and Z8: the day end",
-  4,
+  3,
   async (page) => {
     await page.keyboard.press("F9");
     await field(page, /Sayılan tutar/).fill("0");
-    await button(page, "İleri").click();
     await button(page, "Kasayı kapat").click();
     await said(page, /kapatıldı|kapandı/);
   },

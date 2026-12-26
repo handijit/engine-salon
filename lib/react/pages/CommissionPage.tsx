@@ -8,7 +8,7 @@ import type { ReactElement } from "react";
 import { Personnel } from "../personnel";
 import type { Route } from "../routes";
 
-/** Ayın primi: the month, each person's prim, then the approval that writes it to the accounts. */
+/** Ayın primi, one screen: the month, each person's prim and the approval that writes it. */
 const CommissionPage = ({
   month,
 }: {
@@ -18,6 +18,8 @@ const CommissionPage = ({
   return (
     <Personnel>
       <CommissionPeriodWizard
+        // Another month's page starts on that month.
+        key={month ?? ""}
         {...(month === undefined ? {} : { month })}
         onClose={() => navigation.navigate({ view: "commission-periods" })}
       />

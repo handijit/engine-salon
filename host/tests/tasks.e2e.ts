@@ -184,7 +184,6 @@ test("a salon's day from the first start to the day end", async () => {
     // 200 and 150 in cash and two of 450; the debt's collection was taken back.
     await expect(page.getByText("1.250,00 TL").first()).toBeVisible();
     await page.getByRole("textbox", { name: /Sayılan tutar/ }).fill("1200");
-    await button(page, "İleri").click();
     await expect(page.getByText("Eksik 50,00 TL").first()).toBeVisible();
     await button(page, "Kasayı kapat").click();
     await expect(

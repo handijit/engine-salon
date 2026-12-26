@@ -408,7 +408,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           target: action("Diğer işlemler"),
           title: "Ayın primini hesapla",
           content:
-            "Ay bitince bu menüden Ayın primini hesapla’yı seçin. Kişi kişi tutarı görür, sonra onaylarsınız.",
+            "Ay bitince bu menüden Ayın primini hesapla’yı seçin. Kişi kişi tutarı görür, aynı ekranda onaylarsınız.",
           route: { view: "staff" },
           animation: CLICK,
         },

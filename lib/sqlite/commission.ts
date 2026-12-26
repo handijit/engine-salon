@@ -62,6 +62,12 @@ type SplitRow = {
   readonly credit: number;
   readonly total: number;
 };
+/** The row as the file has it: a service's group and a person's role are few, and read apart. */
+type StoredSplit = Omit<SplitRow, "group" | "role"> & {
+  readonly service: string;
+  group?: string | null;
+  role?: string;
+};
 type RefundRow = {
   readonly id: string;
   readonly date: string;
@@ -69,23 +75,33 @@ type RefundRow = {
   readonly of: number;
 };
 
-/** One row per person and step; joined to what its line, its service and the person are. */
-const SPLITS = `SELECT p.id AS id, p.receipt_line_id AS line, p.staff_id AS staff,
+/** `standing`'s answer. */
+type Standing = {
+  readonly later: number;
+  readonly refunded: number;
+  readonly back: number;
+  readonly kept: number;
+};
+
+/**
+ * One row per person and step, joined to its line and its receipt. Read from the receipts `from`
+ * gives (CROSS JOIN: in this order, each by its index), never all the years'.
+ */
+const splitsOf = (
+  from: string
+): string => `SELECT p.id AS id, p.receipt_line_id AS line, p.staff_id AS staff,
     p.share_pct AS share, p.base_amount AS base, d.date AS date, r.id AS receipt,
-    l.line_kind AS kind, l.coverage AS coverage, v.group_code AS "group",
-    f.primary_role_code AS role, n.quantity AS quantity, l.material_cost AS cost,
-    r.credit_amount AS credit, d.payable_amount AS total
-  FROM salon_commission_split p
-  JOIN salon_receipt_line l ON l.id = p.receipt_line_id
-  JOIN salon_receipt r ON r.id = l.receipt_id
-  JOIN commercialdocument_document d ON d.id = r.document_id
-  JOIN commercialdocument_line n ON n.id = l.document_line_id
-  JOIN salon_staff_profile f ON f.staff_id = p.staff_id AND f.deleted_at IS NULL
-  LEFT JOIN salon_service v ON v.id = l.source_id
-  WHERE r.kind = 'sale' AND NOT EXISTS (
-    SELECT 1 FROM salon_earning_model m WHERE m.staff_id = p.staff_id AND m.deleted_at IS NULL
-      AND m.model = 'chair_rent' AND m.valid_from_on <= d.date
-      AND (m.valid_to_on IS NULL OR m.valid_to_on >= d.date))`;
+    l.line_kind AS kind, l.coverage AS coverage, l.source_id AS service, n.quantity AS quantity,
+    l.material_cost AS cost, r.credit_amount AS credit, d.payable_amount AS total
+  FROM ${from}
+  CROSS JOIN commercialdocument_line n ON n.id = l.document_line_id
+  WHERE r.kind = 'sale'`;
+
+const LINES_OF_RECEIPT = `CROSS JOIN salon_receipt_line l ON l.receipt_id = r.id
+  CROSS JOIN salon_commission_split p ON p.receipt_line_id = l.id`;
+/** The receipts of the days. A receipt that is closed is never deleted, nor its document. */
+const RECEIPTS_IN_DAYS = `commercialdocument_document d
+  CROSS JOIN salon_receipt r ON r.document_id = d.id AND r.deleted_at IS NULL AND d.deleted_at IS NULL`;
 
 /**
  * Prim (`commission`): when a receipt closes, each line's amount is shared by the people who did
@@ -169,26 +185,33 @@ const createCommission = (
 
   // --- A period's facts ------------------------------------------------------------------------
   const inDays = db.prepare(
-    `${SPLITS} AND d.date BETWEEN ? AND ? ORDER BY d.date, p.created_at, p.id`
+    `${splitsOf(`${RECEIPTS_IN_DAYS} ${LINES_OF_RECEIPT}`)} AND d.date BETWEEN ? AND ? ORDER BY d.date, p.created_at, p.id`
   );
-  /** Sales of any day whose collection a period may change. */
+  /** Sales of the days before whose collection a period may change: owed for, or refunded in it. */
   const owing = db.prepare(
-    `${SPLITS} AND d.date <= ?2 AND (d.date >= ?1 OR r.credit_amount > 0 OR EXISTS (
-       SELECT 1 FROM salon_receipt b JOIN commercialdocument_document e ON e.id = b.document_id
-       WHERE b.refund_of_id = r.id AND e.date BETWEEN ?1 AND ?2))
+    `${splitsOf(`salon_receipt r
+     CROSS JOIN commercialdocument_document d ON d.id = r.document_id ${LINES_OF_RECEIPT}`)}
+       AND d.date < ?1 AND (r.credit_amount > 0 OR r.id IN (
+         SELECT r.refund_of_id FROM ${RECEIPTS_IN_DAYS}
+         WHERE d.date BETWEEN ?1 AND ?2 AND r.refund_of_id IS NOT NULL))
      ORDER BY d.date, p.created_at, p.id`
   );
   const refundsIn = db.prepare(
     `SELECT l.id AS id, d.date AS date, n.quantity AS taken, o.quantity AS "of",
        x.id AS line
-     FROM salon_receipt r JOIN commercialdocument_document d ON d.id = r.document_id
-     JOIN salon_receipt_line l ON l.receipt_id = r.id AND l.deleted_at IS NULL
-     JOIN commercialdocument_line n ON n.id = l.document_line_id
-     JOIN commercialdocument_line o ON o.id = n.source_line_id
-     JOIN salon_receipt_line x ON x.document_line_id = o.id AND x.deleted_at IS NULL
-     WHERE r.kind = 'refund' AND r.deleted_at IS NULL AND d.date BETWEEN ? AND ? ORDER BY d.date, l.created_at, l.id`
+     FROM ${RECEIPTS_IN_DAYS}
+     CROSS JOIN salon_receipt_line l ON l.receipt_id = r.id AND l.deleted_at IS NULL
+     CROSS JOIN commercialdocument_line n ON n.id = l.document_line_id
+     CROSS JOIN commercialdocument_line o ON o.id = n.source_line_id
+     CROSS JOIN salon_receipt_line x ON x.document_line_id = o.id AND x.deleted_at IS NULL
+     WHERE r.kind = 'refund' AND d.date BETWEEN ? AND ? ORDER BY d.date, l.created_at, l.id`
   );
-  const splitsOfLine = db.prepare(`${SPLITS} AND p.receipt_line_id = ?`);
+  const splitsOfLine = db.prepare(
+    `${splitsOf(`salon_commission_split p
+    CROSS JOIN salon_receipt_line l ON l.id = p.receipt_line_id
+    CROSS JOIN salon_receipt r ON r.id = l.receipt_id
+    CROSS JOIN commercialdocument_document d ON d.id = r.document_id`)} AND p.receipt_line_id = ?`
+  );
   /**
    * What came in for a sale up to a day, what its refunds had taken off it by then, and what it was
    * paid with that was taken back only after that day.
@@ -219,14 +242,65 @@ const createCommission = (
      JOIN commercialdocument_document d ON d.id = r.document_id
      WHERE x.id = ? AND d.date <= ?`
   );
-  /** What approved periods counted of a person's part as collected; whether a later one did. */
-  const counted = db.prepare(
-    `SELECT COALESCE(SUM(l.base_amount), 0) AS amount, MAX(p.ends_on) AS lastDay
-     FROM commission_line l JOIN commission_period p ON p.id = l.period_id
-     WHERE l.deleted_at IS NULL AND p.deleted_at IS NULL AND p.status IN ('approved', 'paid')
-       AND l.source_type = '${SALON_RECORD_TYPES.collected}' AND l.source_id >= ?1 || '@'
-       AND l.source_id < ?1 || 'A'`
+  /** The sales something was ever taken back of. */
+  const refundedSales = db.prepare(
+    "SELECT DISTINCT refund_of_id AS id FROM salon_receipt WHERE refund_of_id IS NOT NULL"
   );
+  /**
+   * What approved periods counted of each person's part as collected; the last day they counted.
+   * One question for the whole list, each part found by the line's source index.
+   */
+  const counted = db.prepare(
+    `SELECT asked.value AS id, SUM(l.base_amount) AS amount, MAX(p.ends_on) AS lastDay
+     FROM json_each(?1) asked
+     CROSS JOIN commission_line l ON l.source_type = '${SALON_RECORD_TYPES.collected}'
+       AND l.source_id >= asked.value || '@' AND l.source_id < asked.value || 'A'
+     CROSS JOIN commission_period p ON p.id = l.period_id
+     WHERE l.deleted_at IS NULL AND l.source_id IS NOT NULL AND p.deleted_at IS NULL
+       AND p.status IN ('approved', 'paid')
+     GROUP BY asked.value`
+  );
+
+  const groups = db.prepare(
+    "SELECT id, group_code AS code FROM salon_service WHERE group_code IS NOT NULL"
+  );
+  const roles = db.prepare(
+    "SELECT staff_id AS id, primary_role_code AS code FROM salon_staff_profile WHERE deleted_at IS NULL"
+  );
+  const chairs = db.prepare(
+    `SELECT staff_id AS staff, valid_from_on AS startsOn, COALESCE(valid_to_on, '9999') AS endsOn
+     FROM salon_earning_model WHERE deleted_at IS NULL AND model = 'chair_rent'`
+  );
+  const codesOf = (rows: readonly unknown[]): ReadonlyMap<string, string> =>
+    new Map(
+      (rows as { id: string; code: string }[]).map(({ id, code }) => [id, code])
+    );
+  /** The stored rows with their group and role; who rented a chair on the day earns no prim. */
+  const reader = (): ((rows: readonly unknown[]) => SplitRow[]) => {
+    const groupOf = codesOf(groups.all());
+    const roleOf = codesOf(roles.all());
+    const rents = chairs.all() as {
+      staff: string;
+      startsOn: string;
+      endsOn: string;
+    }[];
+    return (rows) =>
+      (rows as StoredSplit[]).filter((row): row is StoredSplit & SplitRow => {
+        const role = roleOf.get(row.staff);
+        if (
+          role === undefined ||
+          rents.some(
+            ({ staff, startsOn, endsOn }) =>
+              staff === row.staff && startsOn <= row.date && endsOn >= row.date
+          )
+        )
+          return false;
+        // Written on the row itself: a copy of each of the thousands costs more than reading them.
+        row.role = role;
+        row.group = groupOf.get(row.service) ?? null;
+        return true;
+      });
+  };
 
   /** The person who had the most of each line: a rule of a piece pays them alone. */
   const mainOf = (rows: readonly SplitRow[]): ReadonlySet<string> => {
@@ -254,59 +328,94 @@ const createCommission = (
     },
   });
 
-  /** What a period adds to the collected part of a person's share, or takes off it. */
-  const collectedIn = (
+  /** What of a person's share is collected by the end of the days, as its sale stands then. */
+  const collectedOf = (
     row: SplitRow,
-    { startsOn, endsOn }: PeriodDays
-  ): WorkFact[] => {
-    const { later, refunded, back, kept } = standing.get(
-      row.receipt,
-      endsOn
-    ) as {
-      later: number;
-      refunded: number;
-      back: number;
-      kept: number;
-    };
+    { later, refunded, back, kept }: Standing,
+    endsOn: string
+  ): number => {
     const { quantity } = refundedOfLine.get(row.line, endsOn) as {
       quantity: number;
     };
     const base = (row.base * (row.quantity - quantity)) / row.quantity;
     const total = row.total - refunded;
     // What a package paid was collected with the package.
-    const collected =
-      row.coverage === "package" || total <= 0
-        ? base
-        : (base *
-            Math.min(total, row.total - row.credit + kept + later - back)) /
+    return row.coverage === "package" || total <= 0
+      ? base
+      : (base * Math.min(total, row.total - row.credit + kept + later - back)) /
           total;
-    const { amount: known, lastDay } = counted.get(row.id) as {
-      amount: number;
-      lastDay: string | null;
+  };
+
+  /** What a period adds to the collected part of each person's share, or takes off it. */
+  const collectedIn = (
+    rows: readonly SplitRow[],
+    { startsOn, endsOn }: PeriodDays
+  ): WorkFact[] => {
+    const refunded = new Set(
+      (refundedSales.all() as { id: string }[]).map(({ id }) => id)
+    );
+    const known = new Map(
+      (
+        counted.all(JSON.stringify(rows.map(({ id }) => id))) as {
+          id: string;
+          amount: number;
+          lastDay: string;
+        }[]
+      ).map((row) => [row.id, row])
+    );
+    const stands = new Map<string, Standing>();
+    const standingOf = (receipt: string): Standing => {
+      const read =
+        stands.get(receipt) ?? (standing.get(receipt, endsOn) as Standing);
+      stands.set(receipt, read);
+      return read;
     };
-    const amount = Math.round(collected) - known;
-    // A period approved after this one has counted it already.
-    if (amount === 0 || (lastDay !== null && lastDay > endsOn)) return [];
-    return [
-      {
-        ...factOf(row),
-        date: row.date >= startsOn ? row.date : endsOn,
-        sourceType: SALON_RECORD_TYPES.collected,
-        sourceId: `${row.id}@${startsOn}`,
-        amount,
-      },
-    ];
+    return rows.flatMap((row): WorkFact[] => {
+      // A sale paid in full at the till that nothing came back of is collected as it stands.
+      const collected =
+        row.credit === 0 && !refunded.has(row.receipt)
+          ? row.base
+          : collectedOf(row, standingOf(row.receipt), endsOn);
+      const before = known.get(row.id);
+      const amount = Math.round(collected) - (before?.amount ?? 0);
+      // A period approved after this one has counted it already.
+      if (amount === 0 || (before !== undefined && before.lastDay > endsOn))
+        return [];
+      return [
+        {
+          ...factOf(row),
+          date: row.date >= startsOn ? row.date : endsOn,
+          sourceType: SALON_RECORD_TYPES.collected,
+          sourceId: `${row.id}@${startsOn}`,
+          amount,
+        },
+      ];
+    });
   };
 
   const facts = (days: PeriodDays, rules: RuleReader): PeriodFacts => {
     const isCollected = (row: SplitRow): boolean =>
       rules.ruleOf(factOf(row))?.basis === "collected";
-    const rows = inDays.all(days.startsOn, days.endsOn) as SplitRow[];
-    const main = mainOf(rows);
-    const own = rows.flatMap((row): WorkFact[] => {
+    const rowsOf = reader();
+    const { startsOn, endsOn } = days;
+    const read = [
+      ...(rules.active.some((rule) => rule.basis === "collected")
+        ? rowsOf(owing.all(startsOn, endsOn))
+        : []),
+      ...rowsOf(inDays.all(startsOn, endsOn)),
+    ];
+    const main = rules.active.some((rule) => rule.method === "per_session")
+      ? mainOf(read)
+      : new Set<string>();
+    const waiting: SplitRow[] = [];
+    const own = read.flatMap((row): WorkFact[] => {
       const fact = factOf(row);
       const rule = rules.ruleOf(fact);
-      if (rule?.basis === "collected") return [];
+      if (rule?.basis === "collected") {
+        waiting.push(row);
+        return [];
+      }
+      if (row.date < startsOn) return [];
       if (rule?.method === "per_session" && !main.has(row.id)) return [];
       return [
         rule?.basis === "less_cost"
@@ -320,17 +429,13 @@ const createCommission = (
           : fact,
       ];
     });
-    const collected = rules.active.some((rule) => rule.basis === "collected")
-      ? (owing.all(days.startsOn, days.endsOn) as SplitRow[])
-          .filter(isCollected)
-          .flatMap((row) => collectedIn(row, days))
-      : [];
+    const collected = collectedIn(waiting, days);
     const refunds = (
       refundsIn.all(days.startsOn, days.endsOn) as (RefundRow & {
         line: string;
       })[]
     ).flatMap((refund): RefundFact[] =>
-      (splitsOfLine.all(refund.line) as SplitRow[])
+      rowsOf(splitsOfLine.all(refund.line))
         .filter((row) => !isCollected(row))
         .map((row) => ({
           sourceType: SALON_RECORD_TYPES.split,
@@ -344,10 +449,42 @@ const createCommission = (
     return { facts: [...own, ...collected], refunds };
   };
 
+  const NAMED =
+    "r.id AS id, d.number AS number, COALESCE(d.party_name, '') AS name";
   const receiptOf = db.prepare(
-    `SELECT d.number AS number, COALESCE(d.party_name, '') AS name FROM salon_receipt r
+    `SELECT ${NAMED} FROM salon_receipt r
      JOIN commercialdocument_document d ON d.id = r.document_id WHERE r.id = ?`
   );
+  const receiptsIn = db.prepare(
+    `SELECT ${NAMED} FROM ${RECEIPTS_IN_DAYS} WHERE d.date BETWEEN ? AND ?`
+  );
+  /** How many rows the open file was ever written: names read before a write are read again. */
+  const written = db.prepare("SELECT total_changes() AS count");
+  type Named = { id: string; number: string; name: string };
+  const names = new Map<string, string>();
+  let namesAt = -1;
+  const keep = ({ id, number, name }: Named): string => {
+    const reference = [number, name].filter((part) => part !== "").join(" · ");
+    names.set(id, reference);
+    return reference;
+  };
+  /** Empties the names when the file was written since they were read. */
+  const freshen = (): void => {
+    const { count } = written.get() as { count: number };
+    if (count !== namesAt) names.clear();
+    namesAt = count;
+  };
+  const referenceOf = (receipt: string): string => {
+    freshen();
+    return names.get(receipt) ?? keep(receiptOf.get(receipt) as Named);
+  };
+  /** A month's facts are about to be named one by one: their receipts are read in one question. */
+  const factsNamed: typeof facts = (days, rules) => {
+    freshen();
+    for (const row of receiptsIn.all(days.startsOn, days.endsOn) as Named[])
+      keep(row);
+    return facts(days, rules);
+  };
   const noteOf = db.prepare(
     `SELECT n.description AS note FROM salon_commission_split p
      JOIN salon_receipt_line l ON l.id = p.receipt_line_id
@@ -355,23 +492,22 @@ const createCommission = (
   );
   const sourceOf = (line: Line): CommissionSource | null => {
     if (line.jobId === null) return null;
-    const { number, name } = receiptOf.get(line.jobId) as {
-      number: string;
-      name: string;
-    };
     const split = (
       line.kind === "clawback" ? line.refId : line.sourceId
     ) as string;
     return {
-      reference: [number, name].filter((part) => part !== "").join(" · "),
+      reference: referenceOf(line.jobId),
       recordId: line.jobId,
-      note: (noteOf.get(split.split("@")[0] as string) as { note: string })
-        .note,
+      // Read for the printed statement only.
+      get note() {
+        return (noteOf.get(split.split("@")[0] as string) as { note: string })
+          .note;
+      },
     };
   };
 
   return commissionPeriods({ ...data, now: clock.now }, services.commissions, {
-    facts,
+    facts: factsNamed,
     sourceOf,
     account,
   });
