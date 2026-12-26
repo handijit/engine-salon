@@ -972,6 +972,23 @@ const LATER_TABLES: Readonly<Record<string, Table>> = {
   },
 };
 
+/** The tables the fourth step makes. */
+const COST_TABLES: Readonly<Record<string, Table>> = {
+  // stock
+  cost_change: {
+    class: "ledger",
+    columns: {
+      receipt_line_id: ref("salon_receipt_line"),
+      changed_on: day,
+      amount: {
+        sql: "INTEGER NOT NULL CHECK ($ <> 0)",
+        spec: { type: "integer", scale: "kurus" },
+      },
+    },
+    index: [["receipt_line_id"], ["changed_on"]],
+  },
+};
+
 const isDerived = (table: Table): boolean => table.class === "derived";
 
 /** A table's `CREATE TABLE` with its indexes. */
@@ -1051,14 +1068,21 @@ const SALON_SCHEMA_V2_SQL = [
   ),
 ].join("\n\n");
 
+/**
+ * What a sold line's materials came to cost on a day after its sale. It starts empty: on which day
+ * the costs before it changed is not known.
+ */
+const SALON_SCHEMA_V4_SQL = Object.entries(COST_TABLES)
+  .map(([short, table]) => sqlOf(short, table))
+  .join("\n\n");
+
 /** The declarations of the tables by their short name, for the store. */
 const SALON_TABLE = Object.freeze({
   setting: SETTING.table,
   ...Object.fromEntries(
-    Object.entries({ ...TABLES, ...LATER_TABLES }).map(([short, table]) => [
-      short,
-      declared(short, table),
-    ])
+    Object.entries({ ...TABLES, ...LATER_TABLES, ...COST_TABLES }).map(
+      ([short, table]) => [short, declared(short, table)]
+    )
   ),
 }) as Readonly<Record<SalonTableName, TableDefinition>>;
 
@@ -1118,7 +1142,8 @@ type SalonTableName =
   | "visit_rhythm"
   | "gap_offer"
   | "goods_line"
-  | "cancelled_invoice";
+  | "cancelled_invoice"
+  | "cost_change";
 
 /** The declarations of the tables, for the undo stack, the sample and the backup. */
 const SALON_TABLES: readonly TableDefinition[] = Object.freeze(
@@ -1132,6 +1157,7 @@ export {
   ENGINE,
   SALON_SCHEMA_V1_SQL,
   SALON_SCHEMA_V2_SQL,
+  SALON_SCHEMA_V4_SQL,
   SALON_TABLE,
   SALON_TABLES,
   SETTING_TABLE,

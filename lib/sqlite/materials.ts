@@ -56,6 +56,7 @@ const createMaterials = (world: SalonWorld): Materials => {
   const { db } = data;
   const uses = createStore(data, SALON_TABLE.material_use);
   const lines = createStore(data, SALON_TABLE.receipt_line);
+  const costChanges = createStore(data, SALON_TABLE.cost_change);
   const recommendations = createStore(data, SALON_TABLE.product_recommendation);
 
   operations.transaction(() => {
@@ -141,16 +142,20 @@ const createMaterials = (world: SalonWorld): Materials => {
       )
       .all(service) as { variant: string; qty: number }[];
 
-  /** Each closed receipt line of an appointment says what its service cost. */
+  /**
+   * Each closed receipt line of an appointment says what its service cost. The day of the sale keeps
+   * what it cost by then: a card written, put right or removed later is a cost of its own day.
+   */
   const writeCosts = (appointment: string): void => {
     const rows = db
       .prepare(
-        `SELECT l.id AS id, p.service_id AS service FROM salon_receipt_line l
+        `SELECT l.id AS id, p.service_id AS service, d.date AS soldOn FROM salon_receipt_line l
          JOIN salon_receipt r ON r.id = l.receipt_id AND r.kind = 'sale' AND r.status = 'closed'
+         JOIN commercialdocument_document d ON d.id = r.document_id
          JOIN salon_appointment_step p ON p.id = l.appointment_step_id
          WHERE p.appointment_id = ? AND l.deleted_at IS NULL ORDER BY p.seq`
       )
-      .all(appointment) as { id: string; service: string }[];
+      .all(appointment) as { id: string; service: string; soldOn: string }[];
     const spent = db
       .prepare(
         `SELECT service_id AS service, SUM(amount) AS amount FROM salon_material_use
@@ -158,13 +163,20 @@ const createMaterials = (world: SalonWorld): Materials => {
       )
       .all(appointment) as { service: string; amount: number }[];
     const left = new Map(spent.map((row) => [row.service, row.amount]));
-    for (const { id, service } of rows) {
+    for (const { id, service, soldOn } of rows) {
       // One service twice in a visit: its whole cost is on the first line.
       const cost = left.get(service) ?? 0;
       left.delete(service);
       const line = lines.require(id);
-      if (line["material_cost"] !== cost)
-        lines.update(id, line["version"] as number, { material_cost: cost });
+      const difference = cost - (line["material_cost"] as number);
+      if (difference === 0) continue;
+      lines.update(id, line["version"] as number, { material_cost: cost });
+      if (soldOn < clock.today())
+        costChanges.insert({
+          receipt_line_id: id,
+          changed_on: clock.today(),
+          amount: difference,
+        });
     }
   };
 

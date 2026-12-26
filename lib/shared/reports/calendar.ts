@@ -1,3 +1,4 @@
+import { calendarHoursOnSql } from "@handijitcom/domain-scheduling";
 import type { FilterValues, ReportDefinition } from "@handijitcom/report";
 
 import { MONTH_FILTER, staffFilter, valueLabel } from "./common";
@@ -14,7 +15,8 @@ const daysOf = (
 
 /**
  * How full the people, the places and the devices were (R02): the minutes they were booked
- * against the hours the salon was open.
+ * against the hours the salon was open on each day. One taken off the list later is still in the
+ * days before, one that came later is not.
  */
 const occupancy = (term: Term): ReportDefinition => ({
   id: "occupancy",
@@ -37,8 +39,7 @@ const occupancy = (term: Term): ReportDefinition => ({
         open AS (
           SELECT COALESCE(SUM((SELECT SUM((unixepoch('2000-01-01 ' || json_extract(h.value, '$.end'))
               - unixepoch('2000-01-01 ' || json_extract(h.value, '$.start'))) / 60)
-            FROM json_each(COALESCE(x.hours, json_extract(company.hours,
-              '$."' || ((CAST(strftime('%w', day.date) AS INTEGER) + 6) % 7 + 1) || '"'), '[]')) h)), 0) AS minutes
+            FROM json_each(COALESCE(x.hours, ${calendarHoursOnSql("company", "day.date")})) h)), 0) AS minutes
           FROM day JOIN company
           LEFT JOIN scheduling_calendar_exception x ON x.calendar_id = company.id
             AND x.date = day.date AND x.deleted_at IS NULL),
@@ -57,7 +58,8 @@ const occupancy = (term: Term): ReportDefinition => ({
           CASE WHEN open.minutes = 0 THEN 0
             ELSE COALESCE(busy.minutes, 0) * 10000 / open.minutes END AS filled
         FROM scheduling_resource r JOIN open LEFT JOIN busy ON busy.resource = r.id
-        WHERE r.deleted_at IS NULL`,
+        WHERE busy.times > 0 OR ((?2 IS NULL OR report_day(r.created_at) <= ?2)
+          AND (r.deleted_at IS NULL OR report_day(r.deleted_at) > ?2))`,
       params: [from, to],
     };
   },

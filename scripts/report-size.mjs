@@ -6,9 +6,10 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 // above the measured size: enough to catch another entry bundled in by a relative import or a
 // peer copied into the build.
 const BUDGETS = {
-  "build/index.mjs": 38_000,
-  // 1.1.0 measures 125.3 kB: the invoice cancel, a merge taken back, a delivery's own VAT.
-  "build/sqlite.mjs": 128_000,
+  // 1.1.3 measures 37.7 kB: refunds and later costs on their own day in the reports.
+  "build/index.mjs": 39_000,
+  // 1.1.3 measures 127.9 kB: the instalments in one reading, the costs that change after a sale.
+  "build/sqlite.mjs": 130_500,
   // 1.1.0 measures 99.6 kB: values written in their cells, the invoice's window, the one-screen sale.
   "build/react.mjs": 102_000,
   "build/testing.mjs": 3_000,

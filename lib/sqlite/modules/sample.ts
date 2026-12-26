@@ -25,6 +25,7 @@ const PARTS = [
   ["salon_client", "contact_id"],
   ["salon_client_alert", "client_id"],
   ["salon_commission_split", "receipt_line_id"],
+  ["salon_cost_change", "receipt_line_id"],
   ["salon_earning_model", "staff_id"],
   ["salon_event_file", "casefile_file_id"],
   ["salon_event_person", "event_file_id"],

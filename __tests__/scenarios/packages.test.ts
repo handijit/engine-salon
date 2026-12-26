@@ -366,6 +366,36 @@ describe("packages (S03)", () => {
     expect(lateOf(salon, derya)).toEqual([tl(12_000), tl(12_000)]);
   });
 
+  it("are the days of a debt that comes back after the package was refunded", () => {
+    const salon = soldSix();
+    const { days, pay } = salon;
+    const ayse = salon.client("Ayşe Kaya");
+    // The till has money of others too.
+    pay(salon.receipt("Kapıdan", [salon.service("Kesim", 5000)]), 5000);
+    const hers = salon.sell({
+      client: ayse.id,
+      name: "3 seans",
+      lines: [{ service: salon.laser.id, sessions: 3 }],
+      amount: tl(6000),
+      expiresOn: null,
+      plan: { downPayment: tl(4000), count: 2, firstDue: "2027-01-22" },
+    });
+    pay(hers.receipt, 4000);
+    days(1);
+    salon.call("packages.refund", { package: hers.id, reason: "Taşındı" });
+    expect(salon.account(ayse).balance).toBe(0);
+    // The down payment had never come in: what was paid back for it is owed.
+    const [payment] = salon.detail(hers.receipt).payments;
+    salon.call("billing.collect.reverse", {
+      movement: payment!["id"],
+      reason: "Yanlış",
+    });
+    expect(salon.account(ayse)).toMatchObject({ balance: tl(4000) });
+    days(38);
+    // Its first instalment is late, with what is over the plan; the second is not.
+    expect(lateOf(salon, ayse)).toEqual([tl(4000), tl(3000)]);
+  });
+
   it("are written once on the debts of a file made before 1.1.2", () => {
     const salon = soldSix();
     const { days, derya, pay, sold } = salon;

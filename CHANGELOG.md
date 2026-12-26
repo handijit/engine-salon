@@ -6,6 +6,29 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-26
+
+### Changed
+
+- Needs `@handijitcom/domain-scheduling` 1.6.0 and `@handijitcom/app-kit` 8.25.0.
+- Çalışan performansı has a refund on its own day, below zero, as Satış has it; the job goes with the last of the line.
+- Ctrl+N presses the open screen's own "Yeni …" button; where there is none it is Randevu ver.
+- A client's statement begins with what was owed before its days ("Önceki dönemden devreden"), as the printed one does.
+
+### Fixed
+
+- The report of a day gone by does not change afterwards:
+  - A receipt opened one day and closed another is a sale of the day it closes, in the reports, the commission, the
+    client's debt and visits and on the printout. It was written on the day it was opened. Receipts closed before keep
+    their day.
+  - A card written, put right or removed after the day of the sale changes the cost in Hizmet ve ürün kârlılığı on the
+    day it is done, as in Kullanılan malzeme (`salon_cost_change`). The changes made before this version stay in the
+    sale's day: which day they were made on is not known.
+  - A change of the working hours leaves the occupancy of the days before as it was, and a place, a device or a person
+    taken off the list stays in the days they were there.
+  - An invoice cancelled on a later day keeps its line in the client's statement, and has another on the day it was
+    cancelled.
+
 ## [1.1.2] - 2026-12-26
 
 ### Changed

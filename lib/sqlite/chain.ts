@@ -36,6 +36,7 @@ import {
   ENGINE,
   SALON_SCHEMA_V1_SQL,
   SALON_SCHEMA_V2_SQL,
+  SALON_SCHEMA_V4_SQL,
   SALON_TABLES,
 } from "./schema";
 
@@ -79,6 +80,7 @@ const SALON_MODULE: EngineModule = defineEngineModule({
         companyRate: () => SETTING_DEFAULTS[VAT_RATE_SETTING] as Pct2,
       });
     },
+    SALON_SCHEMA_V4_SQL,
   ],
 });
 

@@ -296,12 +296,17 @@ const createReceipts = (
     return { accountId: row["account_id"] as string };
   };
 
+  /** The day and the time a slip has. */
+  const now = () => ({
+    date: clock.today(),
+    time: instantToZonedTime(new Date(clock.now())).time.slice(0, 5),
+  });
+
   /** The columns of a new receipt, its slip's draft made. */
   const opened = (client: string | null, walkInName: string): Row => ({
     document_id: documents.createDraft({
       type: SALE_SLIP,
-      date: clock.today(),
-      time: instantToZonedTime(new Date(clock.now())).time.slice(0, 5),
+      ...now(),
       pricesIncludeVat: true,
       ...headOf(client, walkInName),
       lines: [],
@@ -833,8 +838,8 @@ const createReceipts = (
   /**
    * Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. A
    * change is written on its own day, so the days before keep what was owed; the debt counts from
-   * the sale's day all along. So does one that is first owed on a later day: of a receipt opened the
-   * evening before, or whose payment was taken back.
+   * the sale's day all along. So does one that is first owed on a later day: of a receipt whose
+   * payment was taken back.
    */
   const postDebt = (receiptId: string, dueOn?: string | null): void => {
     const receipt = need(receiptId);
@@ -882,7 +887,6 @@ const createReceipts = (
       countsFrom: date,
     });
     if (dueParts !== null) ledger.setDue({ movementId, parts: dueParts });
-    else if (typeof dueOn === "string") ledger.setDue({ movementId, dueOn });
     ledger.settle(accountId);
   };
 
@@ -998,12 +1002,13 @@ const createReceipts = (
         "payments"
       );
 
-    const noted =
-      paying.discountReason === null
-        ? draft
-        : documents.updateDraft(draft.id, draft.version, {
-            note: `İndirim nedeni: ${paying.discountReason}`,
-          });
+    // The sale is of the day it closes, whenever its receipt was opened: a report never gets a sale on a day gone by.
+    const noted = documents.updateDraft(draft.id, draft.version, {
+      ...now(),
+      ...(paying.discountReason === null
+        ? {}
+        : { note: `İndirim nedeni: ${paying.discountReason}` }),
+    });
     const document = documents.finalize(noted.id, noted.version, {
       number: numbers.next("salon.receipt", { prefix: "F", width: 6 }).text,
     });

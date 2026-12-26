@@ -4,6 +4,7 @@ export type { SalonDataHostOptions, SetupScript } from "./sqlite/host";
 export {
   SALON_SCHEMA_V1_SQL,
   SALON_SCHEMA_V2_SQL,
+  SALON_SCHEMA_V4_SQL,
   SALON_TABLES,
 } from "./sqlite/schema";
 export type { SalonWorld } from "./sqlite/world";

@@ -11,7 +11,7 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import { useNavigation } from "@handijitcom/app-kit/react";
+import { pressNewRecord, useNavigation } from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
@@ -115,7 +115,7 @@ const KEYS: readonly {
   {
     id: "salon.book",
     shortcut: "Mod+N",
-    label: "Randevu ver",
+    label: "Yeni kayıt ya da Randevu ver",
     command: "book",
     writes: true,
   },
@@ -195,8 +195,10 @@ const SalonShell = ({
   useEffect(() => {
     if (command === null) return;
     onCommandDone();
-    if (command.do === "book") salon.book();
-    else if (command.do === "walkIn") salon.walkIn();
+    // The key does what the open screen's own "Yeni …" button does; a greyed one says why itself.
+    if (command.do === "book") {
+      if (pressNewRecord() === "none") salon.book();
+    } else if (command.do === "walkIn") salon.walkIn();
     else navigation.navigate({ view: command.do } as Route);
   }, [command, navigation, onCommandDone, salon]);
   useTimers(program.isModuleOn("calendar"), (due) => {

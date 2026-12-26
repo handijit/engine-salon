@@ -1,3 +1,4 @@
+import { instantToZonedTime } from "@handijitcom/date";
 import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
 import type {
   AccountId,
@@ -106,29 +107,47 @@ const createClientAccount = ({
         {
           ledger,
           sources,
-          documents: (account, { from, to }) =>
+          // An invoice posts no debt, and still has its line. One cancelled on a later day keeps it,
+          // and has another on that day; on its own day it never was. An older one may have been
+          // cancelled in the days asked for, so they are not cut from the start.
+          documents: (account, { to }) =>
             everyRow((page) =>
               documents.list({
                 types: [...SALES_INVOICE_TYPES],
                 accountIds: [account],
-                ...(from === undefined ? {} : { from }),
                 ...(to === undefined ? {} : { to }),
                 ...page,
               })
-            )
-              .filter(
-                (invoice) =>
-                  invoice.finalizedAt !== null && invoice.cancelledAt === null
-              )
-              .map((invoice) => ({
-                id: invoice.id,
-                date: invoice.date,
-                postedAt: invoice.finalizedAt as string,
+            ).flatMap((invoice) => {
+              const { cancelledAt, date, finalizedAt, id } = invoice;
+              if (finalizedAt === null) return [];
+              const number = invoice.number as string;
+              const cut = {
+                id: id as string,
+                date,
+                postedAt: finalizedAt,
                 document: "invoice",
-                documentId: invoice.id,
-                number: invoice.number as string,
-                label: `${program.term("invoice")} ${invoice.number as string}`,
-              })),
+                documentId: id,
+                number,
+                label: `${program.term("invoice")} ${number}`,
+              };
+              if (cancelledAt === null) return [cut];
+              const cancelledOn = instantToZonedTime(
+                new Date(cancelledAt)
+              ).date;
+              return cancelledOn <= date
+                ? []
+                : [
+                    cut,
+                    {
+                      ...cut,
+                      id: `${id}:cancelled`,
+                      date: cancelledOn,
+                      postedAt: cancelledAt,
+                      label: `${cut.label} iptal edildi`,
+                    },
+                  ];
+            }),
         },
         accountId as AccountId,
         range

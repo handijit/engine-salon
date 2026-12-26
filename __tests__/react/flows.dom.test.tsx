@@ -222,3 +222,33 @@ test("an event is opened by its name in the list", async () => {
   await settle(400);
   expect(screen.getByRole("table", { name: "Kişiler" })).toBeTruthy();
 });
+
+test("Ctrl+N presses the open screen's own Yeni button, and is Randevu ver where there is none", async () => {
+  const { go } = await openProgram();
+  const asked = async (): Promise<string | null> => {
+    fireEvent.keyDown(document.body, { key: "n", ctrlKey: true });
+    await settle(400);
+    const dialog = screen.getByRole("dialog");
+    const title = within(dialog).getAllByRole("heading")[0]!.textContent;
+    fireEvent.keyDown(dialog, { key: "Escape" });
+    await settle(400);
+    return title;
+  };
+  await go({ view: "clients" });
+  expect(await asked()).toMatch(/^Yeni /u);
+  await go({ view: "calendar" });
+  expect(await asked()).toBe("Randevu ver");
+});
+
+test("a statement begins with what was owed before its days", async () => {
+  const { salon, go } = await openProgram();
+  const veli = salon.client("Veli Eski", { opening_balance: tl(250) });
+  salon.days(70);
+  vi.setSystemTime(salon.clock.now);
+  const id = salon.receipt(veli, [salon.service("Yıkama", 50)]);
+  salon.pay(id, 0);
+  await go({ view: "client", id: veli.id, tab: "account" });
+  const row = screen.getByRole("row", { name: /Önceki dönemden devreden/u });
+  expect(row.textContent).toContain("250,00");
+  expect(screen.getByRole("row", { name: /300,00/u })).toBeTruthy();
+});

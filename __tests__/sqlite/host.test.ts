@@ -37,8 +37,8 @@ describe("the migration chain", () => {
     expect(made.sort()).toEqual(
       [...SALON_TABLES.map(({ name }) => name), "salon_schema"].sort()
     );
-    // The document's 55 tables, each with the columns its declaration names.
-    expect(SALON_TABLES).toHaveLength(55);
+    // The document's 56 tables, each with the columns its declaration names.
+    expect(SALON_TABLES).toHaveLength(56);
     for (const { columns, name } of SALON_TABLES)
       expect(
         db
@@ -68,18 +68,18 @@ describe("the migration chain", () => {
     migrateModules(
       older,
       SALON_MIGRATION_CHAIN.map((module) =>
-        module.name === "scheduling"
+        module.name === "scheduling" || module.name === "salon"
           ? { ...module, steps: module.steps.slice(0, -1) }
           : module
       )
     );
-    const length = (db: DatabaseSync) =>
+    const added = (db: DatabaseSync) =>
       db
         .prepare(
-          "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'scheduling_allocation_length_idx'"
+          "SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('scheduling_calendar_hours', 'salon_cost_change')"
         )
         .get();
-    expect(length(older)).toEqual({ n: 0 });
+    expect(added(older)).toEqual({ n: 0 });
     older.exec(
       `INSERT INTO scheduling_allocation (owner_type, owner_id, resource_id, units, starts_at, ends_at, title, status, prep_min)
        SELECT 'scheduling.plan', 'p1', 'r1', 1, '2026-12-23T10:00', '2026-12-23T11:00', 'Kesim', 'planned', 0`
@@ -90,8 +90,8 @@ describe("the migration chain", () => {
     const moved = migrateModules(older, SALON_MIGRATION_CHAIN).filter(
       ({ from, to }) => from !== to
     );
-    expect(moved.map(({ name }) => name)).toEqual(["scheduling"]);
-    expect(length(older)).toEqual({ n: 1 });
+    expect(moved.map(({ name }) => name)).toEqual(["scheduling", "salon"]);
+    expect(added(older)).toEqual({ n: 2 });
     expect(rows()).toEqual(before);
     expect(schemaOf(older)).toEqual(schemaOf(fresh));
     expect(older.prepare("PRAGMA integrity_check").all()).toEqual([

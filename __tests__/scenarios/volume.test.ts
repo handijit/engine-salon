@@ -227,6 +227,12 @@ it.runIf(process.env["VOLUME"] === "1")(
         method: "cash",
       })
     );
+    // Every fifth sold line had its card written again the day after.
+    salon.engine().data.db.exec(`
+      INSERT INTO salon_cost_change (id, version, created_at, updated_at, receipt_line_id, changed_on, amount)
+        SELECT l.id, 1, l.created_at, l.created_at, l.id, date(d.date, '+1 day'), 500
+        FROM salon_receipt_line l JOIN salon_receipt r ON r.id = l.receipt_id
+        JOIN commercialdocument_document d ON d.id = r.document_id WHERE l.rowid % 5 = 0`);
     const reports = salon
       .call<{ reports: { id: string }[] }[]>("dashboard.report.list")
       .flatMap((group) => group.reports);

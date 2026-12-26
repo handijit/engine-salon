@@ -1033,10 +1033,13 @@ const AccountTab = ({
   );
   const statement = useLoad(
     () =>
-      call<{ rows: readonly StatementLine[] }>("party.account.statement", {
-        client,
-        ...range,
-      }),
+      call<{ opening: number; rows: readonly StatementLine[] }>(
+        "party.account.statement",
+        {
+          client,
+          ...range,
+        }
+      ),
     [client, range.from, range.to]
   );
   /** A row opens its document: the receipt, the invoice, the payment. */
@@ -1186,6 +1189,7 @@ const AccountTab = ({
             },
           };
         })}
+        opening={statement.data?.opening ?? 0}
         range={range}
         onRangeChange={setRange}
         onPrint={() => void print(statementItem)}

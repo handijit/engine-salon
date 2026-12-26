@@ -9,7 +9,15 @@ import {
 } from "./common";
 import type { Term } from "./common";
 
-/** What each person did and sold (R04): their parts of the receipts' lines, and their tips. */
+/** A person's part of a sold line (`x`, `o`) that a refund's line (`n`) gave back, below zero. */
+const GIVEN_BACK = `CAST(ROUND(CASE WHEN o.payable_amount > 0
+        THEN -1.0 * x.base_amount * n.payable_amount / o.payable_amount
+        ELSE -1.0 * x.base_amount * n.quantity / o.quantity END) AS INTEGER)`;
+
+/**
+ * What each person did and sold (R04): their parts of the receipts' lines, and their tips. A refund
+ * takes their part of what it gave back on its own day; the job goes with the last of the line.
+ */
 const performance = (term: Term): ReportDefinition => ({
   id: "performance",
   group: "staff",
@@ -27,6 +35,21 @@ const performance = (term: Term): ReportDefinition => ({
     JOIN commercialdocument_line n ON n.id = l.document_line_id
     JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
     WHERE x.deleted_at IS NULL
+    UNION ALL
+    SELECT x.id || ':' || l.id, d.date, d.number, e.id, e.name, e.name_sort, n.description, v.group_code,
+      CASE WHEN l.line_kind <> 'product' AND o.quantity = (SELECT SUM(g.quantity) FROM commercialdocument_line g
+        JOIN salon_receipt_line h ON h.document_line_id = g.id WHERE g.source_line_id = o.id AND h.id <= l.id)
+        THEN -1 ELSE 0 END,
+      CASE WHEN l.line_kind = 'product' THEN 0 ELSE ${GIVEN_BACK} END,
+      CASE WHEN l.line_kind = 'product' THEN ${GIVEN_BACK} ELSE 0 END, 0
+    FROM salon_receipt r JOIN salon_receipt_line l ON l.receipt_id = r.id
+    JOIN commercialdocument_document d ON d.id = r.document_id
+    JOIN commercialdocument_line n ON n.id = l.document_line_id
+    JOIN commercialdocument_line o ON o.id = n.source_line_id
+    JOIN salon_receipt_line s ON s.document_line_id = o.id
+    JOIN salon_commission_split x ON x.receipt_line_id = s.id AND x.deleted_at IS NULL
+    JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
+    WHERE r.kind = 'refund' AND r.deleted_at IS NULL
     UNION ALL
     SELECT p.id, p.date, d.number, e.id, e.name, e.name_sort, 'Bahşiş', NULL, 0, 0, 0, p.amount
     FROM ${TIP_ROWS} p JOIN salon_receipt r ON r.id = p.receipt_id JOIN commercialdocument_document d ON d.id = r.document_id
@@ -67,7 +90,14 @@ const performance = (term: Term): ReportDefinition => ({
   sort: { key: "service_amount", direction: "desc" },
 });
 
-/** What is left of a sale after the tax and the materials (R10). */
+/** What a line's materials (`l`) came to after the day of its sale. */
+const CHANGED = `COALESCE((SELECT SUM(c.amount) FROM salon_cost_change c
+        WHERE c.receipt_line_id = l.id AND c.deleted_at IS NULL), 0)`;
+
+/**
+ * What is left of a sale after the tax and the materials (R10). A cost that changed after the day of
+ * the sale is on the day it changed, as Kullanılan malzeme has it.
+ */
 const profit = (term: Term): ReportDefinition => ({
   id: "profit",
   group: "stock",
@@ -81,15 +111,23 @@ const profit = (term: Term): ReportDefinition => ({
       CASE r.kind WHEN 'refund' THEN -n.quantity ELSE n.quantity END AS quantity,
       CASE r.kind WHEN 'refund' THEN n.vat_amount - n.payable_amount
         ELSE n.payable_amount - n.vat_amount END AS net,
-      l.material_cost AS cost,
+      l.material_cost - ${CHANGED} AS cost,
       CASE r.kind WHEN 'refund' THEN n.vat_amount - n.payable_amount
-        ELSE n.payable_amount - n.vat_amount END - l.material_cost AS profit
+        ELSE n.payable_amount - n.vat_amount END - l.material_cost + ${CHANGED} AS profit
     FROM salon_receipt_line l
     JOIN salon_receipt r ON r.id = l.receipt_id AND r.deleted_at IS NULL AND r.status = 'closed'
     JOIN commercialdocument_document d ON d.id = r.document_id
     JOIN commercialdocument_line n ON n.id = l.document_line_id
     LEFT JOIN salon_service v ON v.id = l.source_id
-    WHERE l.deleted_at IS NULL`,
+    WHERE l.deleted_at IS NULL
+    UNION ALL
+    SELECT l.id || ':' || c.changed_on, c.changed_on, n.description, v.group_code,
+      COALESCE(${valueLabel("service_group", "v.group_code")}, ''), 'Hizmet', 0, 0, c.amount, -c.amount
+    FROM (SELECT receipt_line_id, changed_on, SUM(amount) AS amount FROM salon_cost_change
+      WHERE deleted_at IS NULL GROUP BY receipt_line_id, changed_on HAVING SUM(amount) <> 0) c
+    JOIN salon_receipt_line l ON l.id = c.receipt_line_id
+    JOIN commercialdocument_line n ON n.id = l.document_line_id
+    LEFT JOIN salon_service v ON v.id = l.source_id`,
   rowKey: "id",
   columns: [
     { key: "date", label: "Tarih", kind: "date", sort: true },

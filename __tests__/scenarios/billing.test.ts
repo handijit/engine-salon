@@ -385,7 +385,7 @@ it("says how much of a debt is late when the rest is not", () => {
   });
 });
 
-it("owes for a receipt closed the next day from the day it was opened on, due as it says", () => {
+it("owes for a receipt closed the next day from the day it closes, due as it says", () => {
   const salon = openSalon();
   const veli = salon.client("Veli Can");
   const id = salon.receipt(veli, [salon.service("Saç kesimi", 400)]);
@@ -396,7 +396,7 @@ it("owes for a receipt closed the next day from the day it was opened on, due as
     dueOn: "2027-01-10",
   });
   expect(salon.account(veli).debts).toMatchObject([
-    { date: DAY, open: tl(300), dueOn: "2027-01-10" },
+    { date: "2026-12-23", open: tl(300), dueOn: "2027-01-10" },
   ]);
 });
 
