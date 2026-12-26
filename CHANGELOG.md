@@ -19,8 +19,11 @@ All notable changes to this package are documented here. The format follows
   visit's and the receipt's steps, "Kaldır", "Çıkar", "Yeniden aç", "Aynısını kullan", "Fişini aç", the prints, the
   actions in ⋯ and a row that prints when pressed.
 - A month's prim by what was collected asks for the credit sales at once instead of one by one. The amounts are the same.
-- A prim rule changed to pay as the money comes in no longer pays again for a credit sale an approved month had already
-  paid with its receipt; a refund of it is taken back as it was paid.
+- **A credit sale's prim was paid twice after its rule was changed** from "with the sale" to "as the money comes in". The
+  approved month had paid the whole prim with the receipt, and the next month paid it again for what had been collected.
+  Example: 1.000 TL sold, 400 TL collected, 20 %: December paid 200 TL and January 80 TL more; January now pays nothing for
+  it. So a month that is not approved yet may show less than before. A refund of such a sale is taken off as it was paid.
+  Approved and paid months, their statements and the staff's accounts stay as they are.
 - "Çalışan performansı" reads the receipts of its days only: with years of receipts a month took as long as all of them.
   The rows are the same.
 

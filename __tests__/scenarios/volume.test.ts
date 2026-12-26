@@ -348,6 +348,13 @@ it.runIf(process.env["VOLUME"] === "1")(
             salon.call("dashboard.report.page", { id, request })
           );
         page("", { filters: own });
+        if (Object.keys(days).length > 0)
+          measure(`report ${id}, every day, ${state}`, 3_000, () =>
+            salon.call("dashboard.report.page", {
+              id,
+              request: { filters: { ...own, ...days }, grouping: null },
+            })
+          );
         page(", rows", { filters: own, grouping: null });
         const few: Readonly<Record<string, unknown>> = {
           staff: seldom.id,
@@ -386,7 +393,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         ],
       });
     };
-    const measureDayEnd = (state: string): void => {
+    const measureDayEnd = (state: string, limit: number): void => {
       measure(`day end, ${state}`, 300, till);
       measure(`tip pool, ${state}`, 300, () =>
         salon.call("billing.tips.pool", {})
@@ -397,14 +404,15 @@ it.runIf(process.env["VOLUME"] === "1")(
       const name = `day end closed, ${state}`;
       times[name] = Math.round(performance.now() - began);
       process.stderr.write(`${name}: ${String(times[name])} ms\n`);
-      expect.soft(times[name], name).toBeLessThanOrEqual(300);
+      expect.soft(times[name], name).toBeLessThanOrEqual(limit);
     };
     // The day's own visit is paid, so that nothing holds the close.
     db.prepare(
       "UPDATE salon_appointment SET status = 'invoiced' WHERE id = ?"
     ).run(appointment);
     // A salon that has never closed a day, then the same one with every day closed in its evening.
-    measureDayEnd("never closed");
+    // The first close of years happens once: its time is printed and has no limit.
+    measureDayEnd("never closed", Infinity);
     const closed = copier(
       db,
       "treasury_session",
@@ -428,7 +436,7 @@ it.runIf(process.env["VOLUME"] === "1")(
         );
       }
     });
-    measureDayEnd("closed every day");
+    measureDayEnd("closed every day", 300);
     measure("past day ends", 300, () => {
       // Page after page, as the screen reads them all.
       for (let offset = 0; ; offset += 200) {

@@ -196,7 +196,7 @@ const createCommission = (
   );
   /**
    * Sales of the days before whose collection a period may change: owed for, or refunded in it, and
-   * not paid with the sale already.
+   * not paid with the sale already. Only the kinds of line a rule waits for the money of (`?3`).
    */
   const owing = db.prepare(
     `${splitsOf(`salon_receipt r
@@ -204,6 +204,7 @@ const createCommission = (
        AND d.date < ?1 AND (r.credit_amount > 0 OR r.id IN (
          SELECT r.refund_of_id FROM ${RECEIPTS_IN_DAYS}
          WHERE d.date BETWEEN ?1 AND ?2 AND r.refund_of_id IS NOT NULL))
+       AND l.line_kind IN (SELECT value FROM json_each(?3))
        AND NOT ${paidWithSaleSql("p.id")}
      ORDER BY d.date, p.created_at, p.id`
   );
@@ -426,10 +427,14 @@ const createCommission = (
       rules.ruleOf(factOf(row))?.basis === "collected";
     const rowsOf = reader();
     const { startsOn, endsOn } = days;
+    // A rule is of one kind of line, kept as a list.
+    const kinds = rules.active
+      .filter((rule) => rule.basis === "collected")
+      .flatMap((rule) => rule.scope["kind"] as string[]);
     const read = [
-      ...(rules.active.some((rule) => rule.basis === "collected")
-        ? rowsOf(owing.all(startsOn, endsOn))
-        : []),
+      ...(kinds.length === 0
+        ? []
+        : rowsOf(owing.all(startsOn, endsOn, JSON.stringify(kinds)))),
       ...rowsOf(inDays.all(startsOn, endsOn)),
     ];
     const main = rules.active.some((rule) => rule.method === "per_session")

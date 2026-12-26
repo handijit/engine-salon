@@ -448,10 +448,26 @@ describe("the commission of a month (S05)", () => {
       { performer: usta.id },
     ]);
     salon.pay(sold, 400);
+    // Nobody's work, so that the till can pay the prim and give the refund back.
+    salon.pay(salon.receipt("Ece", [salon.service("Fön", 500)]), 500);
     const december = compute(salon, "2026-12");
     expect(paidOf(december, usta)).toBe(tl(200));
     salon.call("commission.period.approve", versionOf(december.period));
+    salon.call("personnel.payment.record", {
+      staff: usta.id,
+      kind: "salary_payment",
+      amount: tl(200),
+      date: "2026-12-22",
+      method: "cash",
+    });
     salon.days(30);
+    // The month as it was approved and paid: its figures, its statement and the person's account.
+    const past = () => ({
+      month: salon.call("commission.month", { month: "2026-12" }),
+      statement: salon.print("commission-statement", december.period.id).html,
+      ledger: ledgerOf(salon, usta),
+    });
+    const before = past();
     salon.change("commission.rule", salon.get("commission.rule", saved.id), {
       basis: "collected",
     });
@@ -466,6 +482,7 @@ describe("the commission of a month (S05)", () => {
     expect(compute(salon, "2027-01").entries).toMatchObject([
       { deductionAmount: -tl(200), payableAmount: 0 },
     ]);
+    expect(past()).toEqual(before);
   });
 
   it("leaves the material's cost out, and pays nobody who rents a chair alone", () => {
