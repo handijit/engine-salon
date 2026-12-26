@@ -310,8 +310,8 @@ const ReceiptPage = ({
     if (!(await tryAct(work))) load.reload();
   };
   /** Fatura kes: prepared and issued at once; what stops it is shown on the draft's page. */
-  const invoice = (recipient: string | null = null): void =>
-    void act(() =>
+  const invoice = (recipient: string | null = null): Promise<void> =>
+    act(() =>
       during(async () => {
         const made = await call<{ id: string; version: number }>(
           isSale ? "billing.invoice.draft" : "billing.invoice.return",
@@ -328,13 +328,16 @@ const ReceiptPage = ({
       })
     );
   /** After one was cancelled the next asks who it is for: the first went to the wrong person. */
-  const nextInvoice = (): void =>
+  const nextInvoice = (): void | Promise<void> =>
     isSale && detail?.hasCancelledInvoice === true
       ? setDialog({ kind: "invoice" })
       : invoice();
   /** Pays a service with a session of the client's package, or with money again. */
-  const cover = (line: ReceiptLine, packageLine: string | null): void =>
-    void act(async () => {
+  const cover = (
+    line: ReceiptLine,
+    packageLine: string | null
+  ): Promise<void> =>
+    act(async () => {
       await call("billing.receipt.cover", {
         receipt: id,
         line: line.id,
@@ -347,8 +350,8 @@ const ReceiptPage = ({
           : `${line.name} paketten düşüldü.`
       );
     });
-  const removeLine = (line: ReceiptLine): void =>
-    void act(async () => {
+  const removeLine = (line: ReceiptLine): Promise<void> =>
+    act(async () => {
       await call("billing.receipt.removeLine", { receipt: id, line: line.id });
       load.reload();
       toast.success(`${line.name} fişten çıkarıldı.`);
@@ -416,7 +419,7 @@ const ReceiptPage = ({
               {
                 id: "print",
                 label: "Yazdır",
-                onSelect: () => void print({ output: "receipt", record: id }),
+                onSelect: () => print({ output: "receipt", record: id }),
               },
               ...(detail.invoice === null
                 ? receipt.open_debt > 0 && client !== null
@@ -639,7 +642,10 @@ const ReceiptPage = ({
                                         size={UISize.XSMALL}
                                         onClick={(event) => {
                                           event.stopPropagation();
-                                          cover(line, line.usable?.id ?? null);
+                                          return cover(
+                                            line,
+                                            line.usable?.id ?? null
+                                          );
                                         }}
                                       >
                                         {line.usable === null
@@ -653,7 +659,7 @@ const ReceiptPage = ({
                                       size={UISize.XSMALL}
                                       onClick={(event) => {
                                         event.stopPropagation();
-                                        removeLine(line);
+                                        return removeLine(line);
                                       }}
                                     >
                                       Çıkar
@@ -733,7 +739,7 @@ const ReceiptPage = ({
           client={client}
           isSubmitting={isBusy}
           onClose={close}
-          onChosen={invoice}
+          onChosen={(recipient) => void invoice(recipient)}
         />
       ) : dialog.kind === "payment" ? (
         <PaymentDialog

@@ -311,7 +311,7 @@ const EventSteps = (): ReactElement => {
                   variant={UIVariant.GHOST}
                   size={UISize.XSMALL}
                   onClick={() =>
-                    void write(steps.filter((_step, at) => at !== index)).then(
+                    write(steps.filter((_step, at) => at !== index)).then(
                       (problem) => {
                         if (problem !== null) toast.error(problem);
                       }

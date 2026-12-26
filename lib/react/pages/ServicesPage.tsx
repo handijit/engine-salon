@@ -217,7 +217,7 @@ const ServicesPage = ({
           label={term("service.plural")}
           rows={page.data?.rows ?? []}
           getRowKey={(row) => row.id}
-          onRowActivate={(row) => void open(row, "card")}
+          onRowActivate={(row) => open(row, "card")}
           columns={[
             {
               key: "name",
@@ -273,7 +273,7 @@ const ServicesPage = ({
                       size={UISize.XSMALL}
                       onClick={(event) => {
                         event.stopPropagation();
-                        void open(row, part);
+                        return open(row, part);
                       }}
                     >
                       {label}

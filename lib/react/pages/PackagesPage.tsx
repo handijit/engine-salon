@@ -16,7 +16,6 @@ import {
 } from "@handijitcom/app-kit/program-react";
 import { EVENT_STATUSES } from "@handijitcom/engine-salon";
 import {
-  Button,
   DataTable,
   formatMoney,
   StatusBadge,
@@ -511,17 +510,18 @@ const PackagesPage = ({
                       isPrintHidden: true,
                       render: (row: PackageRow) =>
                         isUsable(row.status) ? (
-                          <Button
+                          <WriteButton
+                            isWrite={false}
                             type="button"
                             variant={UIVariant.GHOST}
                             size={UISize.XSMALL}
                             onClick={(event) => {
                               event.stopPropagation();
-                              void write(row);
+                              return write(row);
                             }}
                           >
                             Mesaj yaz
-                          </Button>
+                          </WriteButton>
                         ) : null,
                     },
                   ]

@@ -220,12 +220,12 @@ scenario(
     await box.getByLabel(/Kalanın ödeme tarihi/).fill(inDays(10));
     await button(box, "Veresiye kapat").click();
     // 1.100 of before and the 500 left; the invoice owes nothing more.
-    await said(page, "1.600,00 TL borçlu");
+    await said(page, "1.600,00 TL borç");
     await more(page, "Fatura kes");
     await said(page, "Fatura kesildi.");
     await menu(page, "Müşteriler");
     await openRow(page, /Fatma Şahin/);
-    await said(page, "1.600,00 TL borçlu");
+    await said(page, "1.600,00 TL borç");
     await more(page, "Tahsil et");
     const collect = dialog(page);
     await collect.getByRole("textbox").first().fill("1100");

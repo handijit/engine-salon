@@ -188,9 +188,9 @@ const VisitDrawer = ({
                   ? {}
                   : { disabledReason: nextStep.disabledReason })}
                 // The second press of a double click lands on the step after this one.
-                onClick={(event) => {
-                  if (event.detail < 2) nextStep.onClick();
-                }}
+                onClick={(event) =>
+                  event.detail < 2 ? nextStep.onClick() : undefined
+                }
               >
                 {nextStep.label}
               </WriteButton>
@@ -427,11 +427,12 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
         actions={
           <>
             {isDay && (
-              <Button
+              <WriteButton
+                isWrite={false}
                 type="button"
                 variant={UIVariant.SECONDARY}
                 onClick={() =>
-                  void print({
+                  print({
                     output: "day-schedule",
                     record: day,
                     params: { by: axis === "staff" ? "staff" : "resource" },
@@ -439,7 +440,7 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
                 }
               >
                 Günlük çizelgeyi yazdır
-              </Button>
+              </WriteButton>
             )}
             <Button
               type="button"

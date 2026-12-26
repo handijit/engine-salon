@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
-import { act, useBusy } from "../kit";
+import { act, press, useBusy } from "../kit";
 import type { Route } from "../routes";
 
 type Invoice = SalesInvoiceRow & {
@@ -101,7 +101,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                 isWrite: true,
                 isLoading: isBusy,
                 onClick: () =>
-                  void act(() =>
+                  press(() =>
                     during(async () => {
                       await call("billing.invoice.issue", {
                         invoice: id,
@@ -122,7 +122,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                   label: "Taslağı sil",
                   isDanger: true,
                   onSelect: () =>
-                    void act(async () => {
+                    press(async () => {
                       await call("billing.invoice:remove", {
                         id,
                         version: invoice.version,

@@ -46,7 +46,7 @@ import {
 } from "../cells";
 import { useSalon } from "../context";
 import { DepositDialog } from "../dialogs/deposit";
-import { act, searched, useBusy, useOpen, useStaff, useValues } from "../kit";
+import { press, searched, useBusy, useOpen, useStaff, useValues } from "../kit";
 import type { Named, Page } from "../kit";
 import type { Route } from "../routes";
 import { timeOf, visitBadge } from "../visit";
@@ -223,7 +223,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
     isWrite: true,
     isLoading: isBusy,
     onClick: () =>
-      void act(async () => {
+      press(async () => {
         try {
           await during(() => plan(null));
         } catch (cause) {
@@ -243,7 +243,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
     isWrite: true,
     isLoading: isBusy,
     onClick: () =>
-      void act(async () => {
+      press(async () => {
         const { id: receipt } = await during(() =>
           call<{ id: string }>("billing.receipt.open", {
             appointment: planned[0]?.appointment?.id,
@@ -278,13 +278,12 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
           {
             id: "print",
             label: "Planı yazdır",
-            onSelect: () => void print({ output: "event-plan", record: id }),
+            onSelect: () => print({ output: "event-plan", record: id }),
           },
           {
             id: "print-contract",
             label: "Sözleşmeyi yazdır",
-            onSelect: () =>
-              void print({ output: "event-contract", record: id }),
+            onSelect: () => print({ output: "event-contract", record: id }),
           },
           ...(isLive
             ? [
@@ -467,7 +466,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
                                     }
                                     size={UISize.XSMALL}
                                     onClick={() =>
-                                      void act(async () => {
+                                      press(async () => {
                                         await call("leads.event.step", {
                                           step: step.id,
                                           version: step.version,
@@ -660,7 +659,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
                                     onClick={(press) => {
                                       press.stopPropagation();
                                       const at = people.indexOf(person);
-                                      void writePeople((all) =>
+                                      return writePeople((all) =>
                                         all.filter(
                                           (_each, index) => index !== at
                                         )

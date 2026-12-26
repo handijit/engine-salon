@@ -12,7 +12,6 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import {
-  Button,
   ChipGroup,
   DataTable,
   toast,
@@ -25,7 +24,7 @@ import { useState } from "react";
 import { closedColumns } from "./cells";
 import { CardDialog } from "./dialogs/card";
 import type { CardAsk } from "./dialogs/card";
-import { act } from "./kit";
+import { press } from "./kit";
 
 /** A written card as its reader sees it (`cards.recent`). */
 type CardView = {
@@ -213,17 +212,18 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
               srLabel: "İşlemler",
               isPrintHidden: true,
               render: (row) => (
-                <Button
+                <WriteButton
+                  isWrite={false}
                   type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.XSMALL}
                   onClick={(event) => {
                     event.stopPropagation();
-                    void print({ output: "color-card", record: row.id });
+                    return print({ output: "color-card", record: row.id });
                   }}
                 >
                   Yazdır
-                </Button>
+                </WriteButton>
               ),
             },
           ])}
@@ -333,7 +333,7 @@ const VisitCards = ({
                     variant={UIVariant.SECONDARY}
                     size={UISize.SMALL}
                     onClick={() =>
-                      void act(async () => {
+                      press(async () => {
                         await call("cards.card.copyLast", inputOf(card));
                         toast.success("Son kaydın aynısı yazıldı.");
                         onChanged();

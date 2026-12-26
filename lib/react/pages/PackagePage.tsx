@@ -31,7 +31,7 @@ import {
   RefundPackageDialog,
   UseSessionDialog,
 } from "../dialogs/package";
-import { act, useOpen } from "../kit";
+import { act, press, useOpen } from "../kit";
 import type { ClientRow } from "../kit";
 import { INSTALLMENT_BADGES, isUsable, packageBadge } from "../package";
 import type { PackageDetail } from "../package";
@@ -121,8 +121,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
           {
             id: "print",
             label: "Sözleşmeyi yazdır",
-            onSelect: () =>
-              void print({ output: "package-contract", record: id }),
+            onSelect: () => print({ output: "package-contract", record: id }),
           },
           ...(canUse && nextStep !== useIt
             ? [item("use", "Seans kullan")]
@@ -147,7 +146,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
           {
             id: "left",
             label: "Kalan seansı yazdır",
-            onSelect: () => void print({ output: "sessions-left", record: id }),
+            onSelect: () => print({ output: "sessions-left", record: id }),
           },
           ...(canUse ? [item("freeze", "Dondur")] : []),
           ...(row.status === "frozen"
@@ -157,7 +156,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                   label: "Dondurmayı bitir",
                   isWrite: true,
                   onSelect: () =>
-                    void act(async () => {
+                    press(async () => {
                       await call("packages.unfreeze", { package: id });
                       toast.success("Paket yeniden kullanılabilir.");
                       changed();

@@ -50,7 +50,7 @@ import { nameLink, saveCell, useCanWrite } from "../cells";
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
-import { act, ClientField, useOpen } from "../kit";
+import { press, ClientField, useOpen } from "../kit";
 import type { Named, Page } from "../kit";
 import { ValueList } from "../lists";
 import type { FollowupsTab, Route } from "../routes";
@@ -306,8 +306,7 @@ const FollowupsPage = ({
                 {
                   id: "print",
                   label: "Arama listesini yazdır",
-                  onSelect: () =>
-                    void print({ output: "call-list", record: kind }),
+                  onSelect: () => print({ output: "call-list", record: kind }),
                 },
               ]
         }
@@ -479,7 +478,7 @@ const FollowupsPage = ({
                         size={UISize.XSMALL}
                         onClick={(event) => {
                           event.stopPropagation();
-                          void act(async () => {
+                          return press(async () => {
                             await call("followups.reopen", {
                               id: row.id,
                               version: row.version,

@@ -27,7 +27,6 @@ import {
 } from "@handijitcom/engine-salon";
 import {
   Alert,
-  Button,
   ChipGroup,
   ConfirmDialog,
   DataTable,
@@ -353,9 +352,7 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
           isLoading={signed.isLoading && signed.data === null}
           error={signed.error}
           emptyMessage="Henüz imzalanmış form yok."
-          onRowActivate={(row) =>
-            void print({ output: "consent", record: row.id })
-          }
+          onRowActivate={(row) => print({ output: "consent", record: row.id })}
           columns={closedColumns<Signed>("final", [
             {
               key: "name",
@@ -392,17 +389,18 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
               isPrintHidden: true,
               render: (row) => (
                 <span className="salon-actions salon-actions--row">
-                  <Button
+                  <WriteButton
+                    isWrite={false}
                     type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.XSMALL}
                     onClick={(event) => {
                       event.stopPropagation();
-                      void print({ output: "consent", record: row.id });
+                      return print({ output: "consent", record: row.id });
                     }}
                   >
                     Yazdır
-                  </Button>
+                  </WriteButton>
                   {row.status === "signed" && (
                     <WriteButton
                       type="button"

@@ -56,7 +56,7 @@ import { DepositDialog } from "../dialogs/deposit";
 import { PaymentDialog } from "../dialogs/payment";
 import { ProductField } from "../dialogs/product-field";
 import { ClientForms, ClientPhotos } from "../documents";
-import { act, useOpen, useStaff, useValues } from "../kit";
+import { act, press, useOpen, useStaff, useValues } from "../kit";
 import type { AccountNow, ClientRow, Named, ReceiptListRow } from "../kit";
 import type { PackageRow } from "../package";
 import type { Deposit } from "../receipt";
@@ -720,7 +720,7 @@ const SummaryTab = ({
                     size={UISize.XSMALL}
                     onClick={(event) => {
                       event.stopPropagation();
-                      void act(async () => {
+                      return press(async () => {
                         await call("stock.recommend.dismiss", {
                           recommendation: row.id,
                         });
@@ -1192,8 +1192,8 @@ const AccountTab = ({
         opening={statement.data?.opening ?? 0}
         range={range}
         onRangeChange={setRange}
-        onPrint={() => void print(statementItem)}
-        onExport={() => void excel(statementItem)}
+        onPrint={() => print(statementItem)}
+        onExport={() => excel(statementItem)}
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}

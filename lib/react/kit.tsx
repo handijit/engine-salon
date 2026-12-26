@@ -229,6 +229,11 @@ const act = async (work: () => Promise<unknown>): Promise<boolean> => {
   }
 };
 
+/** `act` for a button: its answer keeps the button at work until then. */
+const press = async (work: () => Promise<unknown>): Promise<void> => {
+  await act(work);
+};
+
 /** Whether a page's step is under way: its button says so and waits for the answer. */
 const useBusy = (): {
   readonly isBusy: boolean;
@@ -273,6 +278,7 @@ export type {
 };
 export {
   act,
+  press,
   ClientField,
   useCardHints,
   METHOD_LABELS,

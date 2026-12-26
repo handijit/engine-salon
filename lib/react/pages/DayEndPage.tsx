@@ -244,9 +244,7 @@ const DayEndsPage = (): ReactElement => {
         label="Geçmiş gün sonları"
         rows={closed}
         getRowKey={(row) => row.id}
-        onRowActivate={(row) =>
-          void print({ output: "cash-close", record: row.id })
-        }
+        onRowActivate={(row) => print({ output: "cash-close", record: row.id })}
         columns={closedColumns<CashSession>("final", [
           {
             key: "day",

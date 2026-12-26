@@ -38,7 +38,7 @@ const Personnel = ({
         }
         onOpenSource={(id) => navigation.navigate({ view: "receipt", id })}
         onPrint={(period) =>
-          void print({ output: "commission-statement", record: period })
+          print({ output: "commission-statement", record: period })
         }
       >
         {children}

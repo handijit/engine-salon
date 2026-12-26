@@ -6,6 +6,19 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.5] - 2026-12-26
+
+### Changed
+
+- Requires `@handijitcom/ui` 4.26.1, `@handijitcom/app-kit` 8.25.2, `@handijitcom/domain-commission` 1.6.2,
+  `@handijitcom/domain-commercial-document` 2.26.1, `@handijitcom/domain-treasury` 3.18.2 and `@handijitcom/report` 1.8.2.
+
+### Fixed
+
+- A button that writes, prints or opens by the press alone is at work until the answer and takes no second press: the
+  visit's and the receipt's steps, "Kaldır", "Çıkar", "Yeniden aç", "Aynısını kullan", "Fişini aç", the prints, the
+  actions in ⋯ and a row that prints when pressed.
+
 ## [1.1.4] - 2026-12-26
 
 ### Changed

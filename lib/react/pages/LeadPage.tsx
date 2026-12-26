@@ -38,7 +38,7 @@ import { useState } from "react";
 import { nameLink } from "../cells";
 import { useSalon } from "../context";
 import { Message } from "../dialogs/message";
-import { act, useOpen, useValues, useBusy } from "../kit";
+import { press, useOpen, useValues, useBusy } from "../kit";
 
 import type { Route } from "../routes";
 import { leadBadge } from "./FollowupsPage";
@@ -146,8 +146,8 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
   };
   const isOpen = lead !== null && !["won", "lost"].includes(lead.stage);
   /** Sells or books for the client of the application; one is made of it when there is none. */
-  const asClient = (then: (client: string) => void): void =>
-    void act(async () => {
+  const asClient = (then: (client: string) => void): Promise<void> =>
+    press(async () => {
       const { client } = await during(() =>
         call<{ client: string }>("leads.lead.client", { lead: id })
       );

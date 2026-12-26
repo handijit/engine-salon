@@ -38,7 +38,7 @@ import { DepositDialog } from "./dialogs/deposit";
 import { Message, visitAsks } from "./dialogs/message";
 import { TransitionDialog } from "./dialogs/transition";
 import type { Change } from "./dialogs/transition";
-import { act, useBusy, useOpen } from "./kit";
+import { press, useBusy, useOpen } from "./kit";
 import type { Route } from "./routes";
 import { timeOf } from "./visit";
 import type { VisitDetail, VisitStep } from "./visit";
@@ -162,7 +162,10 @@ const useVisit = (
       ? null
       : { id: appointment.client, name: appointment.client_name };
   const startsAt = `${appointment.date}T${appointment.time}`;
-  const write = (label: string, onClick: () => void): RecordNextStep => ({
+  const write = (
+    label: string,
+    onClick: () => void | Promise<void>
+  ): RecordNextStep => ({
     label,
     isWrite: true,
     isLoading: isBusy,
@@ -170,8 +173,8 @@ const useVisit = (
   });
   // An alert that must be read is marked so before the visit starts.
   const unread = visit.missing.filter(({ kind }) => kind === "alert");
-  const read = (): void =>
-    void act(async () => {
+  const read = (): Promise<void> =>
+    press(async () => {
       await during(async () => {
         for (const { id: alert } of unread)
           await call("party.alert.ack", { alert, appointment: id });
@@ -186,7 +189,7 @@ const useVisit = (
       appointment: id,
       service,
     });
-  const paying = write("Ödemeyi al", () => void forward(takePayment));
+  const paying = write("Ödemeyi al", () => forward(takePayment));
   // A consent is signed before the work, not found missing when it is paid.
   const unsigned = visit.forms.find(
     ({ isRequired, signing }) => isRequired && signing === null
@@ -197,11 +200,11 @@ const useVisit = (
       : write("Formu imzalat", () => sign(unsigned));
   // The people of an event have one receipt, opened when the last of them is done.
   const finishing = visit.awaitsOthers
-    ? write("Tamamla", () => void forward(step("complete")))
+    ? write("Tamamla", () => forward(step("complete")))
     : paying;
   const nextStep: RecordNextStep =
     status === "planned" || status === "confirmed"
-      ? write("Geldi", () => void forward(step("arrive")))
+      ? write("Geldi", () => forward(step("arrive")))
       : status === "arrived"
         ? unread.length > 0
           ? write("Uyarıyı okudum", read)
@@ -274,7 +277,7 @@ const useVisit = (
             id: "start",
             label: "Başlat",
             isWrite: true,
-            onSelect: () => void forward(step("start")),
+            onSelect: () => forward(step("start")),
           },
           // Without the form: its reason is asked, and kept.
           ...(toSign === null
@@ -301,7 +304,7 @@ const useVisit = (
             id: "undo",
             label: "Durumu geri al",
             isWrite: true,
-            onSelect: () => void forward(step("undo")),
+            onSelect: () => forward(step("undo")),
           },
         ]
       : []),
@@ -311,7 +314,7 @@ const useVisit = (
             id: "no-show",
             label: "Gelmedi",
             isWrite: true,
-            onSelect: () => void forward(step("no_show")),
+            onSelect: () => forward(step("no_show")),
           },
         ]
       : []),
@@ -326,7 +329,7 @@ const useVisit = (
           {
             id: "info-note",
             label: "Bilgi notunu yazdır",
-            onSelect: () => void print({ output: "info-note", record: id }),
+            onSelect: () => print({ output: "info-note", record: id }),
           },
         ]
       : []),
@@ -341,7 +344,7 @@ const useVisit = (
         visit={visit}
         round={round}
         onStep={(target, isStart) =>
-          void forward((override) =>
+          forward((override) =>
             isStart
               ? call("calendar.step.start", { step: target, override })
               : call("calendar.step.finish", { step: target })
@@ -409,7 +412,7 @@ const VisitBody = ({
 }: {
   readonly visit: Visit;
   readonly round: number;
-  readonly onStep: (step: string, isStart: boolean) => void;
+  readonly onStep: (step: string, isStart: boolean) => Promise<void>;
   readonly onChanged: () => void;
 }): ReactElement => {
   const { term } = useEngine();

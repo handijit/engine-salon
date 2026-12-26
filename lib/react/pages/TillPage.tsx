@@ -26,7 +26,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { closedColumns, nameLink } from "../cells";
-import { act, searched, receiptBadge, useOpen } from "../kit";
+import { press, searched, receiptBadge, useOpen } from "../kit";
 import type { Page, ReceiptListRow } from "../kit";
 import type { Route, TillTab } from "../routes";
 import { useSalon } from "../context";
@@ -187,8 +187,8 @@ const TillPage = ({
           name.toLocaleLowerCase("tr-TR").includes(wanted)
         )
       : [];
-  const toTill = (row: Waiting): void =>
-    void act(async () => {
+  const toTill = (row: Waiting): Promise<void> =>
+    press(async () => {
       const { id } = await call<{ id: string }>("billing.receipt.open", {
         appointment: row.source.id,
       });
@@ -337,7 +337,7 @@ const TillPage = ({
                         size={UISize.XSMALL}
                         onClick={(event) => {
                           event.stopPropagation();
-                          toTill(row);
+                          return toTill(row);
                         }}
                       >
                         Fişini aç

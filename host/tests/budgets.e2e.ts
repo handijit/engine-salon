@@ -183,11 +183,13 @@ task("U5: an appointment from the call list", 4, async (page) => {
     .first()
     .getByRole("button", { name: "Randevu ver" })
     .click();
+  // Not the dye: tomorrow's is booked already, and once the salon has closed for today the next
+  // free hour is after it, which asks for a reason.
   // From the keyboard: the field after the client's.
   const service = dialog(page).getByRole("combobox", { name: /Hizmet/ });
   await service.focus();
   await page.keyboard.press("Enter");
-  await page.keyboard.type("Kök boya");
+  await page.keyboard.type("Saç kesimi");
   await page.keyboard.press("Enter");
   await pickHour(page);
   await button(dialog(page), "Randevuyu kaydet").click();

@@ -86,10 +86,25 @@ const openProgram = async (license: "active" | "expired" = "active") => {
   licensed.status = license;
   const salon = openSalon({ sector: { sample: SAMPLE } });
   salon.call("sample.load");
+  const sent: string[] = [];
+  const held = new Map<string, Promise<void>>();
+  /** Keeps a channel's answers back until the returned function is called. */
+  const hold = (channel: string): (() => void) => {
+    let release = (): void => undefined;
+    held.set(
+      channel,
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    );
+    return () => release();
+  };
   const bridge: ProgramBridge = {
     invoke: async (channel, input) => {
       if (channel !== "program:invoke") return ANSWERS[channel] ?? null;
       const asked = input as { channel: string; input?: unknown };
+      sent.push(asked.channel);
+      await held.get(asked.channel);
       return salon.answer(asked.channel, asked.input);
     },
   };
@@ -99,7 +114,7 @@ const openProgram = async (license: "active" | "expired" = "active") => {
     act(() => door.open(route));
     await settle(300);
   };
-  return { salon, go };
+  return { salon, go, sent, hold };
 };
 const cellOf = (row: string, column: string): HTMLElement => {
   for (const table of screen.getAllByRole<HTMLTableElement>("table")) {

@@ -54,7 +54,7 @@ import { useState } from "react";
 
 import { nameLink, saveCell, useCanWrite } from "../cells";
 import { useSalon } from "../context";
-import { act, searched, useStaff } from "../kit";
+import { act, press, searched, useStaff } from "../kit";
 import type { Page } from "../kit";
 import { CommissionRuleList, SkillList, ValueList } from "../lists";
 import { Personnel } from "../personnel";
@@ -371,8 +371,8 @@ const Employee = ({
   };
   // Who only rents a chair is paid nothing: their rent is what is taken.
   const nextStep = person?.earning_model === "chair_rent" ? takeRent : pay;
-  const comeBack = (): void =>
-    void act(async () => {
+  const comeBack = (): Promise<void> =>
+    press(async () => {
       await call("staff.leave.undo", { staff: id });
       toast.success(`${person?.name ?? ""} yeniden çalışıyor.`);
       load.reload();
@@ -420,7 +420,7 @@ const Employee = ({
                   id: "print",
                   label: "Hesap dökümünü yazdır",
                   onSelect: () =>
-                    void print({
+                    print({
                       output: "staff-statement",
                       record: id,
                       ...(account.month === null
@@ -736,7 +736,7 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
                 variant={UIVariant.GHOST}
                 size={UISize.XSMALL}
                 onClick={() =>
-                  void act(async () => {
+                  press(async () => {
                     await call("staff.absence.remove", {
                       staff,
                       ids: row.ids,
