@@ -52,7 +52,7 @@ const sales = (term: Term): ReportDefinition => ({
     LEFT JOIN party_contact c ON c.id = s.contact_id
     LEFT JOIN salon_value_item h ON h.code = c.source AND h.deleted_at IS NULL
       AND h.list_id = (SELECT id FROM salon_value_list WHERE code = 'source_channel' AND deleted_at IS NULL)
-    WHERE l.deleted_at IS NULL`,
+    WHERE l.deleted_at IS NULL AND d.deleted_at IS NULL`,
   rowKey: "id",
   fields: ["performer_id", "group_code"],
   columns: [

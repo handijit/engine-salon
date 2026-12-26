@@ -20,8 +20,12 @@ import { DAY, openSalon, tl } from "../support/salon";
 const CLIENTS = 30_000;
 const VISITS = 10;
 const LINES = 500_000;
+/** The days the receipts were written on. */
+const DAYS = 1_500;
 /** Packages sold by instalments and not paid up yet, one to each of these clients. */
 const PLANS = 20_000;
+/** Sales partly on account over the years, one to each of these clients; half were paid up later. */
+const CREDITS = 10_000;
 const ONLY = process.env["VOLUME_ONLY"] ?? "";
 
 it.runIf(process.env["VOLUME"] === "1")(
@@ -52,6 +56,24 @@ it.runIf(process.env["VOLUME"] === "1")(
       ...Array.from({ length: 5 }, () => [cut] as const)
     );
     salon.pay(receipt, 2500);
+    // What few rows have: a person and a group of services with one line each.
+    const seldom = salon.employee("Nadir");
+    const [group] = salon.read<{ id: string; code: string }>(
+      `SELECT i.id AS id, i.code AS code FROM salon_value_item i
+       JOIN salon_value_list l ON l.id = i.list_id
+       WHERE l.code = 'service_group' ORDER BY i.sort_order DESC, i.id LIMIT 1`
+    );
+    const rare = salon.service("Nadir hizmet", 700, {
+      service_group: group?.id,
+    });
+    salon.pay(salon.receipt(first, [rare, { performer: seldom.id }]), 700);
+    // One paid by card, with a tip on it.
+    const carded = salon.receipt(first, [cut]);
+    salon.call("billing.receipt.pay", {
+      receipt: carded,
+      payments: [{ method: "card", amount: tl(500) }],
+      tips: [{ staff: staff[0]?.id, amount: tl(20), method: "card" }],
+    });
     // Of four, five and six instalments: none paid yet, one, one and a half, all but the last.
     const sales = [4, 5, 6].flatMap((count) =>
       [0, 1, 1.5, count - 1].map((paid) => {
@@ -81,6 +103,19 @@ it.runIf(process.env["VOLUME"] === "1")(
         });
       })
     );
+    const credits = [true, false].map((isPaidUp) => {
+      const buyer = salon.client(isPaidUp ? "Ödeyen" : "Borçlu");
+      return recordSale(salon.engine(), buyer.id, () => {
+        const sold = salon.receipt(buyer, [cut], [cut]);
+        salon.pay(sold, 400);
+        if (isPaidUp)
+          salon.call("billing.collect", {
+            client: buyer.id,
+            amount: tl(600),
+            method: "cash",
+          });
+      });
+    });
     const clients = writeHistory(salon.engine(), {
       client: first.id,
       appointment,
@@ -108,18 +143,49 @@ it.runIf(process.env["VOLUME"] === "1")(
       own: copier(db, "salon_receipt_line", line.id),
       paper: copier(db, "commercialdocument_line", line.document),
     }));
+    const idOf = (sql: string, id: string): string =>
+      (db.prepare(sql).get(id) as { id: string }).id;
+    const moneyOf = (id: string) =>
+      copier(
+        db,
+        "treasury_movement",
+        idOf("SELECT id FROM treasury_movement WHERE source_id = ?", id)
+      );
+    const [cash, card] = [moneyOf(receipt), moneyOf(carded)];
+    const tip = copier(
+      db,
+      "salon_tip",
+      idOf("SELECT id FROM salon_tip WHERE receipt_id = ?", carded)
+    );
     data.transaction(() => {
       for (let index = 0; index < LINES / lines.length; index += 1) {
-        const day = addDays(DAY, -(index % 1_500) - 1);
+        const day = addDays(DAY, -(index % DAYS) - 1);
+        const at = `${day}T09:00:00.000Z`;
         const paper = documents({
           number: `V${String(index)}`,
           number_key: `v${String(index)}`,
           date: day,
+          finalized_at: at,
         });
         const id = receipts({
           document_id: paper,
           client_id: clients[index % clients.length],
         });
+        const movement = (index % 2 === 0 ? cash : card)({
+          number: `V${String(index)}`,
+          amount: tl(2500),
+          amount_base: tl(2500),
+          date: day,
+          created_at: at,
+          document_ref: `V${String(index)}`,
+          source_id: id,
+        });
+        if (index % 6 === 1)
+          tip({
+            receipt_id: id,
+            treasury_movement_id: movement,
+            created_at: at,
+          });
         for (const line of lines)
           line.own({
             receipt_id: id,
@@ -128,12 +194,24 @@ it.runIf(process.env["VOLUME"] === "1")(
       }
     });
 
+    // The till's only day has been open since the first of them.
+    db.exec(`UPDATE treasury_session SET opening_date = '${addDays(DAY, -DAYS)}',
+      opened_at = '${addDays(DAY, -DAYS)}T06:00:00.000Z'`);
+
     const buyers = clients.slice(0, PLANS);
     writeSales(salon.engine(), {
       sales,
       clients: buyers,
       daysAgo: (index) => (index * 7) % 180,
     });
+    writeSales(salon.engine(), {
+      sales: credits,
+      clients: clients.slice(PLANS, PLANS + CREDITS),
+      daysAgo: (index) => (index * 7) % DAYS,
+    });
+    db.exec(`UPDATE treasury_balance SET (balance, balance_base) =
+      (SELECT SUM(m.amount), SUM(m.amount_base) FROM treasury_movement m
+        WHERE m.account_id = treasury_balance.account_id)`);
     const [plans] = salon.read<{ open: number; late: number; partly: number }>(
       `SELECT COUNT(*) AS open, SUM(late > 0) AS late, SUM(late > 0 AND late < open) AS partly
        FROM (SELECT SUM(MAX(0, MIN(p.amount, o.open_amount - p.after))) AS open,
@@ -230,6 +308,15 @@ it.runIf(process.env["VOLUME"] === "1")(
         method: "cash",
       })
     );
+    // Every sold line was done by one of the four.
+    const people = staff
+      .map(({ id }, index) => `WHEN ${String(index)} THEN '${id}'`)
+      .join(" ");
+    salon.engine().data.db.exec(`
+      INSERT INTO salon_commission_split (id, version, created_at, updated_at, receipt_line_id, staff_id, share_pct, base_amount)
+        SELECT l.id, 1, l.created_at, l.created_at, l.id, CASE l.rowid % 4 ${people} END, 10000, n.payable_amount
+        FROM salon_receipt_line l JOIN commercialdocument_line n ON n.id = l.document_line_id
+        WHERE NOT EXISTS (SELECT 1 FROM salon_commission_split p WHERE p.receipt_line_id = l.id)`);
     // Every fifth sold line had its card written again the day after.
     salon.engine().data.db.exec(`
       INSERT INTO salon_cost_change (id, version, created_at, updated_at, receipt_line_id, changed_on, amount)
@@ -239,31 +326,126 @@ it.runIf(process.env["VOLUME"] === "1")(
     const reports = salon
       .call<{ reports: { id: string }[] }[]>("dashboard.report.list")
       .flatMap((group) => group.reports);
-    for (const { id } of reports) {
-      // As its screen opens it: the first page of its own filters.
-      const { definition } = salon.call<OpenedReport>("dashboard.report.get", {
-        id,
+    /**
+     * Every report as its screen opens it, then its rows one by one; then the few rows a filter
+     * leaves of all the days.
+     */
+    const measureReports = (state: string): void => {
+      const everyDay = { from: addDays(DAY, -2 * DAYS), to: DAY };
+      for (const { id } of reports) {
+        const { definition } = salon.call<OpenedReport>(
+          "dashboard.report.get",
+          { id }
+        );
+        const own = initialValues(definition, DAY);
+        const days = Object.fromEntries(
+          (definition.filters ?? [])
+            .filter(({ type }) => type === "dateRange")
+            .map(({ key }) => [key, everyDay])
+        );
+        const page = (what: string, request: Record<string, unknown>): void =>
+          measure(`report ${id}${what}, ${state}`, 1_000, () =>
+            salon.call("dashboard.report.page", { id, request })
+          );
+        page("", { filters: own });
+        page(", rows", { filters: own, grouping: null });
+        const few: Readonly<Record<string, unknown>> = {
+          staff: seldom.id,
+          service_group: group?.code,
+        };
+        for (const { key, type } of definition.filters ?? []) {
+          const value = type === "search" ? "Taksitli 4-0" : few[key];
+          if (value !== undefined)
+            page(`, few by ${key}`, {
+              filters: { ...own, ...days, [key]: value },
+              grouping: null,
+            });
+        }
+      }
+    };
+    type Till = {
+      summary: { session: { id: string }; expected: number };
+      comparisons: { label: string; expected: number }[];
+    };
+    const till = (): Till =>
+      salon.call<{ tills: Till[]; blockers: unknown[] }>(
+        "treasury.session.read"
+      ).tills[0] as Till;
+    const close = (): unknown => {
+      const { summary, comparisons } = till();
+      return salon.call("treasury.session.close", {
+        counts: [
+          {
+            sessionId: summary.session.id,
+            counted: summary.expected,
+            comparisons: comparisons.map((row) => ({
+              ...row,
+              reported: row.expected,
+            })),
+          },
+        ],
       });
-      const filters = initialValues(definition, DAY);
-      measure(`report ${id}`, 1_000, () =>
-        salon.call("dashboard.report.page", { id, request: { filters } })
+    };
+    const measureDayEnd = (state: string): void => {
+      measure(`day end, ${state}`, 300, till);
+      measure(`tip pool, ${state}`, 300, () =>
+        salon.call("billing.tips.pool", {})
       );
-    }
-    // Every sold line was done by one of the four; the year before was approved month by month.
+      measureReports(state);
+      const began = performance.now();
+      close();
+      const name = `day end closed, ${state}`;
+      times[name] = Math.round(performance.now() - began);
+      process.stderr.write(`${name}: ${String(times[name])} ms\n`);
+      expect.soft(times[name], name).toBeLessThanOrEqual(300);
+    };
+    // The day's own visit is paid, so that nothing holds the close.
+    db.prepare(
+      "UPDATE salon_appointment SET status = 'invoiced' WHERE id = ?"
+    ).run(appointment);
+    // A salon that has never closed a day, then the same one with every day closed in its evening.
+    measureDayEnd("never closed");
+    const closed = copier(
+      db,
+      "treasury_session",
+      idOf("SELECT id FROM treasury_session WHERE status = ?", "closed")
+    );
+    data.transaction(() => {
+      const move = db.prepare(
+        `UPDATE treasury_movement SET session_id = ?
+         WHERE session_id IS NOT NULL AND date = ?`
+      );
+      for (let daysAgo = DAYS; daysAgo > 0; daysAgo -= 1) {
+        const day = addDays(DAY, -daysAgo);
+        move.run(
+          closed({
+            opened_at: `${day}T06:00:00.000Z`,
+            opening_date: day,
+            closed_at: `${day}T18:00:00.000Z`,
+            closing_date: day,
+          }),
+          day
+        );
+      }
+    });
+    measureDayEnd("closed every day");
+    measure("past day ends", 300, () => {
+      // Page after page, as the screen reads them all.
+      for (let offset = 0; ; offset += 200) {
+        const { rows } = salon.call<{ rows: unknown[] }>(
+          "treasury.session.list",
+          { offset, limit: 200 }
+        );
+        if (rows.length < 200) return;
+      }
+    });
+    // The year before was approved month by month.
     const rule = salon.add("commission.rule", {
       name: "Hizmet primi",
       applies_to: "service",
       method: "percent",
       rate: 1_000,
     });
-    const people = staff
-      .map(({ id }, index) => `WHEN ${String(index)} THEN '${id}'`)
-      .join(" ");
-    salon.engine().data.db.exec(`
-      INSERT INTO salon_commission_split (id, version, created_at, updated_at, receipt_line_id, staff_id, share_pct, base_amount)
-        SELECT l.id, 1, l.created_at, l.created_at, l.id, CASE l.rowid % 4 ${people} END, 10000, n.payable_amount
-        FROM salon_receipt_line l JOIN commercialdocument_line n ON n.id = l.document_line_id
-        WHERE NOT EXISTS (SELECT 1 FROM salon_commission_split p WHERE p.receipt_line_id = l.id)`);
     const months = Array.from({ length: 13 }, (_, index) =>
       addMonths(`${DAY.slice(0, 7)}-01`, index - 13).slice(0, 7)
     );

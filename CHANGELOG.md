@@ -21,6 +21,8 @@ All notable changes to this package are documented here. The format follows
 - A month's prim by what was collected asks for the credit sales at once instead of one by one. The amounts are the same.
 - A prim rule changed to pay as the money comes in no longer pays again for a credit sale an approved month had already
   paid with its receipt; a refund of it is taken back as it was paid.
+- "Çalışan performansı" reads the receipts of its days only: with years of receipts a month took as long as all of them.
+  The rows are the same.
 
 ## [1.1.4] - 2026-12-26
 

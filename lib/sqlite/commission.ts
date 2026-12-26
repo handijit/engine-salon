@@ -104,6 +104,12 @@ const LINES_OF_RECEIPT = `CROSS JOIN salon_receipt_line l ON l.receipt_id = r.id
 const RECEIPTS_IN_DAYS = `commercialdocument_document d
   CROSS JOIN salon_receipt r ON r.document_id = d.id AND r.deleted_at IS NULL AND d.deleted_at IS NULL`;
 
+/** Whether an approved period paid a part with its sale, by a rule that did not wait for the money. */
+const paidWithSaleSql = (split: string): string =>
+  `EXISTS (SELECT 1 FROM commission_line w CROSS JOIN commission_period y ON y.id = w.period_id
+    WHERE w.source_type = '${SALON_RECORD_TYPES.split}' AND w.source_id = ${split}
+      AND w.deleted_at IS NULL AND y.deleted_at IS NULL AND y.status IN ('approved', 'paid'))`;
+
 /**
  * Prim (`commission`): when a receipt closes, each line's amount is shared by the people who did
  * it, by the shares its service's steps have that day; a period pays those shares by the rules.
@@ -188,13 +194,17 @@ const createCommission = (
   const inDays = db.prepare(
     `${splitsOf(`${RECEIPTS_IN_DAYS} ${LINES_OF_RECEIPT}`)} AND d.date BETWEEN ? AND ? ORDER BY d.date, p.created_at, p.id`
   );
-  /** Sales of the days before whose collection a period may change: owed for, or refunded in it. */
+  /**
+   * Sales of the days before whose collection a period may change: owed for, or refunded in it, and
+   * not paid with the sale already.
+   */
   const owing = db.prepare(
     `${splitsOf(`salon_receipt r
      CROSS JOIN commercialdocument_document d ON d.id = r.document_id ${LINES_OF_RECEIPT}`)}
        AND d.date < ?1 AND (r.credit_amount > 0 OR r.id IN (
          SELECT r.refund_of_id FROM ${RECEIPTS_IN_DAYS}
          WHERE d.date BETWEEN ?1 AND ?2 AND r.refund_of_id IS NOT NULL))
+       AND NOT ${paidWithSaleSql("p.id")}
      ORDER BY d.date, p.created_at, p.id`
   );
   const refundsIn = db.prepare(
@@ -263,13 +273,9 @@ const createCommission = (
      GROUP BY asked.value`
   );
 
-  /** The parts an approved period paid with their sale, by a rule that did not wait for the money. */
+  /** The parts of a list that were paid with their sale. */
   const paidWithSale = db.prepare(
-    `SELECT asked.value AS id FROM json_each(?1) asked
-     WHERE EXISTS (SELECT 1 FROM commission_line l
-       CROSS JOIN commission_period p ON p.id = l.period_id
-       WHERE l.source_type = '${SALON_RECORD_TYPES.split}' AND l.source_id = asked.value
-         AND l.deleted_at IS NULL AND p.deleted_at IS NULL AND p.status IN ('approved', 'paid'))`
+    `SELECT asked.value AS id FROM json_each(?1) asked WHERE ${paidWithSaleSql("asked.value")}`
   );
 
   const groups = db.prepare(

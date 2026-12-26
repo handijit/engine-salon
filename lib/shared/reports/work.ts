@@ -17,6 +17,10 @@ const GIVEN_BACK = `CAST(ROUND(CASE WHEN o.payable_amount > 0
 /**
  * What each person did and sold (R04): their parts of the receipts' lines, and their tips. A refund
  * takes their part of what it gave back on its own day; the job goes with the last of the line.
+ *
+ * A month starts from its documents and a person from their own parts, by the index each has: the
+ * index of the days knows the documents that are not deleted, so the source says so. The refunds
+ * are the receipts that name a sale, found by that name's index.
  */
 const performance = (term: Term): ReportDefinition => ({
   id: "performance",
@@ -34,7 +38,7 @@ const performance = (term: Term): ReportDefinition => ({
     JOIN salon_receipt r ON r.id = l.receipt_id JOIN commercialdocument_document d ON d.id = r.document_id
     JOIN commercialdocument_line n ON n.id = l.document_line_id
     JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
-    WHERE x.deleted_at IS NULL
+    WHERE x.deleted_at IS NULL AND r.deleted_at IS NULL AND d.deleted_at IS NULL
     UNION ALL
     SELECT x.id || ':' || l.id, d.date, d.number, e.id, e.name, e.name_sort, n.description, v.group_code,
       CASE WHEN l.line_kind <> 'product' AND o.quantity = (SELECT SUM(g.quantity) FROM commercialdocument_line g
@@ -42,14 +46,14 @@ const performance = (term: Term): ReportDefinition => ({
         THEN -1 ELSE 0 END,
       CASE WHEN l.line_kind = 'product' THEN 0 ELSE ${GIVEN_BACK} END,
       CASE WHEN l.line_kind = 'product' THEN ${GIVEN_BACK} ELSE 0 END, 0
-    FROM salon_receipt r JOIN salon_receipt_line l ON l.receipt_id = r.id
-    JOIN commercialdocument_document d ON d.id = r.document_id
-    JOIN commercialdocument_line n ON n.id = l.document_line_id
-    JOIN commercialdocument_line o ON o.id = n.source_line_id
-    JOIN salon_receipt_line s ON s.document_line_id = o.id
-    JOIN salon_commission_split x ON x.receipt_line_id = s.id AND x.deleted_at IS NULL
+    FROM salon_receipt r CROSS JOIN salon_receipt_line l ON l.receipt_id = r.id
+    CROSS JOIN commercialdocument_document d ON d.id = r.document_id
+    CROSS JOIN commercialdocument_line n ON n.id = l.document_line_id
+    CROSS JOIN commercialdocument_line o ON o.id = n.source_line_id
+    CROSS JOIN salon_receipt_line s ON s.document_line_id = o.id AND s.deleted_at IS NULL
+    CROSS JOIN salon_commission_split x ON x.receipt_line_id = s.id AND x.deleted_at IS NULL
     JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
-    WHERE r.kind = 'refund' AND r.deleted_at IS NULL
+    WHERE r.refund_of_id > '' AND r.deleted_at IS NULL
     UNION ALL
     SELECT p.id, p.date, d.number, e.id, e.name, e.name_sort, 'Bahşiş', NULL, 0, 0, 0, p.amount
     FROM ${TIP_ROWS} p JOIN salon_receipt r ON r.id = p.receipt_id JOIN commercialdocument_document d ON d.id = r.document_id
@@ -119,7 +123,7 @@ const profit = (term: Term): ReportDefinition => ({
     JOIN commercialdocument_document d ON d.id = r.document_id
     JOIN commercialdocument_line n ON n.id = l.document_line_id
     LEFT JOIN salon_service v ON v.id = l.source_id
-    WHERE l.deleted_at IS NULL
+    WHERE l.deleted_at IS NULL AND d.deleted_at IS NULL
     UNION ALL
     SELECT l.id || ':' || c.changed_on, c.changed_on, n.description, v.group_code,
       COALESCE(${valueLabel("service_group", "v.group_code")}, ''), 'Hizmet', 0, 0, c.amount, -c.amount
