@@ -439,6 +439,30 @@ describe("the commission of a month (S05)", () => {
     ]);
   });
 
+  it("pays no sale twice when the later month is approved first", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Usta");
+    rule(salon, { basis: "collected" });
+    const derya = salon.client("Derya");
+    const sold = salon.receipt(derya, [
+      salon.service("Keratin", 1000),
+      { performer: usta.id },
+    ]);
+    salon.pay(sold, 400);
+    expect(paidOf(compute(salon, "2026-12"), usta)).toBe(tl(80));
+    salon.days(30);
+    salon.call("billing.collect", {
+      client: derya.id,
+      amount: tl(600),
+      method: "cash",
+    });
+    // Nobody approved December: January pays all that has come in, and December nothing after it.
+    const january = compute(salon, "2027-01");
+    expect(paidOf(january, usta)).toBe(tl(200));
+    salon.call("commission.period.approve", versionOf(january.period));
+    expect(compute(salon, "2026-12").entries).toEqual([]);
+  });
+
   it("pays no sale twice when the rule is changed to wait for the money", () => {
     const salon = openSalon();
     const usta = salon.employee("Usta");
