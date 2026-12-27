@@ -72,7 +72,9 @@ const createMaterials = (world: SalonWorld): Materials => {
     JOIN product_variant v ON v.product_id = p.id AND v.deleted_at IS NULL`;
   const stocked: Materials["stocked"] = (productId, field = "product") => {
     const row = db
-      .prepare(`${STOCKED} WHERE p.id = ? AND p.deleted_at IS NULL`)
+      .prepare(
+        `${STOCKED} WHERE p.id = ? AND p.deleted_at IS NULL AND f.deleted_at IS NULL`
+      )
       .get(productId) as Stocked | undefined;
     if (row === undefined)
       throw salonError("NOT_FOUND", "Ürün bulunamadı.", field);

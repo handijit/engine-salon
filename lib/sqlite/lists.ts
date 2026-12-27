@@ -38,7 +38,7 @@ const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
     "SELECT 1 FROM salon_resource_profile p WHERE p.deleted_at IS NULL AND EXISTS (SELECT 1 FROM json_each(p.eligibility_tags_json) t WHERE t.value = ?)",
   ],
   photo_angle: [
-    "SELECT 1 FROM attachment_document WHERE deleted_at IS NULL AND angle = ?",
+    "SELECT 1 FROM attachment_document x JOIN salon_client s ON s.id = x.entity_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.angle = ?",
   ],
   objection: [
     "SELECT 1 FROM salon_consultation WHERE deleted_at IS NULL AND objection_code = ?",
@@ -54,7 +54,7 @@ const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
     "SELECT 1 FROM salon_service_step x JOIN salon_service s ON s.id = x.service_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.default_role_code = ?",
   ],
   alert_kind: [
-    "SELECT 1 FROM salon_client_alert WHERE deleted_at IS NULL AND kind_code = ?",
+    "SELECT 1 FROM salon_client_alert x JOIN salon_client s ON s.id = x.client_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.kind_code = ?",
   ],
   attribute: [
     "SELECT 1 FROM salon_service_price x JOIN salon_service s ON s.id = x.service_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.attribute_code = ?",
@@ -88,6 +88,8 @@ type Lists = {
     list: ValueListCode,
     code: string
   ) => { id: string; label: string; minutes: number | null } | null;
+  /** Brings an entry back that was removed while no live record named it; the live one stays. */
+  readonly revive: (list: ValueListCode, code: string) => void;
   /** The label of a code; null for none, or for one the list no longer has. */
   readonly labelOf: (list: ValueListCode, code: string) => string | null;
   /**
@@ -258,8 +260,7 @@ const createLists = (data: DataContext): Lists => {
   const toId = (list: ValueListCode, code: string): string | null =>
     find(list, code)?.id ?? null;
 
-  /** An entry removed while no live record named it is back with the record that does. */
-  const revive = (list: ValueListCode, code: string): null => {
+  const revive: Lists["revive"] = (list, code) => {
     if (find(list, code) === null)
       for (const gone of items.list({
         where: "list_id = ? AND code_key = ?",
@@ -268,7 +269,6 @@ const createLists = (data: DataContext): Lists => {
         limit: 1,
       }))
         items.restore(gone["id"] as string, gone["version"] as number);
-    return null;
   };
 
   const named: Lists["named"] = (service, fields, filters = {}) => {
@@ -310,7 +310,10 @@ const createLists = (data: DataContext): Lists => {
               const row = (
                 service.restore as NonNullable<RecordService["restore"]>
               )(item);
-              mapped(row, fields, revive);
+              mapped(row, fields, (list, code) => {
+                revive(list, code);
+                return null;
+              });
               return asRow(row);
             },
           }),
@@ -320,7 +323,7 @@ const createLists = (data: DataContext): Lists => {
   const labelOf: Lists["labelOf"] = (list, code) =>
     find(list, code)?.label ?? null;
 
-  return { install, record, codeOf, find, labelOf, named };
+  return { install, record, codeOf, find, revive, labelOf, named };
 };
 
 export type { ListFields, Lists };

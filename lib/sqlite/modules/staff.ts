@@ -33,12 +33,15 @@ type ModelRow = {
  * a client's links stay when it is removed itself, and hold nobody then.
  */
 const MENTIONS = [
-  `SELECT 1 FROM salon_receipt_line l JOIN salon_receipt r ON r.id = l.receipt_id AND r.deleted_at IS NULL
-   WHERE l.deleted_at IS NULL AND ? IN (l.performer_staff_id, l.seller_staff_id)`,
   "SELECT 1 FROM salon_tip WHERE deleted_at IS NULL AND staff_id = ?",
   "SELECT 1 FROM salon_appointment_step WHERE deleted_at IS NULL AND staff_id = ?",
   `SELECT 1 FROM salon_client_staff k JOIN salon_client s ON s.id = k.client_id AND s.deleted_at IS NULL
    WHERE k.deleted_at IS NULL AND k.staff_id = ?`,
+  // No index has the lines' people: the table is walked as it lies, after the rest found nobody
+  // (500.000 lines in about 0,1 s, half of what an index of something else takes).
+  `SELECT 1 FROM salon_receipt_line l NOT INDEXED
+   CROSS JOIN salon_receipt r ON r.id = l.receipt_id AND r.deleted_at IS NULL
+   WHERE (l.performer_staff_id = ?1 OR l.seller_staff_id = ?1) AND l.deleted_at IS NULL`,
 ];
 
 /** A person's card: domain-employee's, their place in the plan, their profile and how they earn. */

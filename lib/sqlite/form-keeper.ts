@@ -4,6 +4,7 @@ import type {
   ResponseDetail,
   TemplateId,
 } from "@handijitcom/domain-dynamic-form";
+import { newId } from "@handijitcom/data";
 import { fromFormFields, toFormFields } from "@handijitcom/engine-salon";
 import type { FormFieldRow } from "@handijitcom/engine-salon";
 
@@ -56,7 +57,8 @@ const createFormKeeper = ({
       const saved = templates.save({
         id: draft?.id ?? null,
         ...(draft === null ? {} : { version: draft.version }),
-        code: draft?.code ?? name,
+        // Its own: a name is free again once its form is removed or renamed, a code is not.
+        code: draft?.code ?? newId(),
         name,
         kind,
         targetType: CLIENT_TYPE,

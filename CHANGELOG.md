@@ -19,6 +19,11 @@ All notable changes to this package are documented here. The format follows
   removed, and one who leaves is not told of clients that are gone. A receipt or a client brought back still says the
   name. The same for the body regions and roles that only a removed service, package template or person had; an entry
   comes back with the record that names it.
+- The same for the alert kinds, photo angles, card templates and forms only a removed client's papers named. With the
+  client back, their alerts, photos and cards have their names again; a signed form opens with its own words.
+- **A card template or a form could not be written under the name of one that was removed or renamed.**
+- What an import taken back and "Sil" ask no longer goes through every package, every hold of the calendar or every
+  product; only the receipts' lines are walked for a person, once (0.1 s in 500,000).
 - **"Paket sat" kept saying "Müşteri seçin." and "Paketin tutarını yazın." after the client and the package were
   chosen**; a field put right says it no more, and another client's address and identity are not asked for in red.
 - A form opened from a client's card stands under "Müşteriler" in the menu; it stood under "Takvim".

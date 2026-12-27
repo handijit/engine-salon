@@ -79,7 +79,8 @@ const templateRecord = (
       if (
         data.db
           .prepare(
-            "SELECT 1 FROM salon_card WHERE template_id = ? AND deleted_at IS NULL"
+            `SELECT 1 FROM salon_card c JOIN salon_client s ON s.id = c.client_id AND s.deleted_at IS NULL
+             WHERE c.template_id = ? AND c.deleted_at IS NULL`
           )
           .get(templateId) !== undefined
       )

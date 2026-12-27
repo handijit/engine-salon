@@ -140,7 +140,10 @@ const resourcesModule = (world: SalonWorld): OperationTable => {
     if (!reading.trusted) meters.confirm(reading.id);
     return value;
   };
-  /** The shots a card says, on the counter of the device its visit held. */
+  /**
+   * The shots a card says, on the counter of the device its visit held: read from the card on, as
+   * the places would be read through every hold there is.
+   */
   const count = (cardId: string, sign: 1 | -1): void => {
     const row = data.db
       .prepare(
@@ -148,9 +151,9 @@ const resourcesModule = (world: SalonWorld): OperationTable => {
          JOIN salon_appointment_step p ON p.appointment_id = c.appointment_id AND p.deleted_at IS NULL
          LEFT JOIN salon_service_card w ON w.service_id = p.service_id
            AND w.template_id = c.template_id AND w.deleted_at IS NULL
-         JOIN scheduling_plan n ON n.owner_type = '${SALON_RECORD_TYPES.step}' AND n.owner_id = p.id
-         JOIN scheduling_allocation h ON h.owner_type = '${SCHEDULING_RECORD_TYPES.plan}' AND h.owner_id = n.id
-         JOIN salon_resource_profile f ON f.resource_id = h.resource_id AND f.asset_object_id IS NOT NULL
+         CROSS JOIN scheduling_plan n ON n.owner_type = '${SALON_RECORD_TYPES.step}' AND n.owner_id = p.id
+         CROSS JOIN scheduling_allocation h ON h.owner_type = '${SCHEDULING_RECORD_TYPES.plan}' AND h.owner_id = n.id
+         CROSS JOIN salon_resource_profile f ON f.resource_id = h.resource_id AND f.asset_object_id IS NOT NULL
          WHERE c.id = ? AND c.shots > 0 ORDER BY w.id IS NULL, p.seq LIMIT 1`
       )
       .get(cardId) as { shots: number; device: ObjectId } | undefined;

@@ -127,8 +127,16 @@ const documentsModule = (
           )
         );
       },
+      // What a removed client signed still opens with the form's own words.
       canRemove: ({ id: formId }) => {
-        if (isSigned(formId))
+        if (
+          db
+            .prepare(
+              `SELECT 1 FROM salon_signing g JOIN salon_client s ON s.id = g.client_id AND s.deleted_at IS NULL
+               WHERE g.form_id = ? AND g.deleted_at IS NULL`
+            )
+            .get(formId) !== undefined
+        )
           throw salonError(
             "WRONG_STATUS",
             "İmzalanmış form silinmez; hizmetlerini çıkarırsanız bir daha istenmez."

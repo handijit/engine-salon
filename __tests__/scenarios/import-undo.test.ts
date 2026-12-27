@@ -1,7 +1,9 @@
 // "Geri al" of an import asks what "Sil" asks: a record used since stays, with the reason said, and
 // the unused ones go with everything the import wrote beside them.
 import { isImported } from "@handijitcom/engine-salon";
-import { describe, expect, it, test } from "vitest";
+import { StatementSync } from "node:sqlite";
+
+import { describe, expect, it, onTestFinished, test } from "vitest";
 
 import { ALL_RECORDS } from "../../lib/shared/records";
 import { openSalon, tl } from "../support/salon";
@@ -17,6 +19,7 @@ type Import = {
   readonly uses: Readonly<Record<string, Use>>;
 };
 
+const SIGNATURE = "data:image/png;base64,iVBORw0KGgo=";
 const AT = "2026-12-23T13:00";
 const someone = (salon: Salon): string => salon.client("Başka Kişi").id;
 const work = (salon: Salon): Row => salon.service("Başka iş", 100);
@@ -510,6 +513,210 @@ describe("a list's entry", () => {
     });
     expect(isListed(salon, "core.staff-role", id)).toBe(true);
   });
+});
+
+describe("what a client's own papers are called", () => {
+  const TEXT = "Bu metni okudum.";
+  /** A client with an alert, a photo, a card and a signed form of kinds nobody else has. */
+  const papers = () => {
+    const salon = openSalon();
+    const client = salon.client("Giden Müşteri").id;
+    const kind = salon.add("core.alert-kind", {
+      label: "Deneme uyarısı",
+      active: true,
+    }).id;
+    const angle = salon.add("core.photo-angle", {
+      label: "Deneme açısı",
+      active: true,
+    }).id;
+    const card = template(salon).id;
+    const form = salon.add("documents.form", {
+      name: "Deneme izni",
+      kind: "disclosure",
+      body: TEXT,
+    }).id;
+    salon.add("party.alert", { client, alert_kind: kind, body: "Dikkat" });
+    const { attachments } = salon.engine().services;
+    const hash = "a".repeat(64);
+    attachments.putFile({
+      hash,
+      storedName: `${hash}.jpg`,
+      size: 1,
+      mime: "image/jpeg",
+      extension: "jpg",
+      kind: "image",
+      width: 1,
+      height: 1,
+      thumbnail: null,
+    });
+    const photo = attachments.createDocument({
+      entity: { type: "salon.client", id: client },
+      category: "photo",
+      file: { hash, fileName: "once.jpg" },
+    });
+    const { db } = salon.engine().data;
+    const [{ code }] = salon.read<{ code: string }>(
+      "SELECT code FROM salon_value_item WHERE id = ?",
+      angle
+    ) as [{ code: string }];
+    db.prepare(
+      "UPDATE attachment_document SET tag = 'before', angle = ? WHERE id = ?"
+    ).run(code, photo.id);
+    salon.call("cards.card.write", {
+      client,
+      template: card,
+      answers: {},
+      materials: [],
+    });
+    const { id: signing } = salon.call<{ id: string }>("documents.sign", {
+      form,
+      client,
+      signerName: "Giden Müşteri",
+      signature: SIGNATURE,
+    });
+    const kinds = [
+      ["core.alert-kind", kind],
+      ["core.photo-angle", angle],
+      ["cards.template", card],
+      ["documents.form", form],
+    ] as const;
+    return { salon, client, card, kinds, signing };
+  };
+
+  it("is held by the client and goes once they are removed", () => {
+    const { client, kinds, salon } = papers();
+    for (const [channel, id] of kinds)
+      expect(
+        salon.refusal(`${channel}:remove`, {
+          id,
+          version: salon.get(channel, id).version,
+        })
+      ).toBeDefined();
+    drop(salon, "party.client", client);
+    for (const [channel, id] of kinds) {
+      drop(salon, channel, id);
+      expect(isListed(salon, channel, id)).toBe(false);
+    }
+  });
+
+  it("is read again when the client comes back; the signed form says its own words", () => {
+    const { card, client, kinds, salon, signing } = papers();
+    const gone = drop(salon, "party.client", client);
+    for (const [channel, id] of kinds) drop(salon, channel, id);
+    salon.call("party.client:restore", gone);
+    const summary = salon.call<{ alerts: unknown; cards: { id: string }[] }>(
+      "party.client.summary",
+      { client }
+    );
+    expect(summary).toMatchObject({
+      alerts: [{ kind: "Deneme uyarısı" }],
+      cards: [{ name: "Boya kartı" }],
+    });
+    expect(salon.call("attachments.compare", { client })).toMatchObject({
+      pairs: [{ label: "Deneme açısı" }],
+    });
+    expect(isListed(salon, "cards.template", card)).toBe(true);
+    expect(
+      salon.call("cards.card.start", { card: summary.cards[0]?.id })
+    ).toMatchObject({ template: { name: "Boya kartı" } });
+    // The form is not asked for again; what was signed is as it was.
+    expect(isListed(salon, "documents.form", kinds[3][1])).toBe(false);
+    expect(salon.call("documents.ofClient", { client })).toMatchObject([
+      { name: "Deneme izni", status: "signed" },
+    ]);
+    const printed = salon.text(salon.print("consent", signing).html);
+    expect(printed).toContain("Deneme izni");
+    expect(printed).toContain(TEXT);
+  });
+
+  it("leaves a new card template its name", () => {
+    const { card, client, salon } = papers();
+    const gone = drop(salon, "party.client", client);
+    drop(salon, "cards.template", card);
+    const newer = template(salon).id;
+    salon.call("party.client:restore", gone);
+    expect(isListed(salon, "cards.template", newer)).toBe(true);
+    expect(isListed(salon, "cards.template", card)).toBe(false);
+    expect(salon.call("party.client.summary", { client })).toMatchObject({
+      cards: [{ name: "Boya kartı" }],
+    });
+  });
+});
+
+/** Every query answered while `work` runs. */
+const askedDuring = (work: () => void): ReadonlySet<string> => {
+  const asked = new Set<string>();
+  const { all, get } = StatementSync.prototype;
+  const stop = (): void => {
+    Object.assign(StatementSync.prototype, { all, get });
+  };
+  onTestFinished(stop);
+  const watched = (answer: (...params: never[]) => unknown) =>
+    function (this: StatementSync, ...params: never[]): unknown {
+      asked.add(this.sourceSQL);
+      return answer.apply(this, params);
+    };
+  Object.assign(StatementSync.prototype, {
+    all: watched(all as never),
+    get: watched(get as never),
+  });
+  work();
+  stop();
+  return asked;
+};
+
+/** A search by a kind or a state alone goes through every paper there is, as a scan does. */
+const WHOLE =
+  /^SCAN |^SEARCH .*\((?:(?:\w+_)?(?:type|kind|status|state|code)=\?(?: AND )?)+\)$/u;
+/** The table a plan names, by its short name in the query or its own. */
+const tableOf = (sql: string, name: string): string =>
+  [...sql.matchAll(/(?:FROM|JOIN)\s+(\w+)\s+(?:AS\s+)?(\w+)/gu)].find(
+    ([, , short]) => short === name
+  )?.[1] ?? name;
+const wholeReads = (salon: Salon, asked: ReadonlySet<string>): string[] => [
+  ...new Set(
+    [...asked].flatMap((sql) =>
+      (
+        salon.engine().data.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as {
+          detail: string;
+        }[]
+      ).flatMap(({ detail }) =>
+        WHOLE.test(detail) ? [tableOf(sql, detail.split(" ")[1] as string)] : []
+      )
+    )
+  ),
+];
+
+test("an import taken back finds what uses each row by its id, however many papers there are", () => {
+  const read = Object.keys(IMPORTS).flatMap((channel) => {
+    const { salon, undo } = imported(channel);
+    const asked = askedDuring(() => {
+      expect(undo()).toMatchObject({ done: 2 });
+    });
+    expect(asked.size).toBeGreaterThan(5);
+    return wholeReads(salon, asked);
+  });
+  // What does not grow with the salon's years: the undone movement's own rows (`c`, `n`), the value
+  // lists, the services' sets, packages and materials, the devices, the warehouse, the last line of
+  // the journal and the ties between people. The receipts' lines have no index of their people: they
+  // are walked once for each person, of whom a salon has few.
+  expect([...new Set(read)].toSorted()).toEqual([
+    "(subquery-1)",
+    "CONSTANT",
+    "c",
+    "data_journal",
+    "json_each",
+    "n",
+    "party_contact_link",
+    "product_product_fts",
+    "salon_package_template_line",
+    "salon_receipt_line",
+    "salon_resource_profile",
+    "salon_service_recipe",
+    "salon_service_set_step",
+    "salon_value_item",
+    "stock_warehouse",
+  ]);
 });
 
 describe("a person an import brought in", () => {

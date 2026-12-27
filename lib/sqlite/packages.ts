@@ -199,10 +199,9 @@ const createPackages = (world: SalonWorld): Packages => {
     const rows = linesOf(packageId);
     const total = rows.reduce((sum, line) => sum + line.sessions, 0);
     const left = rows.reduce((sum, line) => sum + line.left, 0);
-    const [first] = entitlements.packages.list({
-      owner: ownerOf(packageId),
-      includeCancelled: true,
-    });
+    // One closed is still listed, and the salon cancels none: asked for the cancelled too, it would
+    // go through every package there is.
+    const [first] = entitlements.packages.list({ owner: ownerOf(packageId) });
     const freeze = entitlements.freezes
       .list({ owner: ownerOf(packageId), statuses: ["active"] })
       .at(-1);

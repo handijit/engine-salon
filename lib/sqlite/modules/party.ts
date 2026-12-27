@@ -2,7 +2,12 @@ import type { AccountId, Contact, ContactId } from "@handijitcom/domain-party";
 import { contactRecordService } from "@handijitcom/domain-party/sqlite";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
 import type { FilterValue, RecordService } from "@handijitcom/engine-kit";
-import { ALERT, CLIENT, salonError } from "@handijitcom/engine-salon";
+import {
+  ALERT,
+  CLIENT,
+  SALON_RECORD_TYPES,
+  salonError,
+} from "@handijitcom/engine-salon";
 import {
   inClause,
   operation,
@@ -36,10 +41,12 @@ const clause = (
 const clientRecord = ({
   clock,
   data,
+  lists,
   services: { party },
 }: SalonWorld): RecordService => {
   const clients = createStore(data, SALON_TABLE.client);
   const links = createStore(data, SALON_TABLE.client_staff);
+  const templates = createStore(data, SALON_TABLE.card_template);
   const numbers = createSequences(data);
   const rowOf = (contactId: string) =>
     data.db
@@ -64,6 +71,35 @@ const clientRecord = ({
         origin: "manual",
         since_on: clock.today(),
       });
+  };
+
+  /** What a client's alerts, photos and cards are called is back with them, if it was removed since. */
+  const reviveNamed = (clientId: string): void => {
+    for (const [list, sql, ...params] of [
+      [
+        "alert_kind",
+        "SELECT DISTINCT kind_code AS code FROM salon_client_alert WHERE client_id = ? AND deleted_at IS NULL",
+      ],
+      [
+        "photo_angle",
+        "SELECT DISTINCT angle AS code FROM attachment_document WHERE entity_id = ? AND entity_type = ? AND angle <> '' AND deleted_at IS NULL",
+        SALON_RECORD_TYPES.client,
+      ],
+    ] as const)
+      for (const { code } of data.db.prepare(sql).all(clientId, ...params) as {
+        code: string;
+      }[])
+        lists.revive(list, code);
+    // One whose name a new template took meanwhile stays removed: its cards still say the name.
+    for (const { id, version } of data.db
+      .prepare(
+        `SELECT DISTINCT t.id AS id, t.version AS version FROM salon_card c
+         JOIN salon_card_template t ON t.id = c.template_id AND t.deleted_at IS NOT NULL
+         WHERE c.client_id = ? AND c.deleted_at IS NULL AND NOT EXISTS (
+           SELECT 1 FROM salon_card_template o WHERE o.code_key = t.code_key AND o.deleted_at IS NULL)`
+      )
+      .all(clientId) as { id: string; version: number }[])
+      templates.restore(id, version);
   };
 
   const card = contactRecordService(party, {
@@ -136,6 +172,7 @@ const clientRecord = ({
           clientId,
           clients.require(clientId, { deleted: true })["version"] as number
         );
+        reviveNamed(clientId);
       },
       filters: {
         staff: (value) => clause(PREFERRED, value),
