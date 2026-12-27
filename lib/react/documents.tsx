@@ -489,6 +489,7 @@ const ChooseForm = ({
       onClose={onClose}
       title="Form imzalat"
       submitLabel="Formu aç"
+      reads={[load]}
       {...(isReady
         ? {}
         : {

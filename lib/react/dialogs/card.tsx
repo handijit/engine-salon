@@ -105,7 +105,11 @@ const Materials = ({
   const nameOf = (id: string): string =>
     rows.find((row) => row.id === id)?.name ?? "";
   return (
-    <Field label="Malzeme" hint="Yazılan miktar stoktan düşer.">
+    <Field
+      label="Malzeme"
+      hint="Yazılan miktar stoktan düşer."
+      error={products.error ?? undefined}
+    >
       {({ id, ...aria }) => (
         <>
           <Combobox<string>

@@ -106,7 +106,12 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
     [client]
   );
   const all = kinds.data ?? [];
-  const template = chosen ?? cards.data?.[0]?.template ?? all[0]?.id ?? null;
+  // Until the client's cards are read it is not known which kind is theirs.
+  const template =
+    chosen ??
+    (cards.data === null
+      ? null
+      : (cards.data[0]?.template ?? all[0]?.id ?? null));
   const rows = (cards.data ?? []).filter((card) => card.template === template);
   const kind = all.find(({ id }) => id === template);
   return (
@@ -170,8 +175,10 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
           label={kind?.name ?? term("card.plural")}
           rows={rows}
           getRowKey={(row) => row.id}
-          isLoading={cards.isLoading && cards.data === null}
-          error={cards.error}
+          isLoading={[cards, kinds].some(
+            ({ data, isLoading }) => isLoading && data === null
+          )}
+          error={cards.error ?? kinds.error}
           emptyMessage={
             all.length === 0
               ? `Önce ${term("client.plural")} › Kartlar'dan bir ${lower("card")} hazırlayın.`
@@ -332,6 +339,7 @@ const VisitCards = ({
                     type="button"
                     variant={UIVariant.SECONDARY}
                     size={UISize.SMALL}
+                    reads={[load]}
                     onClick={() =>
                       press(async () => {
                         await call("cards.card.copyLast", inputOf(card));
@@ -347,6 +355,7 @@ const VisitCards = ({
                   type="button"
                   variant={UIVariant.SECONDARY}
                   size={UISize.SMALL}
+                  reads={[load]}
                   onClick={() => setWriting(inputOf(card))}
                 >
                   Yaz

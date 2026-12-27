@@ -57,20 +57,39 @@ const PayDialog = ({
   const staff = useStaff();
   const { receipt, totals, heldDeposits } = detail;
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
-  const used = heldDeposits.filter((deposit) => !left.has(deposit.id));
-  const due = Math.max(
-    0,
-    totals.payable - used.reduce((sum, { amount }) => sum + amount, 0)
-  );
+  const usedOf = (without: ReadonlySet<string>): typeof heldDeposits =>
+    heldDeposits.filter(({ id }) => !without.has(id));
+  const dueOf = (without: ReadonlySet<string>): number =>
+    Math.max(
+      0,
+      totals.payable -
+        usedOf(without).reduce((sum, { amount }) => sum + amount, 0)
+    );
+  const used = usedOf(left);
+  const due = dueOf(left);
   // A package sold in instalments: the down payment now, the rest on the days agreed.
   const plan =
     detail.package === null || detail.package.downPayment === null
       ? null
       : detail.package;
-  const asked = Math.min(due, plan?.downPayment ?? due);
-  const [lines, setLines] = useState<readonly PaymentRow[]>(
-    asked === 0 ? [] : [{ id: "first", method: "cash", amount: asked }]
-  );
+  const askedOf = (without: ReadonlySet<string>): number => {
+    const owed = dueOf(without);
+    return Math.min(owed, plan?.downPayment ?? owed);
+  };
+  /** One line for all that is asked; nothing to pay has none. */
+  const wholeOf = (
+    amount: number,
+    method: PaymentMethod = "cash"
+  ): readonly PaymentRow[] =>
+    amount === 0 ? [] : [{ id: "first", method, amount }];
+  const [lines, setLines] = useState(() => wholeOf(askedOf(left)));
+  /** The amount asked follows the deposits; one typed by hand or shared out stays. */
+  const leave = (next: ReadonlySet<string>): void => {
+    const paid = lines.reduce((sum, { amount }) => sum + (amount ?? 0), 0);
+    if (lines.length < 2 && paid === askedOf(left))
+      setLines(wholeOf(askedOf(next), lines[0]?.method));
+    setLeft(next);
+  };
   const [tip, setTip] = useState<number | null>(null);
   const performers = [
     ...new Set(detail.lines.flatMap(({ performer }) => performer ?? [])),
@@ -149,7 +168,7 @@ const PayDialog = ({
                   const next = new Set(left);
                   if (event.target.checked) next.delete(deposit.id);
                   else next.add(deposit.id);
-                  setLeft(next);
+                  leave(next);
                 }}
               />
             ))}

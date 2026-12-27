@@ -87,6 +87,8 @@ const openProgram = async (license: "active" | "expired" = "active") => {
   const salon = openSalon({ sector: { sample: SAMPLE } });
   salon.call("sample.load");
   const sent: string[] = [];
+  /** What the data process refused, with what was asked: a screen may show it as an empty list. */
+  const refused: string[] = [];
   const held = new Map<string, Promise<void>>();
   /** Keeps a channel's answers back until the returned function is called. */
   const hold = (channel: string): (() => void) => {
@@ -99,13 +101,25 @@ const openProgram = async (license: "active" | "expired" = "active") => {
     );
     return () => release();
   };
+  const broken = new Set<string>();
+  /** Makes a channel's reads fail until the returned function is called. */
+  const breakDown = (channel: string): (() => void) => {
+    broken.add(channel);
+    return () => void broken.delete(channel);
+  };
   const bridge: ProgramBridge = {
     invoke: async (channel, input) => {
       if (channel !== "program:invoke") return ANSWERS[channel] ?? null;
       const asked = input as { channel: string; input?: unknown };
       sent.push(asked.channel);
       await held.get(asked.channel);
-      return salon.answer(asked.channel, asked.input);
+      if (broken.has(asked.channel)) throw new Error("broken");
+      try {
+        return salon.answer(asked.channel, asked.input);
+      } catch (cause) {
+        refused.push(`${asked.channel} ${JSON.stringify(asked.input)}`);
+        throw cause;
+      }
     },
   };
   render(<SalonProgram program={PROGRAM} bridge={bridge} />);
@@ -114,7 +128,7 @@ const openProgram = async (license: "active" | "expired" = "active") => {
     act(() => door.open(route));
     await settle(300);
   };
-  return { salon, go, sent, hold };
+  return { salon, go, sent, refused, hold, breakDown };
 };
 const cellOf = (row: string, column: string): HTMLElement => {
   for (const table of screen.getAllByRole<HTMLTableElement>("table")) {

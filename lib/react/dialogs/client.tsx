@@ -175,6 +175,7 @@ const MergeDialog = ({
   const [other, setOther] = useState<Named | null>(null);
   const save = useFormSave(["merge"]);
   const unmerge = useUnmerge(onMerged);
+  // eslint-disable-next-line handijit/form-waits-for-its-reads -- it only proposes; whom to merge is chosen in the field
   const found = useLoad(
     () =>
       call<readonly Duplicate[]>("party.duplicates.find", {

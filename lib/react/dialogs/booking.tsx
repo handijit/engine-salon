@@ -176,6 +176,7 @@ const BookingDialog = ({
     ),
     staff: chosenStaff,
   };
+  // eslint-disable-next-line handijit/form-waits-for-its-reads -- it only offers free hours; the save looks at the hour again
   const suggestion = useLoad(async () => {
     if (isNothing(picked) || day < today) return null;
     const asked = {

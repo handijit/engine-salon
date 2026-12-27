@@ -201,8 +201,9 @@ const ClientField = ({
           options={chosen}
           value={value?.id ?? null}
           onChange={(picked) => {
-            const row = rows.find((each) => each.id === picked);
-            onChange(row === undefined ? null : { id: row.id, name: row.name });
+            // The one already chosen may not be among the rows found.
+            const row = [...rows, value].find((each) => each?.id === picked);
+            onChange(row == null ? null : { id: row.id, name: row.name });
           }}
           onSearch={setSearch}
           isLoading={page.isLoading}

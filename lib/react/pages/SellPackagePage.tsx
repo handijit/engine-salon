@@ -88,17 +88,21 @@ const SellPackagePage = ({
   const isOnScreen = useOnScreen();
   const staff = useStaff();
   const today = todayIso();
-  const [client, setClient] = useState<Named | null>(null);
+  /** Whom the seller picked; undefined: still the one the page was opened for. */
+  const [picked, setPicked] = useState<Named | null | undefined>(undefined);
   const [template, setTemplate] = useState<string>(OWN);
   const [name, setName] = useState("");
   const [lines, setLines] = useState<readonly Line[]>([]);
-  const [amount, setAmount] = useState<number | null>(null);
-  const [expiresOn, setExpiresOn] = useState("");
+  /** Written by hand; undefined: as the ready package says. */
+  const [typedAmount, setAmount] = useState<number | null | undefined>(
+    undefined
+  );
+  const [typedExpiry, setExpiresOn] = useState<string | undefined>(undefined);
   const [seller, setSeller] = useState(NOBODY);
   const [cashPrice, setCashPrice] = useState<number | null>(null);
   const [downPayment, setDownPayment] = useState<number | null>(0);
   /** The instalments; 0: paid at once. */
-  const [count, setCount] = useState(0);
+  const [askedCount, setCount] = useState(0);
   const [firstDue, setFirstDue] = useState(addMonths(today, 1));
   const [address, setAddress] = useState("");
   const [identity, setIdentity] = useState("");
@@ -114,9 +118,12 @@ const SellPackagePage = ({
         ? Promise.resolve(null)
         : call<ClientRow>("party.client:get", clientId),
     ]);
-    if (card !== null) setClient({ id: card.id, name: card.name });
-    return templates;
+    return {
+      templates,
+      client: card === null ? null : { id: card.id, name: card.name },
+    };
   }, [clientId]);
+  const client = picked === undefined ? (start.data?.client ?? null) : picked;
   const card = useLoad(
     () =>
       client === null
@@ -129,24 +136,28 @@ const SellPackagePage = ({
           >("party.client:get", client.id),
     [client?.id]
   );
-  const chosen = (start.data ?? []).find(({ id }) => id === template) ?? null;
+  const templates = start.data?.templates ?? [];
+  const chosen = templates.find(({ id }) => id === template) ?? null;
   const most = chosen?.max_installments ?? 36;
+  const count = most === 1 ? 0 : Math.min(askedCount, most);
+  const amount =
+    typedAmount === undefined ? (chosen?.price ?? null) : typedAmount;
+  const expiresOn =
+    typedExpiry ??
+    (chosen === null || chosen.validity_days === null
+      ? ""
+      : addDays(today, chosen.validity_days));
   const total = amount ?? 0;
   const rest = Math.max(0, total - (downPayment ?? 0));
   const isPlanned = count > 0;
   const plan =
     isPlanned && firstDue !== "" ? planOf(rest, count, firstDue) : [];
-  const pickTemplate = (id: string): void => {
-    setTemplate(id);
-    const next = (start.data ?? []).find((each) => each.id === id);
-    if (next === undefined) return;
-    setAmount(next.price);
-    setExpiresOn(
-      next.validity_days === null ? "" : addDays(today, next.validity_days)
-    );
-    setCount(
-      next.max_installments === 1 ? 0 : Math.min(count, next.max_installments)
-    );
+  const pickClient = (next: Named | null): void => {
+    setPicked(next);
+    if (next?.id === client?.id) return;
+    // They were the other client's.
+    setAddress("");
+    setIdentity("");
   };
   const back = (): void =>
     clientId === undefined
@@ -156,8 +167,10 @@ const SellPackagePage = ({
           id: clientId,
           tab: "packages",
         });
-  const needsAddress = isPlanned && !card.data?.address;
-  const needsIdentity = isPlanned && !card.data?.tax_number;
+  // What the card lacks is known once this client's own card is read, not the one before.
+  const isCardRead = client === null || card.data?.id === client.id;
+  const needsAddress = isPlanned && isCardRead && !card.data?.address;
+  const needsIdentity = isPlanned && isCardRead && !card.data?.tax_number;
 
   const problems = (): Readonly<Record<string, string>> => ({
     ...(client === null ? { client: `${term("client")} seçin.` } : {}),
@@ -247,13 +260,14 @@ const SellPackagePage = ({
     <NewRecordPage
       title={`${term("package")} sat`}
       saveLabel="Sat ve ödemeyi al"
+      reads={[start, card]}
       // The client the page was opened for is no change of theirs.
       isDirty={
         (client !== null && client.id !== clientId) ||
         lines.length > 0 ||
         template !== OWN ||
         name !== "" ||
-        amount !== null
+        typedAmount !== undefined
       }
       validate={() => {
         const found = problems();
@@ -370,7 +384,7 @@ const SellPackagePage = ({
             <ClientField
               label={term("client")}
               value={client}
-              onChange={setClient}
+              onChange={pickClient}
               error={errors["client"]}
               isRequired
             />
@@ -386,13 +400,13 @@ const SellPackagePage = ({
                   label="Hazır paket"
                   options={[
                     { value: OWN, label: "Seansları kendim seçeceğim" },
-                    ...(start.data ?? []).map((each) => ({
+                    ...templates.map((each) => ({
                       value: each.id,
                       label: `${each.name} · ${formatMoney(each.price)}`,
                     })),
                   ]}
                   value={template}
-                  onChange={pickTemplate}
+                  onChange={setTemplate}
                 />
               )}
             </Field>

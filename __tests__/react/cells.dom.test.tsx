@@ -10,7 +10,7 @@ import { price, tl } from "../support/salon";
 import type { Row } from "../support/salon";
 
 test("every table says of each value whether it is edited in place", async () => {
-  const { salon, go } = await openProgram();
+  const { salon, go, refused } = await openProgram();
   const ids = (record: string, query: object = {}): string[] =>
     salon.list(record, { limit: 100, ...query }).rows.map(({ id }) => id);
   const first = (record: string, query: object = {}): string =>
@@ -92,6 +92,8 @@ test("every table says of each value whether it is edited in place", async () =>
     missing.push(...undeclaredCells().map((each) => `${name} ${each}`));
   }
   expect(missing).toEqual([]);
+  // Nothing the pages read is refused: a refused list would only look empty.
+  expect(refused).toEqual([]);
   // The calendar's rules are fields, not a table.
   expect(silent).toEqual([JSON.stringify({ view: "calendar", tab: "rules" })]);
 }, 120_000);

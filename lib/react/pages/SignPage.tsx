@@ -5,6 +5,7 @@ import {
   useOnScreen,
   Wizard,
 } from "@handijitcom/app-kit/react";
+import type { FormRead } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
 import type { Field as FormField } from "@handijitcom/domain-dynamic-form";
 import { FormFill, useFormFill } from "@handijitcom/domain-dynamic-form/react";
@@ -43,10 +44,13 @@ const Signing = ({
   route,
   form,
   client,
+  reads,
 }: {
   readonly route: SignRoute;
   readonly form: Form;
   readonly client: ClientRow;
+  /** What the form and the client came by. */
+  readonly reads: readonly FormRead[];
 }): ReactElement => {
   const { call, print, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
@@ -203,6 +207,7 @@ const Signing = ({
       ]}
       finishLabel={signature === null ? "Kaydet" : "İmzalandı olarak kaydet"}
       isDirty={fill.isDirty || signature !== null}
+      reads={reads}
       onFinish={sign}
       onCancel={back}
       testId="sign"
@@ -228,7 +233,12 @@ const SignPage = ({ route }: { readonly route: SignRoute }): ReactElement => {
       onRetry={load.reload}
     >
       {load.data !== null && (
-        <Signing route={route} form={load.data[0]} client={load.data[1]} />
+        <Signing
+          route={route}
+          form={load.data[0]}
+          client={load.data[1]}
+          reads={[load]}
+        />
       )}
     </PatternState>
   );

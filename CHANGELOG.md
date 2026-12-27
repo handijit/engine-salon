@@ -6,6 +6,27 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.6] - 2026-12-27
+
+### Changed
+
+- Requires `@handijitcom/app-kit` 8.27.0, `@handijitcom/domain-employee` 1.8.1 and `@handijitcom/config` 1.10.0.
+
+### Fixed
+
+- **A package's instalment sale could write one client's address and identity number on another's card and contract**, when
+  the client was changed after they were typed. They go with the client, and nothing is sold until the new client's card
+  is read. A client picked before the page's own had arrived is no longer replaced by it.
+- A ready package's price, last day and instalments follow the package chosen; a price typed by hand stays. Before, the
+  last package's price and day stayed on a package put together by hand.
+- "İşten ayrıldı" waits for the works left behind, and says so when they cannot be read. It used to save without a word.
+- "Ödemeyi al": the amount follows the deposits set off. Taking one off left the old amount and turned the payment into a
+  debt; a typed amount stays.
+- "Aynısını kullan" and "Yaz" on a visit's card wait until the card written is read, so none is written twice.
+- "Form imzalat", a client's cards, a card's materials and the day end's shared tips say what could not be read instead of
+  looking empty; "Eski kaydı ekle" and "Yenisini yaz" come once it is known which kind of card is the client's.
+- Choosing the same client again in a form's client field no longer clears it.
+
 ## [1.1.5] - 2026-12-26
 
 ### Changed

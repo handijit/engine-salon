@@ -686,6 +686,7 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
         label="İzinler"
         rows={[...(list.data ?? [])]}
         getRowKey={(row) => row.ids.join()}
+        isLoading={list.isLoading && list.data === null}
         error={list.error}
         emptyMessage="Yazılmış izin yok."
         columns={[
@@ -907,6 +908,8 @@ const LeaveDialog = ({
       onClose={onClose}
       title={`${person.name} işten ayrıldı`}
       submitLabel="Ayrıldı olarak kaydet"
+      // What stays behind is said before it is left.
+      reads={[preview]}
       isSubmitting={save.isSaving}
       isDirty={target !== ""}
       error={save.error}

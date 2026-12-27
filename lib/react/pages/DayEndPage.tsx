@@ -4,6 +4,7 @@ import {
   ListPage,
   useNavigation,
   useReadOnly,
+  WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
@@ -19,6 +20,7 @@ import {
 } from "@handijitcom/domain-treasury/react";
 import type { CashClosePort } from "@handijitcom/domain-treasury/react";
 import {
+  Alert,
   Button,
   Checkbox,
   ChipGroup,
@@ -170,18 +172,37 @@ const DayEndWizard = (): ReactElement => {
         }}
         onDone={toTill}
       />
+      {pool.error !== null && (
+        <Alert
+          tone="danger"
+          title="Ortak bahşiş"
+          action={
+            <Button
+              type="button"
+              variant={UIVariant.SECONDARY}
+              size={UISize.SMALL}
+              onClick={pool.reload}
+            >
+              Yeniden dene
+            </Button>
+          }
+        >
+          {pool.error}
+        </Alert>
+      )}
       {shared > 0 && (
         <ContentCard
           title="Ortak bahşiş"
           actions={
-            <Button
+            <WriteButton
               type="button"
               variant={UIVariant.SECONDARY}
               size={UISize.MEDIUM}
+              reads={[pool]}
               onClick={() => setSharing(true)}
             >
               Bahşişi dağıt
-            </Button>
+            </WriteButton>
           }
         >
           <p>{`Ortak havuzda ${formatDay(pool.data?.day ?? "")} gününün ${formatMoney(shared)} bahşişi var.`}</p>
