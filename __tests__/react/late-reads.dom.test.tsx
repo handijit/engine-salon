@@ -4,6 +4,7 @@ import { expect, test } from "vitest";
 
 import { openProgram, settle } from "../support/program";
 import { tl } from "../support/salon";
+import type { Row } from "../support/salon";
 
 const RETRY = "Yeniden dene";
 const press = async (name: string | RegExp, scope = screen): Promise<void> => {
@@ -369,7 +370,7 @@ test("a form stands in the menu under where it was opened from", async () => {
   const { salon, go } = await openProgram();
   const client = salon.client("Ali Eski").id;
   const staff = salon.employee("Yapan Usta").id;
-  const [{ id: form }] = salon.list("documents.form").rows as [{ id: string }];
+  const [{ id: form }] = salon.list("documents.form").rows as [Row];
   const appointment = salon.call<{ id: string }>("calendar.appointment.book", {
     client,
     items: [{ service: salon.service("Boya", 100).id, staff }],
