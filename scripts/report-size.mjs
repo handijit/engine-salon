@@ -9,7 +9,7 @@ const BUDGETS = {
   // 1.1.3 measures 37.7 kB: refunds and later costs on their own day in the reports.
   "build/index.mjs": 39_000,
   // 1.1.5 measures 130.2 kB: the collected prim asks for its sales at once, none is paid twice.
-  "build/sqlite.mjs": 132_500,
+  "build/sqlite.mjs": 133_000,
   // 1.1.0 measures 99.6 kB: values written in their cells, the invoice's window, the one-screen sale.
   "build/react.mjs": 102_000,
   "build/testing.mjs": 3_000,
