@@ -229,7 +229,11 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                           label="Tutar (KDV dahil)"
                           value={
                             receipt === null ? (
-                              "Programdan önce satıldı"
+                              row.status === "cancelled" && row.amount > 0 ? (
+                                formatMoney(row.amount)
+                              ) : (
+                                "Programdan önce satıldı"
+                              )
                             ) : (
                               <Reference
                                 text={formatMoney(row.amount)}

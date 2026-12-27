@@ -252,3 +252,26 @@ test("a statement begins with what was owed before its days", async () => {
   expect(row.textContent).toContain("250,00");
   expect(screen.getByRole("row", { name: /300,00/u })).toBeTruthy();
 });
+
+test("a package whose sale was cancelled still says what it was sold for", async () => {
+  const { salon, go } = await openProgram();
+  const { id } = salon.call<{ id: string }>("packages.sell", {
+    client: salon.client("Vazgeçen Kişi").id,
+    name: "Bakım paketi",
+    lines: [{ service: salon.service("Bakım", 300).id, sessions: 4 }],
+    amount: tl(2_345),
+  });
+  salon.call("packages.cancel", { package: id });
+  await go({ view: "package", id });
+  expect(document.body.textContent).toContain("2.345,00 TL");
+  expect(document.body.textContent).not.toContain("Programdan önce satıldı");
+
+  const old = salon.add("packages.package", {
+    client: salon.client("Eski Kişi").id,
+    name: "Eski paket",
+    service: salon.service("Cilt", 300).id,
+    sessions: 3,
+  });
+  await go({ view: "package", id: old.id });
+  expect(document.body.textContent).toContain("Programdan önce satıldı");
+}, 60_000);

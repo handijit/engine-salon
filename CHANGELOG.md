@@ -10,7 +10,8 @@ All notable changes to this package are documented here. The format follows
 
 ### Changed
 
-- Requires `@handijitcom/app-kit` 8.27.0, `@handijitcom/domain-employee` 1.8.1 and `@handijitcom/config` 1.10.0.
+- Requires `@handijitcom/app-kit` 8.27.0, `@handijitcom/domain-employee` 1.8.1,
+  `@handijitcom/domain-treasury` 3.18.3 and `@handijitcom/config` 1.10.0.
 
 ### Fixed
 
@@ -26,6 +27,7 @@ All notable changes to this package are documented here. The format follows
 - "Form imzalat", a client's cards, a card's materials and the day end's shared tips say what could not be read instead of
   looking empty; "Eski kaydı ekle" and "Yenisini yaz" come once it is known which kind of card is the client's.
 - Choosing the same client again in a form's client field no longer clears it.
+- The page of a package whose sale was cancelled says what it was sold for, not "Programdan önce satıldı".
 
 ## [1.1.5] - 2026-12-26
 
