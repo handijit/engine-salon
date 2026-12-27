@@ -15,6 +15,10 @@ All notable changes to this package are documented here. The format follows
   place in the plan, which used to stay open.
 - In a file where an older version did so, the receipt, the package and the client's page open again with that person's
   name, their appointments are back in the calendar on their own column, and no new one is planned for them.
+- **A removed receipt, a cancelled package sale or a removed client no longer holds the person it named**: they can be
+  removed, and one who leaves is not told of clients that are gone. A receipt or a client brought back still says the
+  name. The same for the body regions and roles that only a removed service, package template or person had; an entry
+  comes back with the record that names it.
 
 ## [1.1.6] - 2026-12-27
 

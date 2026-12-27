@@ -28,12 +28,17 @@ type ModelRow = {
   readonly valid_from_on: string;
 };
 
-/** Where a person's name must stay readable: they leave, they are not removed. */
+/**
+ * Where a person's name must stay readable: they leave, they are not removed. A receipt's lines and
+ * a client's links stay when it is removed itself, and hold nobody then.
+ */
 const MENTIONS = [
-  "SELECT 1 FROM salon_receipt_line WHERE deleted_at IS NULL AND ? IN (performer_staff_id, seller_staff_id)",
+  `SELECT 1 FROM salon_receipt_line l JOIN salon_receipt r ON r.id = l.receipt_id AND r.deleted_at IS NULL
+   WHERE l.deleted_at IS NULL AND ? IN (l.performer_staff_id, l.seller_staff_id)`,
   "SELECT 1 FROM salon_tip WHERE deleted_at IS NULL AND staff_id = ?",
   "SELECT 1 FROM salon_appointment_step WHERE deleted_at IS NULL AND staff_id = ?",
-  "SELECT 1 FROM salon_client_staff WHERE deleted_at IS NULL AND staff_id = ?",
+  `SELECT 1 FROM salon_client_staff k JOIN salon_client s ON s.id = k.client_id AND s.deleted_at IS NULL
+   WHERE k.deleted_at IS NULL AND k.staff_id = ?`,
 ];
 
 /** A person's card: domain-employee's, their place in the plan, their profile and how they earn. */
@@ -225,7 +230,11 @@ const staffModule = (world: SalonWorld): OperationTable => {
     {
       key: "clients",
       label: "Onu tercih edenler",
-      count: clientsOf(staffId).length,
+      count: links.count({
+        where:
+          "staff_id = ? AND EXISTS (SELECT 1 FROM salon_client s WHERE s.id = client_id AND s.deleted_at IS NULL)",
+        params: [staffId],
+      }),
     },
     ...hooks.staffWork.flatMap((source) => source.preview(staffId, leftOn)),
   ];

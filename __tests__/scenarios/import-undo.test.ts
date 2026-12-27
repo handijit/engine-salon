@@ -34,6 +34,18 @@ const book = (
     startsAt: AT,
     override: "Deneme",
   }).id;
+/** Sil; what its notice needs to take it back. */
+const drop = (
+  salon: Salon,
+  channel: string,
+  id: string
+): { id: string; version: number } => ({
+  id,
+  version: salon.call<{ version: number }>(`${channel}:remove`, {
+    id,
+    version: salon.get(channel, id).version,
+  }).version,
+});
 const template = (salon: Salon): Row =>
   salon.add("cards.template", {
     name: "Boya kartı",
@@ -259,6 +271,245 @@ describe.each(Object.keys(IMPORTS))("%s", (channel) => {
         })
       ).toBeDefined();
     });
+});
+
+/** What a removed record leaves behind names nobody: each writes one that names `id` and removes it. */
+const LEFT_BEHIND: Readonly<Record<string, Readonly<Record<string, Use>>>> = {
+  "staff.employee": {
+    "a removed receipt": (salon, id) =>
+      drop(
+        salon,
+        "billing.receipt",
+        salon.receipt("Kapıdan gelen", [work(salon), { performer: id }])
+      ),
+    "a cancelled package sale": (salon, id) => {
+      const { id: sold } = salon.call<{ id: string }>("packages.sell", {
+        client: someone(salon),
+        name: "Paket",
+        lines: [{ service: work(salon).id, sessions: 2 }],
+        amount: tl(100),
+        seller: id,
+      });
+      salon.call("packages.cancel", { package: sold });
+    },
+    "a removed client": (salon, id) =>
+      drop(
+        salon,
+        "party.client",
+        salon.client("Seven", { preferred_staff: id }).id
+      ),
+  },
+  "catalog.service": {
+    "a removed receipt": (salon, id) =>
+      drop(
+        salon,
+        "billing.receipt",
+        salon.receipt("Kapıdan gelen", [salon.get("catalog.service", id)])
+      ),
+    "a removed set": (salon, id) =>
+      drop(
+        salon,
+        "catalog.service-set",
+        salon.add("catalog.service-set", {
+          name: "Gelin seti",
+          steps: [{ service: id }],
+        }).id
+      ),
+    "a removed package template": (salon, id) =>
+      drop(
+        salon,
+        "catalog.package-template",
+        salon.add("catalog.package-template", {
+          name: "Fön paketi",
+          price: tl(10),
+          lines: [{ service: id, sessions: 2 }],
+        }).id
+      ),
+  },
+  "catalog.product": {
+    "a removed receipt": (salon, id) =>
+      drop(
+        salon,
+        "billing.receipt",
+        salon.receipt("Kapıdan gelen", [salon.get("catalog.product", id)])
+      ),
+    "a removed service": (salon, id) =>
+      drop(
+        salon,
+        "catalog.service",
+        salon.service("Boya", 10, {
+          recipe: [{ product: id, qty: 10_000, disposable: true }],
+        }).id
+      ),
+  },
+};
+
+describe.each(Object.keys(LEFT_BEHIND))("%s, once named", (channel) => {
+  it.each(Object.entries(LEFT_BEHIND[channel] as Record<string, Use>))(
+    "goes both ways after %s",
+    (_name, leave) => {
+      const undone = imported(channel);
+      leave(undone.salon, undone.used);
+      expect(undone.undo()).toMatchObject({ done: 2, skipped: [] });
+
+      const { salon, used } = imported(channel);
+      leave(salon, used);
+      drop(salon, channel, used);
+      expect(isListed(salon, channel, used)).toBe(false);
+    }
+  );
+});
+
+test("a client whose only receipt was removed goes both ways", () => {
+  const { salon, undo, used } = imported("party.client");
+  // Written by hand: an imported one's old debt is a movement, which Sil does not take back.
+  const { id } = salon.client("Elle Yazılan");
+  for (const each of [used, id])
+    drop(
+      salon,
+      "billing.receipt",
+      salon.receipt(salon.get("party.client", each), [work(salon)])
+    );
+  expect(undo()).toMatchObject({ done: 2, skipped: [] });
+  drop(salon, "party.client", id);
+  expect(isListed(salon, "party.client", id)).toBe(false);
+});
+
+test("a receipt back from its removal still names the person removed since", () => {
+  const { salon, used } = imported("staff.employee");
+  const receipt = salon.receipt("Kapıdan gelen", [
+    work(salon),
+    { performer: used },
+  ]);
+  const gone = drop(salon, "billing.receipt", receipt);
+  drop(salon, "staff.employee", used);
+  salon.call("billing.receipt:restore", gone);
+  const named = { lines: [{ performerName: "Seda Aktarılan" }] };
+  expect(salon.detail(receipt)).toMatchObject(named);
+  salon.pay(receipt, 100);
+  expect(salon.detail(receipt)).toMatchObject(named);
+  expect(salon.text(salon.print("receipt", receipt).html)).toContain(
+    "Seda Aktarılan"
+  );
+});
+
+test("a client back from their removal still names the person removed since", () => {
+  const { salon, used } = imported("staff.employee");
+  const client = salon.client("Seven", { preferred_staff: used });
+  const gone = drop(salon, "party.client", client.id);
+  drop(salon, "staff.employee", used);
+  salon.call("party.client:restore", gone);
+  expect(
+    salon.call("party.client.summary", { client: client.id })
+  ).toMatchObject({ preferredStaff: "Seda Aktarılan" });
+  const card = salon.get("party.client", client.id);
+  salon.change("party.client", card, { name: "Seven Kişi" });
+});
+
+test("one who leaves is told of the clients that are still there", () => {
+  const salon = openSalon();
+  const person = salon.employee("Ayrılan Usta");
+  const [gone] = ["Giden", "Kalan"].map((name) =>
+    salon.client(name, { preferred_staff: person.id })
+  ) as [Row];
+  drop(salon, "party.client", gone.id);
+  expect(
+    salon.call("staff.leave.preview", {
+      staff: person.id,
+      leftOn: "2026-12-23",
+    })
+  ).toMatchObject({
+    work: expect.arrayContaining([
+      { key: "clients", label: "Onu tercih edenler", count: 1 },
+    ]) as unknown,
+  });
+});
+
+describe("a list's entry", () => {
+  const attribute = (salon: Salon): string =>
+    salon.add("core.attribute", { label: "Ense", active: true }).id;
+  const role = (salon: Salon): string =>
+    salon.add("core.staff-role", { label: "Deneme görevi", active: true }).id;
+
+  it.each<[string, string, (salon: Salon) => string, Use]>([
+    [
+      "a service's price",
+      "core.attribute",
+      attribute,
+      (salon, id) =>
+        drop(
+          salon,
+          "catalog.service",
+          salon.service("Ağda", 10, {
+            is_regional: true,
+            prices: [{ attribute: id, price: 100_000 }],
+          }).id
+        ),
+    ],
+    [
+      "a package template's line",
+      "core.attribute",
+      attribute,
+      (salon, id) =>
+        drop(
+          salon,
+          "catalog.package-template",
+          salon.add("catalog.package-template", {
+            name: "Ağda paketi",
+            price: tl(10),
+            lines: [
+              {
+                service: salon.service("Ağda", 10, { is_regional: true }).id,
+                attribute: id,
+                sessions: 2,
+              },
+            ],
+          }).id
+        ),
+    ],
+    [
+      "a service's step",
+      "core.staff-role",
+      role,
+      (salon, id) =>
+        drop(
+          salon,
+          "catalog.service",
+          salon.service("Boya", 10, {
+            steps: [{ name: "Sür", kind: "apply", minutes: 30, role: id }],
+          }).id
+        ),
+    ],
+    [
+      "a person's card",
+      "core.staff-role",
+      role,
+      (salon, id) =>
+        drop(
+          salon,
+          "staff.employee",
+          salon.employee("Yanlış Kişi", { primary_role: id }).id
+        ),
+    ],
+  ])("goes after %s is removed", (_name, channel, write, leave) => {
+    const salon = openSalon();
+    const id = write(salon);
+    leave(salon, id);
+    drop(salon, channel, id);
+    expect(isListed(salon, channel, id)).toBe(false);
+  });
+
+  it("comes back with the person who has it", () => {
+    const salon = openSalon();
+    const id = role(salon);
+    const person = salon.employee("Yanlış Kişi", { primary_role: id });
+    const gone = drop(salon, "staff.employee", person.id);
+    drop(salon, "core.staff-role", id);
+    expect(salon.call("staff.employee:restore", gone)).toMatchObject({
+      primary_role: id,
+    });
+    expect(isListed(salon, "core.staff-role", id)).toBe(true);
+  });
 });
 
 describe("a person an import brought in", () => {

@@ -14,7 +14,10 @@ import { sortKeyTr } from "@handijitcom/tr";
 import { SALON_TABLE } from "./schema";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 
-/** The columns that keep a list's codes: an entry one of them names is not removed. */
+/**
+ * The columns that keep a list's codes: an entry one of them names is not removed. A row that stays
+ * when the record it is part of is removed counts only while that record lives.
+ */
 const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
   service_group: [
     "SELECT 1 FROM salon_service WHERE deleted_at IS NULL AND group_code = ?",
@@ -47,16 +50,16 @@ const USES: Readonly<Record<ValueListCode, readonly string[]>> = {
     "SELECT 1 FROM salon_event_file WHERE deleted_at IS NULL AND kind_code = ?",
   ],
   staff_role: [
-    "SELECT 1 FROM salon_staff_profile p WHERE p.deleted_at IS NULL AND (p.primary_role_code = ?1 OR EXISTS (SELECT 1 FROM json_each(p.roles_json) r WHERE r.value = ?1))",
-    "SELECT 1 FROM salon_service_step WHERE deleted_at IS NULL AND default_role_code = ?",
+    "SELECT 1 FROM salon_staff_profile p JOIN employee_staff e ON e.id = p.staff_id AND e.deleted_at IS NULL WHERE p.deleted_at IS NULL AND (p.primary_role_code = ?1 OR EXISTS (SELECT 1 FROM json_each(p.roles_json) r WHERE r.value = ?1))",
+    "SELECT 1 FROM salon_service_step x JOIN salon_service s ON s.id = x.service_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.default_role_code = ?",
   ],
   alert_kind: [
     "SELECT 1 FROM salon_client_alert WHERE deleted_at IS NULL AND kind_code = ?",
   ],
   attribute: [
-    "SELECT 1 FROM salon_service_price WHERE deleted_at IS NULL AND attribute_code = ?",
+    "SELECT 1 FROM salon_service_price x JOIN salon_service s ON s.id = x.service_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.attribute_code = ?",
     "SELECT 1 FROM salon_interval_rule WHERE deleted_at IS NULL AND attribute_code = ?",
-    "SELECT 1 FROM salon_package_template_line WHERE deleted_at IS NULL AND attribute_code = ?",
+    "SELECT 1 FROM salon_package_template_line x JOIN salon_package_template s ON s.id = x.template_id AND s.deleted_at IS NULL WHERE x.deleted_at IS NULL AND x.attribute_code = ?",
     "SELECT 1 FROM salon_package_line WHERE deleted_at IS NULL AND attribute_code = ?",
     "SELECT 1 FROM salon_appointment_step WHERE deleted_at IS NULL AND attribute_code = ?",
   ],
@@ -255,6 +258,19 @@ const createLists = (data: DataContext): Lists => {
   const toId = (list: ValueListCode, code: string): string | null =>
     find(list, code)?.id ?? null;
 
+  /** An entry removed while no live record named it is back with the record that does. */
+  const revive = (list: ValueListCode, code: string): null => {
+    if (find(list, code) === null)
+      for (const gone of items.list({
+        where: "list_id = ? AND code_key = ?",
+        params: [listId(list), uniqueKey(code)],
+        deleted: "only",
+        limit: 1,
+      }))
+        items.restore(gone["id"] as string, gone["version"] as number);
+    return null;
+  };
+
   const named: Lists["named"] = (service, fields, filters = {}) => {
     const asRow = (row: RecordServiceRow): RecordServiceRow =>
       mapped(row, fields, toId) as RecordServiceRow;
@@ -290,10 +306,13 @@ const createLists = (data: DataContext): Lists => {
       ...(service.restore === undefined
         ? {}
         : {
-            restore: (item) =>
-              asRow(
-                (service.restore as NonNullable<RecordService["restore"]>)(item)
-              ),
+            restore: (item) => {
+              const row = (
+                service.restore as NonNullable<RecordService["restore"]>
+              )(item);
+              mapped(row, fields, revive);
+              return asRow(row);
+            },
           }),
     };
   };

@@ -146,7 +146,7 @@ describe("a client", () => {
       salon.list("party.alert", { filters: { client: [veli.id], open: false } })
         .rows
     ).toEqual([expect.objectContaining({ close_reason: "Test temiz" })]);
-    // A kind removed from its list leaves the alerts of the past without one.
+    // A kind removed from its list since is back with the alert that has it.
     const other = salon.item("alert-kind", "Diğer");
     const old = salon.add("party.alert", {
       client: veli.id,
@@ -159,7 +159,15 @@ describe("a client", () => {
       versionOf(salon.get("core.alert-kind", other))
     );
     const back = salon.call<Row>("party.alert:restore", versionOf(gone));
-    expect(back["alert_kind"]).toBeNull();
+    expect(back["alert_kind"]).toBe(other);
+    // An older version brought the alert back alone: it opens without its kind.
+    salon
+      .engine()
+      .data.db.prepare(
+        "UPDATE salon_value_item SET deleted_at = updated_at WHERE id = ?"
+      )
+      .run(other);
+    expect(salon.get("party.alert", old.id)["alert_kind"]).toBeNull();
     salon.call("party.alert:remove", versionOf(back));
     // What a later module knows of the client stands beside them.
     salon.engine().hooks.alertSources.push(() => [
