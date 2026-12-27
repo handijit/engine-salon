@@ -490,11 +490,7 @@ const partyModule = (
             preferredStaff:
               row["preferred_staff"] === null
                 ? null
-                : (
-                    services.employee.staff.get(
-                      row["preferred_staff"] as never
-                    ) as { name: string }
-                  ).name,
+                : services.staffName(row["preferred_staff"] as string),
             account: account.state(row["account_id"] as string),
             alerts: alertsOf(client),
             ...Object.assign(

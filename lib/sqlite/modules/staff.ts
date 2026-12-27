@@ -163,9 +163,10 @@ const employeeRecord = ({
       },
     },
   });
-  return {
-    ...record,
-    remove: (item, previous) => {
+  /** Takes a person out who is named nowhere, and their column of the calendar with them. */
+  const without =
+    (take: RecordService["remove"]): RecordService["remove"] =>
+    (item, previous) => {
       if (
         MENTIONS.some(
           (sql) => data.db.prepare(sql).get(previous.id) !== undefined
@@ -177,8 +178,13 @@ const employeeRecord = ({
         );
       const name = previous["name"] as string;
       plan.save({ personId: previous.id, name, status: "broken" });
-      record.remove(item);
-    },
+      return take(item, previous);
+    };
+  return {
+    ...record,
+    remove: without(record.remove),
+    // An import taken back asks the same: who was named since stays.
+    undoInsert: without(record.undoInsert),
     restore: (item) => {
       const row = (record.restore as NonNullable<RecordService["restore"]>)(
         item
@@ -195,6 +201,18 @@ const staffModule = (world: SalonWorld): OperationTable => {
   const { bridge, clock, data, hooks, lists, operations, services } = world;
   const { employee, plan } = services;
   const links = createStore(data, SALON_TABLE.client_staff);
+  // Older versions took back an import's people and left their columns in the calendar.
+  data.transaction(() => {
+    for (const { id: personId, name } of data.db
+      .prepare(
+        `SELECT e.id AS id, e.name AS name FROM employee_staff e
+         JOIN salon_staff_profile p ON p.staff_id = e.id
+         JOIN scheduling_resource r ON r.id = p.resource_id AND r.status = 'in_service'
+         WHERE e.deleted_at IS NOT NULL`
+      )
+      .all() as { id: string; name: string }[])
+      plan.save({ personId, name, status: "broken" });
+  });
 
   const need = (staffId: string) => {
     const card = employee.staff.get(staffId as never);

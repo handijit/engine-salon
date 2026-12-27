@@ -114,10 +114,18 @@ const openProgram = async (license: "active" | "expired" = "active") => {
       sent.push(asked.channel);
       await held.get(asked.channel);
       if (broken.has(asked.channel)) throw new Error("broken");
-      try {
-        return salon.answer(asked.channel, asked.input);
-      } catch (cause) {
+      const refuse = (): void => {
         refused.push(`${asked.channel} ${JSON.stringify(asked.input)}`);
+      };
+      try {
+        const answer = salon.answer<{ ok?: boolean } | null>(
+          asked.channel,
+          asked.input
+        );
+        if (answer?.ok === false) refuse();
+        return answer;
+      } catch (cause) {
+        refuse();
         throw cause;
       }
     },

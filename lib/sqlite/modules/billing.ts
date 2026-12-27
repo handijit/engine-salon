@@ -212,9 +212,7 @@ const billingModule = (
   const clientOf = (clientId: string): RecordServiceRow =>
     needClient(world, clientId);
   const staffName = (staffId: string | null): string | null =>
-    staffId === null
-      ? null
-      : (employee.staff.get(staffId as never) as { name: string }).name;
+    staffId === null ? null : services.staffName(staffId);
 
   // --- Invoices --------------------------------------------------------------------------------
   const invoiceRow = (document: {

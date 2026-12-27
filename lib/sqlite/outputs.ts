@@ -45,7 +45,7 @@ const registerOutputs = (
   { account, receipts }: { account: ClientAccount; receipts: Receipts }
 ): void => {
   const { clock, data, outputs, program, services } = world;
-  const { documents, employee, treasury } = services;
+  const { documents, treasury } = services;
 
   /**
    * A document's account line ("Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz"): the
@@ -94,9 +94,7 @@ const registerOutputs = (
     paper,
   });
   const staffName = (staffId: string | null): string =>
-    staffId === null
-      ? ""
-      : (employee.staff.get(staffId as never) as { name: string }).name;
+    staffId === null ? "" : services.staffName(staffId);
   const slipData = (receiptId: string): Omit<SaleSlipData, "company"> => {
     const receipt = receipts.need(receiptId);
     const document = receipts.documentOf(receipt);

@@ -6,6 +6,16 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.7] - 2026-12-27
+
+### Fixed
+
+- **"Geri al" of a staff import deleted people whom appointments, receipts, tips, packages or clients named**, though
+  "Sil" refuses them. It asks the same now: who was named since stays, with the reason said, and the others go with their
+  place in the plan, which used to stay open.
+- In a file where an older version did so, the receipt, the package and the client's page open again with that person's
+  name, their appointments are back in the calendar on their own column, and no new one is planned for them.
+
 ## [1.1.6] - 2026-12-27
 
 ### Changed

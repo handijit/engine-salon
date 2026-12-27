@@ -124,6 +124,11 @@ type SalonServices = {
   readonly caseFiles: ReturnType<typeof createCaseFileService>;
   /** The client of a contact, with its account; a contact without one is no client. */
   readonly clientOf: (contactId: string) => ClientKeys | null;
+  /**
+   * The name of who did a work, of one whose card is deleted too: older versions took back an
+   * import's people although receipts and packages named them.
+   */
+  readonly staffName: (staffId: string) => string;
 };
 
 /** Makes the domain packages' services over the file, each told what the others need. */
@@ -367,6 +372,12 @@ const createServices = (
     commissions,
     caseFiles,
     clientOf,
+    staffName: (staffId) =>
+      (
+        data.db
+          .prepare("SELECT name FROM employee_staff WHERE id = ?")
+          .get(staffId) as { name: string }
+      ).name,
   };
 };
 

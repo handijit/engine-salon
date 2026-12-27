@@ -267,10 +267,12 @@ const calendarModule = (
 
   const columnsOf = (axis: "staff" | "place", used: ReadonlySet<string>) =>
     axis === "staff"
-      ? all<{ id: string; name: string; staff: string; status: string }>(
-          `SELECT p.resource_id AS id, e.name AS name, e.id AS staff, e.status AS status
+      ? // One whose card is deleted has a column on the days of their appointments, as one who left.
+        all<{ id: string; name: string; staff: string; status: string }>(
+          `SELECT p.resource_id AS id, e.name AS name, e.id AS staff,
+             CASE WHEN e.deleted_at IS NULL THEN e.status ELSE 'left' END AS status
            FROM salon_staff_profile p JOIN employee_staff e ON e.id = p.staff_id
-           WHERE p.deleted_at IS NULL AND e.deleted_at IS NULL ORDER BY e.name_sort, e.id`
+           WHERE p.deleted_at IS NULL ORDER BY e.name_sort, e.id`
         ).filter((row) => row.status === "active" || used.has(row.id))
       : all<{ id: string; name: string; staff: null; status: string }>(
           `SELECT r.id AS id, r.name AS name, NULL AS staff, r.status AS status

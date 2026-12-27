@@ -383,11 +383,7 @@ const packagesModule = (
             sellerName:
               row.seller_staff_id === null
                 ? null
-                : (
-                    services.employee.staff.get(
-                      row.seller_staff_id as never
-                    ) as { name: string }
-                  ).name,
+                : services.staffName(row.seller_staff_id),
             receipt,
             /** Its sale is not paid yet: the money is taken on the receipt. */
             isUnpaid:
