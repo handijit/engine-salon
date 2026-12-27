@@ -28,6 +28,8 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { omit } from "@handijitcom/engine-salon";
+
 import { closedColumns } from "../cells";
 import { ServicePicker } from "../dialogs/service-picker";
 import { ClientField, useWizardSave, useStaff } from "../kit";
@@ -107,7 +109,8 @@ const SellPackagePage = ({
   const [address, setAddress] = useState("");
   const [identity, setIdentity] = useState("");
   const [isPrinted, setPrinted] = useState(true);
-  const [errors, setErrors] = useState<Readonly<Record<string, string>>>({});
+  /** What the last press found; a field put right since says it no more. */
+  const [found, setFound] = useState<Readonly<Record<string, string>>>({});
   const save = useWizardSave(["address", "tax_number"]);
   const start = useLoad(async () => {
     const [templates, card] = await Promise.all([
@@ -158,6 +161,7 @@ const SellPackagePage = ({
     // They were the other client's.
     setAddress("");
     setIdentity("");
+    setFound(omit(found, "address", "tax_number"));
   };
   const back = (): void =>
     clientId === undefined
@@ -202,6 +206,10 @@ const SellPackagePage = ({
         }
       : {}),
   });
+  const wrong = problems();
+  const errors: Readonly<Record<string, string>> = Object.fromEntries(
+    Object.entries(wrong).filter(([field]) => found[field] !== undefined)
+  );
   const errorOf = (field: string): string | undefined =>
     errors[field] ?? save.fieldError(field);
   const buyer = {
@@ -270,9 +278,8 @@ const SellPackagePage = ({
         typedAmount !== undefined
       }
       validate={() => {
-        const found = problems();
-        setErrors(found);
-        return Object.keys(found).length === 0
+        setFound(wrong);
+        return Object.keys(wrong).length === 0
           ? null
           : "İşaretli alanları doldurun.";
       }}

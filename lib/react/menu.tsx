@@ -33,7 +33,7 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
   calendar: {
     label: "Takvim",
     route: { view: "calendar" },
-    matches: ["appointment", "sign"],
+    matches: ["appointment", "visit-sign"],
     icon: <Calendar3 />,
   },
   till: {
@@ -46,7 +46,7 @@ const MENU: Readonly<Record<MenuItemId, MenuItem>> = {
     label: "Müşteriler",
     term: "client.plural",
     route: { view: "clients" },
-    matches: ["client"],
+    matches: ["client", "sign"],
     icon: <People />,
   },
   followups: {

@@ -183,7 +183,7 @@ const useVisit = (
     });
   const sign = ({ form, service }: AskedForm): void =>
     navigation.navigate({
-      view: "sign",
+      view: "visit-sign",
       form,
       client: appointment.client as string,
       appointment: id,
@@ -557,7 +557,7 @@ const VisitBody = ({
                       size={UISize.XSMALL}
                       onClick={() =>
                         navigation.navigate({
-                          view: "sign",
+                          view: "visit-sign",
                           form: row.form,
                           client: appointment.client as string,
                           appointment: appointment.id,

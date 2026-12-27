@@ -33,7 +33,7 @@ type Form = {
   readonly isHealth: boolean;
   readonly fields: readonly FormField[];
 };
-type SignRoute = Extract<Route, { readonly view: "sign" }>;
+type SignRoute = Extract<Route, { readonly view: "sign" | "visit-sign" }>;
 
 const OUTCOMES = [
   { value: "suitable", label: "Uygun" },
@@ -70,7 +70,7 @@ const Signing = ({
     "photoPublish",
   ]);
   const back = (): void => {
-    if (route.appointment !== undefined)
+    if (route.view === "visit-sign")
       navigation.navigate({ view: "appointment", id: route.appointment });
     else
       navigation.navigate({ view: "client", id: route.client, tab: "forms" });
@@ -81,7 +81,7 @@ const Signing = ({
       const { id } = await call<{ id: string }>("documents.sign", {
         form: form.id,
         client: client.id,
-        appointment: route.appointment ?? null,
+        appointment: route.view === "visit-sign" ? route.appointment : null,
         service: route.service ?? null,
         answers: fill.values,
         healthConsent,

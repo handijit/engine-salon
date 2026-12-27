@@ -259,6 +259,7 @@ const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
   "import",
   "settings",
   "sign",
+  "visit-sign",
   "package-sell",
   "goods",
   "day-end",
@@ -267,6 +268,7 @@ const HALF_FILLED: ReadonlySet<Route["view"]> = new Set([
 /** The screens that are a form from the start; a delivery that is written is read by its id. */
 const isWriteRoute = (route: Route): boolean =>
   route.view === "sign" ||
+  route.view === "visit-sign" ||
   route.view === "package-sell" ||
   route.view === "import" ||
   (route.view === "goods" && route.id === undefined);
@@ -360,6 +362,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "appointment":
         return <AppointmentPage key={route.id} id={route.id} />;
       case "sign":
+      case "visit-sign":
         return <SignPage route={route} />;
       case "till":
         return <TillPage {...omit(route, "view")} />;

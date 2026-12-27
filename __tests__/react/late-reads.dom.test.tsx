@@ -337,3 +337,52 @@ test("the shared tips are shared once and are missed aloud", async () => {
   await settle(300);
   expect(screen.queryByRole("button", { name: "Bahşişi dağıt" })).toBeNull();
 }, 60_000);
+
+test("what the sale found missing is said no more once it is there", async () => {
+  const { salon, go } = await openProgram();
+  packagesOf(salon);
+  salon.client("Ali Eski");
+  salon.client("Veli Yeni");
+  await go({ view: "package-sell" });
+  await press("Sat ve ödemeyi al");
+  const NO_CLIENT = "Müşteri seçin.";
+  const NO_AMOUNT = "Paketin tutarını yazın.";
+  expect(page()).toContain(NO_CLIENT);
+  expect(page()).toContain(NO_AMOUNT);
+  await find(CLIENT, "Ali Eski");
+  expect(page()).not.toContain(NO_CLIENT);
+  expect(page()).toContain(NO_AMOUNT);
+  await pick(/^Hazır paket/u, /Uzun paket/u);
+  expect(page()).not.toContain(NO_AMOUNT);
+
+  const NO_ADDRESS = "Taksitli satışın sözleşmesinde adres yazar.";
+  await pick(/^Taksit/u, /^2 taksit/u);
+  // Nothing is red before the press.
+  expect(page()).not.toContain(NO_ADDRESS);
+  await press("Sat ve ödemeyi al");
+  expect(page()).toContain(NO_ADDRESS);
+  await find(CLIENT, "Veli Yeni");
+  expect(page()).not.toContain(NO_ADDRESS);
+});
+
+test("a form stands in the menu under where it was opened from", async () => {
+  const { salon, go } = await openProgram();
+  const client = salon.client("Ali Eski").id;
+  const staff = salon.employee("Yapan Usta").id;
+  const [{ id: form }] = salon.list("documents.form").rows as [{ id: string }];
+  const appointment = salon.call<{ id: string }>("calendar.appointment.book", {
+    client,
+    items: [{ service: salon.service("Boya", 100).id, staff }],
+    startsAt: "2026-12-23T13:00",
+    override: "Deneme",
+  }).id;
+  const current = (): string[] =>
+    screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+      .map((link) => link.textContent);
+  await go({ view: "sign", client, form });
+  expect(current()).toEqual(["Müşteriler"]);
+  await go({ view: "visit-sign", client, form, appointment });
+  expect(current()).toEqual(["Takvim"]);
+});

@@ -71,7 +71,7 @@ const helpOf = ({
         </p>
       ),
       keywords: ["kart", "formül", "onam", "form", "imza"],
-      screens: ["appointment", "client", "sign"],
+      screens: ["appointment", "client", "sign", "visit-sign"],
       route: { view: "clients", tab: "cards" },
     },
     {

@@ -38,11 +38,18 @@ type Route =
     }
   | { readonly view: "appointment"; readonly id: string }
   | {
-      /** A form read, filled and signed by a client. */
+      /** A form read, filled and signed by a client, asked for on their card. */
       readonly view: "sign";
       readonly form: string;
       readonly client: string;
-      readonly appointment?: string;
+      readonly service?: string;
+    }
+  | {
+      /** The same, asked for by a visit. */
+      readonly view: "visit-sign";
+      readonly form: string;
+      readonly client: string;
+      readonly appointment: string;
       readonly service?: string;
     }
   | { readonly view: "till"; readonly tab?: TillTab }
