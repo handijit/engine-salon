@@ -118,7 +118,7 @@ const walkIn = async (page: Page): Promise<Locator> => {
   await page.keyboard.press("F3");
   const box = dialog(page);
   await choose(page, box.getByRole("combobox", { name: /Hizmet/ }), "Kalıcı");
-  await page.getByLabel("Adı", { exact: true }).fill("Misafir Can");
+  await box.getByRole("combobox", { name: /Müşteri/ }).fill("Misafir Can");
   await button(box, "Sıraya al").click();
   return box;
 };

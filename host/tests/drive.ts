@@ -72,8 +72,11 @@ export const client = async (
   name: string
 ) => {
   const field = scope.getByRole("combobox", { name: /Müşteri/ });
-  await choose(page, field, name);
-  await expect(field).toContainText(name);
+  await field.click();
+  await page.keyboard.type(name);
+  // Enter alone would keep a name typed as that of somebody without a card.
+  await page.getByRole("option", { name }).first().click();
+  await expect(field).toHaveValue(new RegExp(name));
 };
 export const said = (page: Page, text: string | RegExp) =>
   expect(page.getByText(text).first()).toBeVisible();

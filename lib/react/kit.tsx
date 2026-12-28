@@ -1,6 +1,9 @@
 import { formatPct } from "@handijitcom/app-kit";
 import type { Kurus, Pct2 } from "@handijitcom/decimal";
-import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
+import {
+  SuggestField,
+  useOpen as useOpenRoute,
+} from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
   readAll,
@@ -12,7 +15,13 @@ import {
   useVatRateHint,
 } from "@handijitcom/app-kit/program-react";
 import type { Load } from "@handijitcom/app-kit/program-react";
-import { Combobox, Field, formatMoney, toast } from "@handijitcom/ui";
+import {
+  Combobox,
+  Field,
+  formatMoney,
+  formatPhone,
+  toast,
+} from "@handijitcom/ui";
 import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -234,6 +243,63 @@ const ClientField = ({
   );
 };
 
+/** Who a visit or a receipt is for: a client on the books, else a name alone. */
+type Who = { readonly client: Named | null; readonly name: string };
+
+/**
+ * Who it is, in one field: the clients a name or a phone finds are offered while it is typed; one
+ * not picked stays as the name of somebody without a card.
+ */
+const WhoField = ({
+  value,
+  onChange,
+  error,
+  hint,
+}: {
+  readonly value: Who;
+  readonly onChange: (who: Who) => void;
+  readonly error?: string | undefined;
+  readonly hint?: string;
+}): ReactElement => {
+  const { call, term } = useEngine();
+  const label = term("client");
+  return (
+    <Field label={label} error={error} hint={hint}>
+      {(props) => (
+        <SuggestField
+          {...props}
+          label={label}
+          placeholder="Ad ya da telefon"
+          value={value.client?.name ?? value.name}
+          onChange={(name) => onChange({ client: null, name })}
+          search={async (text) =>
+            (
+              await call<Page<ClientRow>>("party.client:list", {
+                ...(text === "" ? {} : { search: text }),
+                limit: 20,
+              })
+            ).rows.map((row) => ({
+              value: row.id,
+              label: row.name,
+              description:
+                row.phone === null ? undefined : formatPhone(row.phone),
+            }))
+          }
+          onPick={({ label: name, value: id }) =>
+            onChange({ client: { id, name }, name: "" })
+          }
+          newLabel={(text) => `Kaydı olmadan: ${text}`}
+          onClear={
+            value.client === null
+              ? undefined
+              : () => onChange({ client: null, name: "" })
+          }
+        />
+      )}
+    </Field>
+  );
+};
+
 /** Does an act of a page; a refusal is said in a message. */
 const act = async (work: () => Promise<unknown>): Promise<boolean> => {
   try {
@@ -291,6 +357,7 @@ export type {
   Page,
   ReceiptListRow,
   StaffChoice,
+  Who,
 };
 export {
   act,
@@ -307,4 +374,5 @@ export {
   useStaff,
   useValues,
   vatItems,
+  WhoField,
 };

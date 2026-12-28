@@ -11,7 +11,6 @@ import {
 } from "@handijitcom/app-kit/react";
 import type { RecordAction, RecordNextStep } from "@handijitcom/app-kit/react";
 import {
-  ProgramRecordDialog,
   sayError,
   useEngine,
   useLoad,
@@ -45,6 +44,7 @@ import {
   saveCell,
   useCanWrite,
 } from "../cells";
+import { ReceiptWhoDialog } from "../dialogs/receipt-who";
 import { CollectFor } from "../dialogs/collect";
 import { InvoiceDialog } from "../dialogs/invoice";
 import { discountName } from "@handijitcom/app-kit";
@@ -802,11 +802,12 @@ const ReceiptPage = ({
           onChanged={changed}
         />
       ) : dialog.kind === "who" ? (
-        <ProgramRecordDialog
-          record="receipt"
-          row={detail.receipt}
-          fields={["client", "walk_in_name"]}
-          title={`Fişin ${lower("client")} bilgisi`}
+        <ReceiptWhoDialog
+          receipt={{
+            id: detail.receipt.id,
+            version: detail.receipt.version,
+          }}
+          who={{ client, name: detail.receipt.walk_in_name ?? "" }}
           onClose={close}
           onSaved={changed}
         />

@@ -20,7 +20,7 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { ClientField, useStaff } from "../kit";
+import { WhoField, useStaff } from "../kit";
 import type { Named } from "../kit";
 import { minutesText, timeOf, whenText } from "../visit";
 import type { VisitDetail, VisitItem } from "../visit";
@@ -122,7 +122,7 @@ const BookingDialog = ({
   readonly onClose: () => void;
   readonly onBooked: (id: string, visit: { needsDeposit: boolean }) => void;
 }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call } = useEngine();
   const { visit } = ask;
   const [client, setClient] = useState<Named | null>(
     visit === undefined
@@ -267,26 +267,15 @@ const BookingDialog = ({
     >
       <FormGrid>
         <FormGridItem span={client === null ? 6 : 12}>
-          <ClientField
-            label={term("client")}
-            value={client}
-            onChange={setClient}
+          <WhoField
+            value={{ client, name }}
+            onChange={(who) => {
+              setClient(who.client);
+              setName(who.name);
+            }}
             error={save.fieldError("client")}
           />
         </FormGridItem>
-        {client === null && (
-          <FormGridItem span={6}>
-            <Field label="Kayıtlı değilse adı">
-              {(props) => (
-                <Input
-                  {...props}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        )}
         {client === null && (
           <FormGridItem span={6}>
             <Field label="Telefonu" error={save.fieldError("walkInPhone")}>
@@ -437,7 +426,7 @@ const WalkInDialog = ({
     visit: { startsAt: string; staff: string | null }
   ) => void;
 }): ReactElement => {
-  const { call, term } = useEngine();
+  const { call } = useEngine();
   const [client, setClient] = useState<Named | null>(ask.client ?? null);
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<Picked>(NOTHING_PICKED);
@@ -495,24 +484,14 @@ const WalkInDialog = ({
             error={save.fieldError("items")}
           />
         </FormGridItem>
-        {client === null && (
-          <FormGridItem span={12}>
-            <Field label="Adı" error={save.fieldError("client")}>
-              {(props) => (
-                <Input
-                  {...props}
-                  value={name}
-                  onChange={(event) => setName(event.target.value)}
-                />
-              )}
-            </Field>
-          </FormGridItem>
-        )}
         <FormGridItem span={12}>
-          <ClientField
-            label={`Kayıtlı ${term("client").toLocaleLowerCase("tr-TR")} ise`}
-            value={client}
-            onChange={setClient}
+          <WhoField
+            value={{ client, name }}
+            onChange={(who) => {
+              setClient(who.client);
+              setName(who.name);
+            }}
+            error={save.fieldError("client")}
           />
         </FormGridItem>
         <FormGridItem span={12}>

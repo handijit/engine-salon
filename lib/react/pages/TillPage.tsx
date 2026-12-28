@@ -8,7 +8,6 @@ import {
 } from "@handijitcom/app-kit/react";
 import {
   ListCount,
-  ProgramRecordDialog,
   useEngine,
   useLoad,
   useMoreList,
@@ -26,6 +25,7 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
+import { ReceiptWhoDialog } from "../dialogs/receipt-who";
 import {
   closedColumns,
   discountSaid,
@@ -154,24 +154,17 @@ const useReceiptColumns = (
 
 /** "Yeni fiş": for a client on the books, or a name alone; it opens on its page. */
 const NewReceipt = ({
-  client,
   onClose,
 }: {
-  readonly client?: string;
   readonly onClose: () => void;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
   return (
-    <ProgramRecordDialog
-      record="receipt"
-      fields={["client", "walk_in_name"]}
-      title="Yeni fiş"
-      submitLabel="Fişi aç"
-      {...(client === undefined ? {} : { initial: { client } })}
+    <ReceiptWhoDialog
       onClose={onClose}
-      onSaved={(row) => {
+      onSaved={(id) => {
         onClose();
-        navigation.navigate({ view: "receipt", id: String(row.id) });
+        navigation.navigate({ view: "receipt", id });
       }}
     />
   );
