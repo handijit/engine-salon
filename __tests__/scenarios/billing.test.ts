@@ -294,10 +294,10 @@ describe("S19: what is left unpaid", () => {
     expect(closed).toMatchObject({ status: "credit", open_debt: tl(500) });
     expect(salon.account(veli)).toMatchObject({ balance: tl(1_000) });
     const paper = salon.text(salon.print("receipt", id).html);
-    expect(paper).toContain("Önceki borcunuz 500,00 TL borçlu");
-    expect(paper).toContain("Bu belge 1.200,00 TL");
-    expect(paper).toContain("Ödenen 700,00 TL");
-    expect(paper).toContain("Toplam borcunuz 1.000,00 TL borçlu");
+    expect(paper).toContain("700,00");
+    expect(paper).toMatch(/Veresiye.{0,40}500,00/u);
+    // A paper tells its own money only; the older debt is on the statement.
+    expect(paper).not.toMatch(/borcunuz/iu);
 
     // The invoice changes nothing on the account.
     const draft = salon.call<{ id: string; version: number }>(
@@ -309,9 +309,9 @@ describe("S19: what is left unpaid", () => {
       version: draft.version,
     });
     expect(salon.account(veli).balance).toBe(tl(1_000));
-    expect(salon.text(salon.print("invoice", draft.id).html)).toContain(
-      "Toplam borcunuz 1.000,00 TL borçlu"
-    );
+    const invoice = salon.text(salon.print("invoice", draft.id).html);
+    expect(invoice).toMatch(/Ödenen 700,00.*Kalan 500,00/u);
+    expect(invoice).not.toMatch(/borcunuz/iu);
 
     const made = salon.call<{ id: string; number: string }>("billing.collect", {
       client: veli.id,
@@ -324,8 +324,10 @@ describe("S19: what is left unpaid", () => {
     });
     expect(salon.statement(veli).rows.map((row) => row["label"])).toEqual([
       "Devir",
-      "Fiş F000001",
-      expect.stringMatching(/^Fatura /),
+      // The invoice is the receipt's own paper, not a line of its own.
+      expect.stringMatching(/^Fiş F000001 · Fatura SFT/),
+      // What was paid with the receipt is a row of its own.
+      expect.stringMatching(/^Tahsilat /),
       expect.stringContaining(made.number),
     ]);
 
@@ -525,7 +527,7 @@ describe("a refund", () => {
       reason: "Bozuk",
     });
     expect(salon.account(veli).balance).toBe(0);
-    expect(salon.get("billing.receipt", id)["status"]).toBe("paid");
+    expect(salon.get("billing.receipt", id)["status"]).toBe("partly_returned");
     const refund = salon.detail(refundId);
     expect(refund).toMatchObject({
       receipt: { status: "refund", number: "IA000001", total: tl(250) },

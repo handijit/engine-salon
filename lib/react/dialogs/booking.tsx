@@ -139,6 +139,11 @@ const BookingDialog = ({
       ? visit.appointment.client_name
       : ""
   );
+  const [phone, setPhone] = useState(
+    visit !== undefined && visit.appointment.client === null
+      ? (visit.phone ?? "")
+      : ""
+  );
   const [picked, setPicked] = useState<Picked>(
     visit !== undefined
       ? pickedOf(visit.items)
@@ -161,7 +166,14 @@ const BookingDialog = ({
   const [reason, setReason] = useState("");
   // Tried without an hour: what is missing is said on its field.
   const [isAsked, setAsked] = useState(false);
-  const save = useFormSave(["client", "items", "startsAt", "override"]);
+  const [refused, setRefused] = useState("");
+  const save = useFormSave([
+    "client",
+    "walkInPhone",
+    "items",
+    "startsAt",
+    "override",
+  ]);
   const chosenStaff = staff === ANYONE ? null : staff;
   // One person for all: a service's own person is kept only while nobody is chosen here.
   const what = {
@@ -201,14 +213,19 @@ const BookingDialog = ({
   const slots = suggestion.data?.slots ?? [];
   const isLater = suggestion.data?.isLater === true;
   const hint =
-    suggestion.data === null
-      ? "Önce hizmeti seçin; uygun saatler burada çıkar."
-      : isLater
-        ? slots.length === 0
-          ? "Önümüzdeki 30 günde boş saat yok; saati kendiniz yazabilirsiniz."
-          : "Bu gün yer yok. En yakın uygun saatler:"
-        : `Toplam ${minutesText(suggestion.data.minutes)}.`;
-  const isConflict = save.code === "CONFLICT" || reason !== "";
+    suggestion.error !== null
+      ? suggestion.error
+      : suggestion.data === null
+        ? "Önce hizmeti seçin; uygun saatler burada çıkar."
+        : isLater
+          ? slots.length === 0
+            ? "Önümüzdeki 30 günde boş saat yok; saati kendiniz yazabilirsiniz."
+            : "Bu gün yer yok. En yakın uygun saatler:"
+          : `Toplam ${minutesText(suggestion.data.minutes)}.`;
+  // What stands against it stands against this hour: another is asked anew.
+  const isConflict =
+    save.code === "CONFLICT" &&
+    refused === JSON.stringify([what, name, startsAt]);
   return (
     <WriteFormDialog
       isOpen
@@ -223,15 +240,17 @@ const BookingDialog = ({
           setAsked(true);
           return;
         }
+        setRefused(JSON.stringify([what, name, startsAt]));
         let booked: { id: string; needsDeposit: boolean } | null = null;
         const isDone = await save.run(async () => {
           booked = await call("calendar.appointment.book", {
             ...what,
             walkInName: client === null ? name : "",
+            ...(client === null ? { walkInPhone: phone } : {}),
             startsAt,
             appointment: visit?.appointment.id ?? null,
             followup: ask.followup ?? null,
-            override: reason.trim() === "" ? null : reason,
+            override: !isConflict || reason.trim() === "" ? null : reason,
           });
         });
         if (isDone && booked !== null) {
@@ -263,6 +282,21 @@ const BookingDialog = ({
                   {...props}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        )}
+        {client === null && (
+          <FormGridItem span={6}>
+            <Field label="Telefonu" error={save.fieldError("walkInPhone")}>
+              {(props) => (
+                <Input
+                  {...props}
+                  type="tel"
+                  autoComplete="off"
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
                 />
               )}
             </Field>

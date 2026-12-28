@@ -1,4 +1,7 @@
 import type { EventBus } from "@handijitcom/engine-kit";
+import type { BarFigureId } from "@handijitcom/engine-salon";
+
+import type { GivingBack } from "./receipts";
 
 /** What the engine tells its later modules, inside the write's transaction. */
 type SalonEvent =
@@ -46,9 +49,17 @@ type SalonEvent =
         readonly packageLine: string;
         readonly sessions: number;
       }[];
-      readonly method: "cash" | "card" | "wire_transfer";
+      readonly givingBack: GivingBack;
       readonly reason: string;
     }
+  /** A visit was given up; `deposit`: what becomes of the money taken for it, when it was said. */
+  | {
+      readonly type: "salon.appointment.cancelled";
+      readonly appointmentId: string;
+      readonly deposit?: "returned" | "kept" | "forfeited" | undefined;
+    }
+  /** Who did a closed sale's line, or sold it, was put right. */
+  | { readonly type: "salon.line.person"; readonly lineId: string }
   /** A tip became a person's: their account follows (`amount` below zero: taken back). */
   | {
       readonly type: "salon.tip.posted";
@@ -157,6 +168,8 @@ type SalonHooks = {
   readonly today: (() => Readonly<Record<string, unknown>>)[];
   /** Work that is done and has no receipt yet, for Kasa › Bekleyen fişler. */
   readonly pendingReceipts: (() => readonly PendingReceipt[])[];
+  /** The bottom bar's figures the later modules know, by their ids. */
+  readonly figures: Partial<Record<BarFigureId, () => number>>;
   readonly sessionBlockers: ((day: string) => readonly SessionBlocker[])[];
   readonly staffWork: {
     readonly preview: (staffId: string, leftOn: string) => readonly StaffWork[];
@@ -179,6 +192,7 @@ const createHooks = (events: EventBus): SalonHooks => ({
   closeGuards: [],
   today: [],
   pendingReceipts: [],
+  figures: {},
   sessionBlockers: [],
   staffWork: [],
 });

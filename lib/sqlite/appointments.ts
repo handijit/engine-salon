@@ -1,3 +1,4 @@
+import { normalizeValue } from "@handijitcom/engine-kit";
 import { instantToZonedTime } from "@handijitcom/date";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { Store } from "@handijitcom/data/sqlite";
@@ -29,6 +30,7 @@ type AppointmentRow = {
   readonly scheduling_appointment_id: string;
   readonly client_id: string | null;
   readonly walk_in_name: string;
+  readonly walk_in_phone: string;
   readonly status: AppointmentStatus;
   readonly group_id: string | null;
   readonly confirmed_at: string | null;
@@ -51,12 +53,26 @@ type StepRow = {
   readonly timer_due_at: string | null;
 };
 
+/** A phone as it is kept; one that is no phone is refused on its field. */
+const phoneOf = (text: string): string => {
+  const read = normalizeValue({ kind: "phone", label: "Telefon" }, text.trim());
+  if (!read.ok)
+    throw salonError(
+      "INVALID",
+      "Telefonu 05xx xxx xx xx biçiminde yazın ya da boş bırakın.",
+      "walkInPhone"
+    );
+  return (read.value as string | null) ?? "";
+};
+
 /** What an appointment is booked or changed with. */
 type Booking = {
   /** The appointment that changes; null for a new one. */
   readonly appointment?: string | null;
   readonly client: string | null;
   readonly walkInName: string;
+  /** Beside the name of somebody who is not on the books; left out, it stays. */
+  readonly walkInPhone?: string | undefined;
   readonly startsAt: string;
   readonly items: readonly PlanItem[];
   /** The service set the items are of: its transition and its price. */
@@ -81,6 +97,8 @@ type TransitionInput = {
   readonly reason?: string | undefined;
   readonly returnOn?: string | null | undefined;
   readonly note?: string | undefined;
+  /** What becomes of the money taken for a visit given up. */
+  readonly deposit?: "returned" | "kept" | "forfeited" | undefined;
   readonly override?: string | null | undefined;
 };
 
@@ -392,6 +410,7 @@ const createAppointments = (world: SalonWorld): Appointments => {
     appointment = null,
     client,
     walkInName,
+    walkInPhone,
     startsAt,
     items,
     set = null,
@@ -441,6 +460,11 @@ const createAppointments = (world: SalonWorld): Appointments => {
     const values = {
       client_id: client,
       walk_in_name: client === null ? name : "",
+      ...(client !== null
+        ? { walk_in_phone: "" }
+        : walkInPhone === undefined
+          ? {}
+          : { walk_in_phone: phoneOf(walkInPhone) }),
       group_id: groupId,
       ...(sourceChannel === undefined
         ? {}
@@ -780,13 +804,13 @@ const createAppointments = (world: SalonWorld): Appointments => {
         return undo(row, override);
       default: {
         const isCancelled = wanted === "cancel";
-        if (input.reason === undefined)
+        if (!isCancelled && input.reason === undefined)
           throw salonError("INVALID", "Nedenini seçin.", "reason");
         const status = isCancelled ? "cancelled" : "postponed";
         patch(row, {
           status,
           ...(isCancelled
-            ? { cancel_reason_code: input.reason }
+            ? { cancel_reason_code: input.reason ?? "" }
             : {
                 postpone_reason_code: input.reason,
                 return_on: input.returnOn ?? null,
@@ -800,7 +824,7 @@ const createAppointments = (world: SalonWorld): Appointments => {
             appointment_id: id,
             service_id: (first as StepRow).service_id,
             attribute_code: (first as StepRow).attribute_code,
-            reason_code: input.reason,
+            reason_code: input.reason as string,
             return_on: input.returnOn ?? null,
             status: "open",
             note: input.note ?? "",
@@ -808,9 +832,15 @@ const createAppointments = (world: SalonWorld): Appointments => {
         }
         scheduling.appointments.cancel(
           row.scheduling_appointment_id,
-          input.reason
+          input.reason ?? "unsaid"
         );
         free(row);
+        if (isCancelled)
+          hooks.events.emit({
+            type: "salon.appointment.cancelled",
+            appointmentId: id,
+            deposit: input.deposit,
+          });
         return status;
       }
     }

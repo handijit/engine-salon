@@ -7,6 +7,7 @@ import {
   Field,
   FormGrid,
   FormGridItem,
+  formatMoney,
   Input,
   Select,
 } from "@handijitcom/ui";
@@ -40,14 +41,29 @@ const WORDS: Readonly<
   },
 };
 
+/** What becomes of the deposit of a visit given up. */
+const FATES = [
+  { value: "returned", label: "Geri verdim" },
+  { value: "kept", label: "Hesabında kalsın" },
+  { value: "forfeited", label: "İade edilmez" },
+] as const;
+const FATES_SAID: Readonly<Record<string, string>> = {
+  returned: "Para bugün, alındığı kasadan çıkar.",
+  kept: "Sonraki ödemesinden düşülür.",
+  forfeited: "Kapora sizde kalır; müşteri artık kullanamaz.",
+};
+
 /** How a visit was confirmed, or why it is given up or put off and when to call again. */
 const TransitionDialog = ({
   appointment,
+  deposit = 0,
   change,
   onClose,
   onDone,
 }: {
   readonly appointment: string;
+  /** The money taken for it and not used yet: a visit given up asks what becomes of it. */
+  readonly deposit?: number;
   readonly change: Change;
   readonly onClose: () => void;
   readonly onDone: () => void;
@@ -58,7 +74,8 @@ const TransitionDialog = ({
   const [reason, setReason] = useState<string | null>(null);
   const [returnOn, setReturnOn] = useState("");
   const [note, setNote] = useState("");
-  const save = useFormSave(["reason", "returnOn"]);
+  const [fate, setFate] = useState<string | null>(null);
+  const save = useFormSave(["reason", "returnOn", "deposit"]);
   return (
     <WriteFormDialog
       isOpen
@@ -79,6 +96,7 @@ const TransitionDialog = ({
                   ...(reason === null ? {} : { reason }),
                   note,
                 }),
+            ...(change === "cancel" && fate !== null ? { deposit: fate } : {}),
             ...(change === "postpone"
               ? { returnOn: returnOn === "" ? null : returnOn }
               : {}),
@@ -105,8 +123,29 @@ const TransitionDialog = ({
         </Field>
       ) : (
         <FormGrid>
+          {change === "cancel" && deposit > 0 && (
+            <FormGridItem span={12}>
+              <Field
+                label={`${formatMoney(deposit)} kapora alındı`}
+                hint={fate === null ? undefined : FATES_SAID[fate]}
+                isRequired
+                error={save.fieldError("deposit")}
+              >
+                {({ id }) => (
+                  <ChipGroup<string>
+                    id={id}
+                    label="Kapora"
+                    options={[...FATES]}
+                    value={fate}
+                    onChange={setFate}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
           <FormGridItem span={12}>
             <ReasonField
+              isRequired={change !== "cancel"}
               channel={words.list}
               value={reason}
               onChange={setReason}
@@ -154,16 +193,18 @@ const ReasonField = ({
   onChange,
   error,
   label = "Neden",
+  isRequired = true,
 }: {
   readonly channel: string;
   readonly value: string | null;
   readonly onChange: (reason: string) => void;
   readonly error?: string | undefined;
   readonly label?: string;
+  readonly isRequired?: boolean;
 }): ReactElement => {
   const reasons = useValues(channel);
   return (
-    <Field label={label} isRequired error={error}>
+    <Field label={label} isRequired={isRequired} error={error}>
       {({ id, ...aria }) => (
         <Select<string>
           id={id}

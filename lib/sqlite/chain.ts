@@ -37,6 +37,7 @@ import {
   SALON_SCHEMA_V1_SQL,
   SALON_SCHEMA_V2_SQL,
   SALON_SCHEMA_V4_SQL,
+  SALON_SCHEMA_V5_SQL,
   SALON_TABLES,
 } from "./schema";
 
@@ -81,6 +82,7 @@ const SALON_MODULE: EngineModule = defineEngineModule({
       });
     },
     SALON_SCHEMA_V4_SQL,
+    SALON_SCHEMA_V5_SQL,
   ],
 });
 

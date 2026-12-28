@@ -1,9 +1,9 @@
 import { ProgramRefusalError } from "@handijitcom/app-kit";
 import { sayError, useEngine } from "@handijitcom/app-kit/program-react";
 import { useReadOnly } from "@handijitcom/app-kit/react";
-import { RecordLink } from "@handijitcom/ui";
+import { formatMoney, RecordLink } from "@handijitcom/ui";
 import type { DataTableCellEdit, DataTableColumn } from "@handijitcom/ui";
-import { selectCell } from "@handijitcom/ui/table-cells";
+import { selectCell, textCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 
 import { discountText, parseDiscount } from "@handijitcom/engine-salon";
@@ -27,6 +27,16 @@ const closedColumns = <Row,>(
       : { ...column, readOnly: reason }
   );
 
+/** An amount in a list; nothing is written where there is none. */
+const moneyText = (amount: number | null | undefined): string =>
+  amount === null || amount === undefined || amount === 0
+    ? ""
+    : formatMoney(amount);
+
+/** What is still owed stands out. */
+const owedText = (amount: number | null | undefined): ReactElement | string =>
+  (amount ?? 0) > 0 ? <strong>{moneyText(amount)}</strong> : "";
+
 /** A record's name in its list: a link that opens it. */
 const nameLink = (name: string, onOpen: () => void): ReactElement => (
   <RecordLink onOpen={onOpen}>{name}</RecordLink>
@@ -45,16 +55,6 @@ const saveCell = async (
   }
 };
 
-/** Whether anything is written: a cell of the engine's own closes with the program (its license). */
-const useCanWrite = (): boolean => useReadOnly() === null;
-
-/** Whether a card is used: its badge at rest, the two words when pressed. */
-const useActiveCell = <
-  Row extends {
-    readonly id: string;
-    readonly version: number;
-    readonly active: boolean;
-  },
 /** A discount off the whole of a row's document, typed in place: "250" or "%10". */
 const discountCell = <Row,>({
   value,
@@ -88,6 +88,16 @@ const discountSaid = (
       ? formatMoney(amount)
       : `${formatMoney(amount)} (${discountText({ rate })})`;
 
+/** Whether anything is written: a cell of the engine's own closes with the program (its license). */
+const useCanWrite = (): boolean => useReadOnly() === null;
+
+/** Whether a card is used: its badge at rest, the two words when pressed. */
+const useActiveCell = <
+  Row extends {
+    readonly id: string;
+    readonly version: number;
+    readonly active: boolean;
+  },
 >(
   /** The record's `save` channel. */
   channel: string,
@@ -125,6 +135,10 @@ const peopleOptions = (
 
 export {
   closedColumns,
+  discountCell,
+  discountSaid,
+  moneyText,
+  owedText,
   nameLink,
   NOBODY,
   peopleOptions,
@@ -133,7 +147,3 @@ export {
   useActiveCell,
   useCanWrite,
 };
-  discountCell,
-  discountSaid,
-  moneyText,
-  owedText,

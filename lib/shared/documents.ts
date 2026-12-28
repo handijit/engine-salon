@@ -38,6 +38,7 @@ const SLIP_TYPES: readonly DocumentTypeDefinition[] = Object.freeze([
 /** The engine's record types, as other packages' rows name them. */
 const SALON_RECORD_TYPES = Object.freeze({
   client: "salon.client",
+  charge: "salon.charge",
   receipt: "salon.receipt",
   deposit: "salon.deposit",
   tip: "salon.tip",

@@ -10,23 +10,34 @@ import type { Named } from "../kit";
 const CollectFor = ({
   client,
   suggested,
+  owed = suggested,
+  what,
   onClose,
   onCollected,
 }: {
   readonly client: Named;
   /** What is owed. */
   readonly suggested: number;
+  /** All that is still owed, when what is asked is a part of it. */
+  readonly owed?: number;
+  /** What the money is asked for: "2. taksit". */
+  readonly what?: string;
   readonly onClose: () => void;
   readonly onCollected: () => void;
 }): ReactElement => {
   const { call, print } = useEngine();
+  const ask = useAcceptQuestion();
   return (
     <CollectDialog
       isOpen
       onClose={onClose}
       suggested={suggested}
-      title={`Tahsil et · ${client.name}`}
-  const ask = useAcceptQuestion();
+      title={[
+        "Tahsil et",
+        client.name,
+        ...(what === undefined ? [] : [what]),
+        ...(owed > suggested ? [`kalan borç ${formatMoney(owed)}`] : []),
+      ].join(" · ")}
       onCollect={async ({ amount, method }) => {
         const input = { client: client.id, amount, method: METHOD_OF[method] };
         const taken = await ask((yes) =>
@@ -39,7 +50,7 @@ const CollectFor = ({
         toast.success(`${formatMoney(amount)} tahsil edildi.`, {
           action: {
             label: "Makbuzu yazdır",
-            onClick: () => void print({ output: "payment", record: id }),
+            onClick: () => void print({ output: "payment", record: taken.id }),
           },
         });
         onCollected();

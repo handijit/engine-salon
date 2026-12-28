@@ -20,9 +20,10 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF, useStaff } from "../kit";
+import { useStaff } from "../kit";
 import type { PackageDetail } from "../package";
-import { MethodField } from "./deposit";
+import { useMoneyBack } from "./money-back";
+import type { RefundTotals } from "./money-back";
 
 type PackageDialogProps = {
   readonly detail: PackageDetail;
@@ -194,12 +195,20 @@ const RefundPackageDialog = ({
   const ask = useAcceptQuestion();
   const [reason, setReason] = useState("");
   const save = useFormSave(["reason"]);
-  const back = detail.lines.reduce((sum, line) => sum + line.back, 0);
+  const totals = useLoad(
+    () =>
+      call<RefundTotals>("packages.refund.preview", {
+        package: detail.package.id,
+      }),
+    [detail.package.id]
+  );
+  const money = useMoneyBack(totals.data, true);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
       title={`Paketi iade et · ${detail.package.name}`}
+      reads={[totals]}
       submitLabel="İade et"
       isSubmitting={save.isSaving}
       isDirty={reason !== ""}
@@ -222,8 +231,6 @@ const RefundPackageDialog = ({
             ? `Paket iade edildi; ${formatMoney(back)} geri verildi.`
             : "Paket iade edildi."
         );
-        if (!isDone) return;
-        toast.success("Paket iade edildi.");
         onDone();
       }}
       size="compact"
@@ -238,21 +245,9 @@ const RefundPackageDialog = ({
             />
           </FormGridItem>
         ))}
+        {money.fields}
         <FormGridItem span={12}>
-          <ReadOnlyValue
-            label="İade tutarı"
-            value={`${formatMoney(back)}; önce kalan borçtan düşülür, artanı geri verilir.`}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <MethodField
-            label="Para nasıl verilecek"
-            value={method}
-            onChange={setMethod}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field label="Neden" isRequired error={save.fieldError("reason")}>
+          <Field label="Neden" error={save.fieldError("reason")}>
             {(props) => (
               <Input
                 {...props}

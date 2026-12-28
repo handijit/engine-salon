@@ -68,6 +68,7 @@ const FIRST_HOURS = Object.fromEntries(
 const MAX_SEARCH_DAYS = 60;
 
 const NAME = `COALESCE(c.name, a.walk_in_name)`;
+const PHONE = `COALESCE(c.phone_e164, NULLIF(a.walk_in_phone, ''))`;
 const SERVICES = (
   of: string
 ): string => `(SELECT group_concat(name, ', ') FROM (
@@ -351,7 +352,7 @@ const calendarModule = (
     return {
       appointment: row,
       phone: (own.client_id === null
-        ? null
+        ? own.walk_in_phone || null
         : needClient(world, own.client_id)["phone"]) as string | null,
       overrideReason: own.override_reason === "" ? null : own.override_reason,
       closeReason:
@@ -450,7 +451,7 @@ const calendarModule = (
   }[] =>
     all(
       `SELECT a.id AS id, s.starts_at AS startsAt, a.status AS status, a.client_id AS client,
-         ${NAME} AS name, c.phone_e164 AS phone, ${SERVICES("a.id")} AS services,
+         ${NAME} AS name, ${PHONE} AS phone, ${SERVICES("a.id")} AS services,
          ${STAFF("a.id")} AS staff
        FROM salon_appointment a JOIN scheduling_appointment s ON s.id = a.scheduling_appointment_id
        LEFT JOIN salon_client k ON k.id = a.client_id
@@ -545,6 +546,12 @@ const calendarModule = (
         });
     },
   });
+  // As many visits as the calendar shows today: a cancelled one is not on it.
+  hooks.figures.appointments = () => {
+    const today = clock.today();
+    return new Set(blocks(today, today).map(({ appointment }) => appointment))
+      .size;
+  };
   hooks.today.push(() => {
     const today = clock.today();
     const visits = visitsOf(
@@ -790,6 +797,7 @@ const calendarModule = (
         input: visit.extend({
           appointment: id.nullable().default(null),
           walkInName: z.string().max(120).default(""),
+          walkInPhone: z.string().max(40).optional(),
           startsAt: wallTime,
           sourceChannel: id.nullable().optional(),
           note: z.string().max(1000).optional(),
@@ -853,6 +861,8 @@ const calendarModule = (
           reason: id.optional(),
           returnOn: day.nullable().optional(),
           note: z.string().max(500).optional(),
+          /** What becomes of the money taken for a visit given up. */
+          deposit: z.enum(["returned", "kept", "forfeited"]).optional(),
           override,
         }),
         write: true,

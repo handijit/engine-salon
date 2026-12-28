@@ -60,6 +60,7 @@ test("the address written for one client is not sold under another", async () =>
   await go({ view: "package-sell", client: ali.id });
   await pick(/^Hazır paket/u, /Uzun paket/u);
   await pick(/^Taksit/u, /^2 taksit/u);
+  await pick(/^Satan/u, /Belli değil/u);
   type(ADDRESS, "Ali'nin sokağı 1");
   type(IDENTITY, "10000000146");
 
@@ -130,7 +131,7 @@ test("a client picked before the page's own arrives stays; a failed read is said
 
   const mend = breakDown("catalog.package-template:list");
   await go({ view: "packages" });
-  await press("Kaydetmeden devam et");
+  await press("Sil ve çık");
   await go({ view: "package-sell", client: ali.id });
   await press("Sat ve ödemeyi al");
   expect(salon.list("packages.package", { search: "ali sayfa" }).rows).toEqual(

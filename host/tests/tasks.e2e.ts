@@ -262,7 +262,7 @@ test("what a card keeps is asked for and read again", async () => {
     await expect(row(page, "Tip II")).toBeVisible();
   });
 
-  await test.step("a client's earlier debt, its way of contact and its skin's type", async () => {
+  await test.step("a client's earlier debt and its skin's type", async () => {
     await menu(page, "Müşteriler");
     await button(page, "Yeni müşteri").first().click();
     await fillDialog(
@@ -276,16 +276,13 @@ test("what a card keeps is asked for and read again", async () => {
       "500,00"
     );
     await type(/^Önceki borcu/, "350");
-    await pick(/^İletişim tercihi/, "WhatsApp");
     await pick(/^Cilt tipi/, "Tip II");
     await save();
     await expect(page.getByText("350,00 TL borçlu").first()).toBeVisible();
-    await expect(page.getByText("WhatsApp", { exact: true })).toBeVisible();
     await expect(page.getByText("Tip II", { exact: true })).toBeVisible();
     await more(page, "Düzenle");
     const box = dialog(page);
     await expect(box.getByLabel(/^Önceki borcu/)).toHaveValue("350,00");
-    await expect(box.getByLabel(/^İletişim tercihi/)).toContainText("WhatsApp");
     await expect(box.getByLabel(/^Cilt tipi/)).toContainText("Tip II");
     await button(box, "Vazgeç").click();
   });

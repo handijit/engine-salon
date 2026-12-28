@@ -9,7 +9,10 @@ import {
 import type { SalonProgramDefinition } from "@handijitcom/engine-salon";
 import { SETUP_SETTING } from "@handijitcom/engine-salon";
 import { registerReportFunctions } from "@handijitcom/report/sqlite";
-import { serviceRecordOps } from "@handijitcom/engine-kit";
+import {
+  BANK_ACCOUNTS_SETTING,
+  serviceRecordOps,
+} from "@handijitcom/engine-kit";
 import type {
   FieldMap,
   RecordDefinition,
@@ -102,6 +105,7 @@ const createWorld = (
       [SETUP_SETTING]: [],
       [INSTALMENTS_SETTING]: false,
       [FOLLOWED_SETTING]: false,
+      [BANK_ACCOUNTS_SETTING]: [],
       ...base.settings,
     },
   });
@@ -117,7 +121,7 @@ const createWorld = (
   const outputs = createOutputs({
     data,
     store: createDocTemplateStore(data),
-    company: () => companyLetterhead(data),
+    company: () => companyLetterhead(data, settings),
     stylesheet,
   });
   return {

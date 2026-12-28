@@ -281,7 +281,8 @@ describe("the commission of a month (S05)", () => {
       packageLine: line?.id,
       performer: usta.id,
     });
-    pay(used.id, 0);
+    // Its receipt has nothing to be paid: closed with it.
+    expect(salon.get("billing.receipt", used.id)["status"]).toBe("paid");
 
     // 70 % and 30 % of 1.000; two creams; 5 % of 1.600; 20 % of a session of 400.
     const month = compute(salon, "2026-12");

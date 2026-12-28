@@ -165,6 +165,8 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
     table: SALON_TABLE.lead,
     select: `c.name AS name, c.phone_e164 AS phone, t.source_channel_code AS source_channel,
       NULLIF(t.campaign_code, '') AS campaign, t.interest_service_ids_json AS interests_json,
+      (SELECT json_group_array(q.name) FROM json_each(t.interest_service_ids_json) x
+        CROSS JOIN product_product q ON q.id = x.value) AS wants_json,
       t.assigned_staff_id AS staff, NULLIF(f.note, '') AS note, f.stage AS stage,
       t.client_id AS client, f.opened_on AS arrived_on,
       (SELECT k.return_on FROM salon_consultation k WHERE k.lead_id = t.id AND k.deleted_at IS NULL
@@ -174,9 +176,9 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       JOIN party_contact c ON c.id = t.contact_id`,
     read: (row) => ({
       interests: JSON.parse(row["interests_json"] as string) as string[],
+      wants: workText(row["wants_json"] as string),
     }),
     search: "f.search",
-      wants: workText(row["wants_json"] as string),
     name: "c.name_sort",
     sorts: { arrived_on: "t.arrived_at" },
     filters: { stage: "f.stage", source: "t.source_channel_code" },
@@ -411,7 +413,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
 
   const eventRecord = tableRecord(data, {
     table: SALON_TABLE.event_file,
-    select: `t.client_id AS client, c.name AS client_name, t.kind_code AS event_kind,
+    select: `t.client_id AS client, c.name AS client_name, c.phone_e164 AS phone, t.kind_code AS event_kind,
       t.event_on AS event_on, t.event_time AS event_time, NULLIF(t.venue, '') AS venue,
       t.trial_on AS trial_on, t.package_amount AS amount, t.deposit_amount AS deposit,
       t.remaining_due_on AS remaining_due_on, NULLIF(f.note, '') AS note, f.stage AS status,

@@ -135,7 +135,6 @@ const createSalonDataHost = ({
       registerOutputs(world, { account, receipts });
       registerEventOutputs(world);
       registerCareOutputs(world, {
-        account,
         cards,
         keeper,
         packages,
@@ -151,11 +150,12 @@ const createSalonDataHost = ({
         ...documentsModule(world, keeper),
         ...calendarModule(world, appointments),
         ...cardsModule(world, keeper, cards),
-        ...packagesModule(world, packages),
+        ...packagesModule(world, packages, receipts),
         ...stockModule(world, materials),
         ...billingModule(world, {
           account,
           appointments,
+          materials,
           packages,
           receipts,
         }),

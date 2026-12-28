@@ -318,11 +318,4 @@ const EventSteps = (): ReactElement => {
   );
 };
 
-export {
-  DEPOSIT,
-  DISCOUNT,
-  EventSteps,
-  PACKAGES,
-  useNumberSettings,
-  usePublishPlace,
-};
+export { DEPOSIT, EventSteps, PACKAGES, useNumberSettings, usePublishPlace };

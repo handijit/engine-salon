@@ -258,7 +258,6 @@ describe("a service given back (S6)", () => {
       packageLine: line!.id,
       performer: ali.id,
     });
-    salon.pay(id, 0);
     salon.days(1);
     salon.giveBack(id);
     expect(reportOf(salon, "performance", NEXT)).toMatchObject([
@@ -313,11 +312,18 @@ it("a cancelled invoice stays on its day in the statement, and is cancelled on i
   const kept = invoiced();
   const gone = invoiced();
   call("billing.invoice.cancel", { invoice: gone.id });
-  const own = [[DAY, `Fatura ${kept.number}`]];
-  expect(invoices(DAY, DAY)).toEqual(own);
+  // While it stands it is named on its receipt's line, and has none of its own.
+  expect(invoices(DAY, DAY)).toEqual([]);
+  expect(
+    salon
+      .statement(veli)
+      .rows.filter(({ label }) =>
+        String(label).endsWith(` · Fatura ${kept.number}`)
+      )
+  ).toHaveLength(1);
   salon.days(2);
   call("billing.invoice.cancel", { invoice: kept.id });
-  expect(invoices(DAY, DAY)).toEqual(own);
+  expect(invoices(DAY, DAY)).toEqual([[DAY, `Fatura ${kept.number}`]]);
   // The invoice is older than the days asked for; its cancelling is in them.
   expect(invoices(NEXT, LATER)).toEqual([
     [LATER, `Fatura ${kept.number} iptal edildi`],
@@ -487,6 +493,8 @@ it("a file of 1.1.2 opens with its costs as they are, and takes the next change 
   salon.engine().data.db.exec(`
     DROP TABLE salon_cost_change;
     DROP TABLE scheduling_calendar_hours;
+    ALTER TABLE salon_commission_split DROP COLUMN reversed_by;
+    ALTER TABLE salon_appointment DROP COLUMN walk_in_phone;
     UPDATE salon_schema SET version = 3;
     UPDATE scheduling_schema SET version = 3;
   `);

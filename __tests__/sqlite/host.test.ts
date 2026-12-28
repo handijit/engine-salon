@@ -68,9 +68,11 @@ describe("the migration chain", () => {
     migrateModules(
       older,
       SALON_MIGRATION_CHAIN.map((module) =>
-        module.name === "scheduling" || module.name === "salon"
+        module.name === "scheduling"
           ? { ...module, steps: module.steps.slice(0, -1) }
-          : module
+          : module.name === "salon"
+            ? { ...module, steps: module.steps.slice(0, 3) }
+            : module
       )
     );
     const added = (db: DatabaseSync) =>

@@ -223,6 +223,22 @@ const clientRecord = ({
   };
 };
 
+/** What a client had last and what it came to, and when they come next. */
+const clientMore = (today: string): string => `SELECT s.id AS id,
+    (SELECT json_group_array(p.name) FROM json_each(v.last_service_ids_json) x
+      CROSS JOIN product_product p ON p.id = x.value) AS names,
+    (SELECT SUM(d.payable_amount) FROM salon_receipt r
+      JOIN commercialdocument_document d ON d.id = r.document_id
+      WHERE r.client_id = s.id AND r.kind = 'sale' AND r.status = 'closed'
+        AND r.deleted_at IS NULL AND d.date = v.last_visit_on) AS last_total,
+    (SELECT MIN(m.starts_local) FROM salon_appointment n
+      JOIN salon_appointment_step m ON m.appointment_id = n.id
+      WHERE n.client_id = s.id AND n.deleted_at IS NULL AND m.deleted_at IS NULL
+        AND n.status IN ('planned', 'confirmed', 'arrived')
+        AND m.starts_local >= '${today}') AS next_visit
+  FROM json_each(?1) j CROSS JOIN salon_client s ON s.id = j.value
+  LEFT JOIN salon_client_stats v ON v.client_id = s.id`;
+
 /** The alerts a client's appointment brings up. */
 const alertRecord = ({ clock, data }: SalonWorld): RecordService =>
   tableRecord(data, {
@@ -246,6 +262,13 @@ const alertRecord = ({ clock, data }: SalonWorld): RecordService =>
       };
     },
   });
+
+/** What a person writes of a debt of a client's ("Borç yaz"). */
+const DEBT = {
+  amount: kurus,
+  date: day.optional(),
+  description: z.string().trim().max(300).default(""),
+};
 
 /** `party`: the clients, their account, what must be known of them, one client made of two. */
 const partyModule = (
@@ -272,6 +295,12 @@ const partyModule = (
   const need = (clientId: string) => needClient(world, clientId);
   const accountOf = (clientId: string): AccountId =>
     need(clientId)["account_id"] as AccountId;
+  const handDebts = createHandDebts({
+    data,
+    ledger: party.ledger,
+    source: SALON_RECORD_TYPES.charge,
+    today: clock.today,
+  });
   const contactOf = (clientId: string): ContactId =>
     need(clientId)["contact_id"] as ContactId;
 
@@ -308,12 +337,6 @@ const partyModule = (
   hooks.clientTags.push((clientId) => {
     const code = data.db
       .prepare("SELECT skin_type_code AS code FROM salon_client WHERE id = ?")
-  const handDebts = createHandDebts({
-    data,
-    ledger: party.ledger,
-    source: SALON_RECORD_TYPES.charge,
-    today: clock.today,
-  });
       .get(clientId) as { code: string };
     return code.code === "" ? [] : [code.code];
   });
@@ -351,7 +374,7 @@ const partyModule = (
   });
 
   return {
-    ...clientOps,
+    ...askingOfTwins(clientOps, "party.client:save", party),
     ...alertOps,
     ...operationTable(operations, "party", {
       "party.duplicates.find": operation({
@@ -509,6 +532,28 @@ const partyModule = (
             ...(to === undefined ? {} : { to }),
           }),
       }),
+      "party.charge": operation({
+        input: z.object({ client: id, ...DEBT }),
+        write: true,
+        run: ({ client, ...input }) =>
+          handDebts.write(accountOf(client), input),
+      }),
+      "party.charge.change": operation({
+        input: z.object({ debt: id, ...DEBT, accept: accept }),
+        write: true,
+        run: ({ accept: accepted, debt, ...input }) =>
+          handDebts.change(debt, input, accepted),
+      }),
+      // What it was comes back with it: "Geri al" writes it again with `party.charge.change`.
+      "party.charge.reverse": operation({
+        input: z.object({ debt: id, accept: accept }),
+        write: true,
+        run: ({ accept: accepted, debt }) => handDebts.reverse(debt, accepted),
+      }),
+      "party.charge.get": operation({
+        input: z.object({ debt: id }),
+        run: ({ debt }) => handDebts.get(debt),
+      }),
       "party.account.due": operation({
         input: z.object({ client: id, movement: id, dueOn: day.nullable() }),
         undo: "Ödeme tarihi değişti",
@@ -545,28 +590,6 @@ const partyModule = (
             total: page.total,
             rows: page.rows.map((row) => ({
               ...row,
-      "party.charge": operation({
-        input: z.object({ client: id, ...DEBT }),
-        write: true,
-        run: ({ client, ...input }) =>
-          handDebts.write(accountOf(client), input),
-      }),
-      "party.charge.change": operation({
-        input: z.object({ debt: id, ...DEBT, accept: accept }),
-        write: true,
-        run: ({ accept: accepted, debt, ...input }) =>
-          handDebts.change(debt, input, accepted),
-      }),
-      // What it was comes back with it: "Geri al" writes it again with `party.charge.change`.
-      "party.charge.reverse": operation({
-        input: z.object({ debt: id, accept: accept }),
-        write: true,
-        run: ({ accept: accepted, debt }) => handDebts.reverse(debt, accepted),
-      }),
-      "party.charge.get": operation({
-        input: z.object({ debt: id }),
-        run: ({ debt }) => handDebts.get(debt),
-      }),
               // Only clients have an account.
               client: (services.clientOf(row.contactId) as ClientKeys).clientId,
               phone: (party.contacts.get(row.contactId) as Contact).phoneE164,

@@ -38,7 +38,7 @@ const performance = (term: Term): ReportDefinition => ({
     JOIN salon_receipt r ON r.id = l.receipt_id JOIN commercialdocument_document d ON d.id = r.document_id
     JOIN commercialdocument_line n ON n.id = l.document_line_id
     JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
-    WHERE x.deleted_at IS NULL AND r.deleted_at IS NULL AND d.deleted_at IS NULL
+    WHERE x.reversed_by IS NULL AND x.deleted_at IS NULL AND r.deleted_at IS NULL AND d.deleted_at IS NULL
     UNION ALL
     SELECT x.id || ':' || l.id, d.date, d.number, e.id, e.name, e.name_sort, n.description, v.group_code,
       CASE WHEN l.line_kind <> 'product' AND o.quantity = (SELECT SUM(g.quantity) FROM commercialdocument_line g
@@ -51,7 +51,7 @@ const performance = (term: Term): ReportDefinition => ({
     CROSS JOIN commercialdocument_line n ON n.id = l.document_line_id
     CROSS JOIN commercialdocument_line o ON o.id = n.source_line_id
     CROSS JOIN salon_receipt_line s ON s.document_line_id = o.id AND s.deleted_at IS NULL
-    CROSS JOIN salon_commission_split x ON x.receipt_line_id = s.id AND x.deleted_at IS NULL
+    CROSS JOIN salon_commission_split x ON x.receipt_line_id = s.id AND x.reversed_by IS NULL AND x.deleted_at IS NULL
     JOIN employee_staff e ON e.id = x.staff_id LEFT JOIN salon_service v ON v.id = l.source_id
     WHERE r.refund_of_id > '' AND r.deleted_at IS NULL
     UNION ALL

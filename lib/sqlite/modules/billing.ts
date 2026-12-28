@@ -1,3 +1,4 @@
+import { formatMoney } from "@handijitcom/app-kit";
 import { duePartsSql } from "@handijitcom/domain-party";
 import type { AccountId } from "@handijitcom/domain-party";
 import { newId, searchText, searchWords } from "@handijitcom/data";
@@ -31,12 +32,12 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 import { needClient } from "../client-row";
-
 import {
   columnReader,
   withColumns,
   workText,
 } from "@handijitcom/engine-kit/sqlite";
+
 import type { ClientAccount } from "../account";
 import type { SessionBlocker } from "../hooks";
 import { throughDayLock } from "../day-lock";
@@ -53,18 +54,26 @@ import { givingBack, givingBackOf, PAY_METHODS } from "../receipts";
 import type { LineRow, ReceiptRow, Receipts } from "../receipts";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { Appointments } from "../appointments";
+import type { Materials } from "../materials";
 import type { Packages } from "../packages";
 import type { SalonWorld } from "../world";
 import { SALON_TABLE } from "../schema";
 
 const [SALES_INVOICE] = SALES_INVOICE_TYPES;
 const method = z.enum(PAY_METHODS);
+const refundLines = z.array(
+  z.object({ line: id, quantity: z.number().int().min(1) })
+);
 
 const PART = duePartsSql("agreed");
 /** A sale's open debt on the ledger. */
 const DEBT = `FROM party_movement m JOIN party_open_item o ON o.movement_id = m.id`;
 const OF_SALE = `m.source_type = '${SALON_RECORD_TYPES.receipt}' AND m.source_id = t.id AND m.side = 'debit'`;
 const OPEN_DEBT = `COALESCE((SELECT o.open_amount ${DEBT} WHERE ${OF_SALE}), 0)`;
+/** What was given back of a sale. */
+const GIVEN_BACK = `COALESCE((SELECT SUM(g.payable_amount) FROM salon_receipt b
+  JOIN commercialdocument_document g ON g.id = b.document_id
+  WHERE b.refund_of_id = t.id AND b.deleted_at IS NULL), 0)`;
 /** Some of a sale's debt is past its day: of a package's, an instalment. */
 const lateSql = (today: string): string => `EXISTS (SELECT 1 ${DEBT}
   LEFT JOIN party_item_due d ON d.movement_id = m.id AND d.deleted_at IS NULL ${PART.join}
@@ -131,15 +140,6 @@ const itemsFound = (world: SalonWorld, search: string) => {
   ];
 };
 
-/** The receipts as Kasa lists them. */
-const receiptRecord = (
-  { clock, data }: SalonWorld,
-  receipts: Receipts
-): RecordService => {
-  const status = (): string => `CASE
-    WHEN t.status = 'open' THEN 'open'
-    WHEN t.kind = 'refund' THEN 'refund'
-    WHEN ${OPEN_DEBT} = 0 THEN 'paid'
 /** What was done, what was paid of it and whom to call, of the receipts a page lists. */
 const RECEIPT_MORE = `SELECT t.id AS id, c.phone_e164 AS phone,
     (SELECT json_group_array(n.description) FROM salon_receipt_line l
@@ -162,6 +162,18 @@ const workOf = ({ names }: Readonly<Record<string, unknown>>) => ({
   work: workText(names as string | null),
 });
 
+/** The receipts as Kasa lists them. */
+const receiptRecord = (
+  { clock, data }: SalonWorld,
+  receipts: Receipts
+): RecordService => {
+  const status = (): string => `CASE
+    WHEN t.status = 'open' THEN 'open'
+    WHEN t.kind = 'refund' THEN 'refund'
+    WHEN ${OPEN_DEBT} = 0 THEN CASE
+      WHEN NOT EXISTS (SELECT 1 FROM salon_receipt b WHERE b.refund_of_id = t.id AND b.deleted_at IS NULL)
+        THEN 'paid'
+      WHEN ${GIVEN_BACK} >= d.payable_amount THEN 'returned' ELSE 'partly_returned' END
     WHEN ${lateSql(clock.today())} THEN 'overdue'
     ELSE 'credit' END`;
   const record = tableRecord(data, {
@@ -239,10 +251,12 @@ const billingModule = (
   {
     account,
     appointments,
+    materials,
     packages,
     receipts,
   }: {
     account: ClientAccount;
+    materials: Materials;
     appointments: Appointments;
     packages: Packages;
     receipts: Receipts;
@@ -271,7 +285,27 @@ const billingModule = (
     const receipt = receipts.ofInvoice(document.id);
     const isStanding =
       document.finalizedAt !== null && document.cancelledAt === null;
+    // Given back at the till after it was issued: what the refund closed was not paid.
+    const isGivenBack =
+      document.type === SALES_INVOICE &&
+      isStanding &&
+      receipts
+        .refundsOf(receipt.id)
+        .some(
+          (refund) =>
+            (receipts.documentOf(refund).finalizedAt as string) >=
+            (document.finalizedAt as string)
+        );
     return {
+      ...(isGivenBack
+        ? {
+            return_state: documents
+              .remaining(receipt.document_id, receipts.refundType)
+              .every(({ remaining }) => remaining === 0)
+              ? "full"
+              : "partial",
+          }
+        : {}),
       client: receipt.client_id,
       receipt: receipt.id,
       open_amount:
@@ -444,6 +478,8 @@ const billingModule = (
       totals: {
         gross: document.lines.reduce((sum, line) => sum + line.grossAmount, 0),
         discount: document.totals.documentDiscount,
+        /** As it was said: an amount, or a share that follows the lines. */
+        discountInput: document.documentDiscountInput,
         vat: document.totals.vatTotal,
         /** Told apart only when there is more than one rate. */
         vatRates: document.taxes
@@ -517,8 +553,6 @@ const billingModule = (
             {
               action: "receipts",
               text: `${String(open)} açık fiş var; ödemesini alın ya da silin.`,
-        /** As it was said: an amount, or a share that follows the lines. */
-        discountInput: document.documentDiscountInput,
             },
           ]),
       ...hooks.sessionBlockers.flatMap((source) => source(today)),
@@ -547,10 +581,13 @@ const billingModule = (
       {
         label: "Veresiye bırakılan",
         amount: daySum(
-          `SELECT COALESCE(SUM(r.credit_amount), 0) AS amount FROM salon_receipt r
-           JOIN commercialdocument_document d ON d.id = r.document_id
+          // Less what was given back of the same days' sales: nobody owes it.
+          `SELECT COALESCE(SUM(CASE r.kind WHEN 'sale' THEN r.credit_amount ELSE -r.credit_amount END), 0) AS amount
+           FROM salon_receipt r JOIN commercialdocument_document d ON d.id = r.document_id
+           LEFT JOIN salon_receipt s ON s.id = r.refund_of_id
+           LEFT JOIN commercialdocument_document o ON o.id = s.document_id
            WHERE d.date >= substr(?1, 1, 10) AND d.finalized_at > ?1
-             AND r.kind = 'sale' AND r.status = 'closed' AND r.deleted_at IS NULL`,
+             AND (r.kind = 'sale' OR o.finalized_at > ?1) AND r.status = 'closed' AND r.deleted_at IS NULL`,
           since
         ),
       },
@@ -648,6 +685,49 @@ const billingModule = (
     });
     return back;
   };
+  const forfeitDeposit = (
+    deposit: Readonly<Record<string, unknown>>,
+    why: string
+  ): void => {
+    const depositId = deposit["id"] as string;
+    receipts.spendDeposit(
+      { id: depositId, movement: deposit["treasury_movement_id"] as string },
+      clientOf(deposit["client_id"] as string)["account_id"] as never,
+      deposit["amount"] as number,
+      "Yanan kapora"
+    );
+    deposits.update(
+      depositId,
+      deposit["version"] as number,
+      { status: "forfeited" },
+      { reason: why }
+    );
+  };
+  // A visit given up asks what becomes of the money taken for it.
+  hooks.events.on(
+    "salon.appointment.cancelled",
+    ({ appointmentId, deposit }) => {
+      const held = deposits.list({
+        where: "target_type = ? AND target_id = ? AND status = 'held'",
+        params: [SALON_RECORD_TYPES.appointment, appointmentId],
+      });
+      if (held.length === 0 || deposit === "kept") return;
+      if (deposit === undefined)
+        throw salonError(
+          "INVALID",
+          `Bu randevu için ${formatMoney(
+            held.reduce(
+              (sum, row) => sum + (row["amount"] as number),
+              0
+            ) as Kurus
+          )} kapora alındı; geri mi verdiniz, hesabında mı kalsın? Seçin.`,
+          "deposit"
+        );
+      for (const row of held)
+        if (deposit === "returned") returnDeposit(row, "Randevu iptal edildi");
+        else forfeitDeposit(row, "Randevu iptal edildi");
+    }
+  );
   const collected = (movementId: string) => {
     const movement = treasury.getMovement(movementId as never);
     outputs.render({ output: "payment", record: movement.id });
@@ -734,8 +814,16 @@ const billingModule = (
           seller: id.nullable().optional(),
         }),
         undo: "Satır değişti",
-        run: ({ receipt, line, ...change }) => {
-          receipts.updateLine(receipts.needOpen(receipt), line, change);
+        run: ({ receipt: receiptId, line, ...change }) => {
+          const receipt = receipts.need(receiptId);
+          const { performer, seller, ...rest } = change;
+          // Closed, only who did it is put right; what was paid stays as it was.
+          if (
+            receipt.status === "closed" &&
+            Object.values(rest).every((value) => value === undefined)
+          )
+            receipts.setPerson(receipt, line, { performer, seller });
+          else receipts.updateLine(receipts.needOpen(receiptId), line, change);
         },
       }),
       "billing.receipt.removeLine": operation({
@@ -773,6 +861,14 @@ const billingModule = (
             .default([]),
           dueOn: day.nullable().default(null),
           discountReason: reason.nullable().default(null),
+          /** Whom what is left is written for, when the receipt names nobody on the books. */
+          client: id.nullable().default(null),
+          /** Who did the services nobody was named for. */
+          performers: z
+            .array(z.object({ line: id, performer: id }))
+            .max(200)
+            .default([]),
+          accept,
         }),
         write: true,
         run: ({ accept: answers, receipt, client, performers, ...paying }) => {
@@ -787,6 +883,15 @@ const billingModule = (
               "Ödeme tarihi bugünden önce olamaz.",
               "dueOn"
             );
+          const open = receipts.needOpen(receipt);
+          if (client !== null && open.client_id === null)
+            receipts.receipts.update(
+              open.id,
+              open.version,
+              receipts.renamed(open, client, "")
+            );
+          for (const { line, performer } of performers)
+            receipts.updateLine(open, line, { performer });
           receipts.pay(receipts.needOpen(receipt), paying);
           return world.record(RECEIPT.id).get(receipt);
         },
@@ -794,11 +899,8 @@ const billingModule = (
       "billing.refund": operation({
         input: z.object({
           receipt: id,
-          lines: z
-            .array(z.object({ line: id, quantity: z.number().int().min(1) }))
-            .min(1, "İade edilecek satırı seçin."),
-          method: method.default("cash"),
-          reason,
+          lines: refundLines.min(1, "İade edilecek satırı seçin."),
+          ...givingBack,
         }),
         write: true,
         run: ({ receipt, lines, ...back }) => ({
@@ -812,12 +914,19 @@ const billingModule = (
           ),
         }),
       }),
+      // What the refund's window says before it is made: the money to hand over, and how it came in.
+      "billing.refund.preview": operation({
+        input: z.object({ receipt: id, lines: refundLines }),
+        run: ({ receipt, lines }) =>
+          receipts.refundTotals(receipts.needClosed(receipt), lines),
+      }),
 
       "billing.collect": operation({
         input: z.object({ client: id, amount: kurus, method, accept }),
         write: true,
         run: ({ accept: answers, client, amount, method: how }) => {
           const { cash } = party.ledger.collect({
+            accept: answers,
             accountId: clientOf(client)["account_id"] as never,
             date: clock.today(),
             amount: amount as Kurus,
@@ -842,7 +951,7 @@ const billingModule = (
         },
       }),
       "billing.collect.reverse": operation({
-        input: z.object({ movement: id, reason }),
+        input: z.object({ movement: id, reason: optionalReason }),
         write: true,
         run: ({ movement: movementId, reason: why }) => {
           const movement = treasury.getMovement(movementId as never);
@@ -909,34 +1018,11 @@ const billingModule = (
           return { deposit: depositId, ...collected(movement.id) };
         },
       }),
-          /** Whom what is left is written for, when the receipt names nobody on the books. */
-          client: id.nullable().default(null),
-          /** Who did the services nobody was named for. */
-          performers: z
-            .array(z.object({ line: id, performer: id }))
-            .max(200)
-            .default([]),
-          accept,
       "billing.deposit.forfeit": operation({
         input: z.object({ deposit: id, reason }),
         write: true,
         run: ({ deposit: depositId, reason: why }) => {
-          const deposit = needDeposit(depositId);
-          receipts.spendDeposit(
-            {
-              id: depositId,
-              movement: deposit["treasury_movement_id"] as string,
-            },
-            clientOf(deposit["client_id"] as string)["account_id"] as never,
-            deposit["amount"] as number,
-            "Yanan kapora"
-          );
-          deposits.update(
-            depositId,
-            deposit["version"] as number,
-            { status: "forfeited" },
-            { reason: why }
-          );
+          forfeitDeposit(needDeposit(depositId), why);
         },
       }),
 
@@ -962,7 +1048,6 @@ const billingModule = (
           freeOfInvoice(receipt);
           // What was given back before the invoice is not invoiced.
           const lines = documents
-            accept: answers,
             .remaining(receipt.document_id, receipts.refundType)
             .flatMap((line) =>
               line.remaining === null || line.remaining === 0
@@ -1224,6 +1309,7 @@ const billingModule = (
               })
             )
             .min(1),
+          accept,
         }),
         write: true,
         run: ({ accept: answers, counts }) => {
@@ -1232,6 +1318,7 @@ const billingModule = (
           const closed = treasury.closeSessions(
             counts.map((count) => ({
               ...(count as never as Record<string, never>),
+              accept: answers,
               date: clock.today(),
             })) as never
           );
@@ -1242,6 +1329,16 @@ const billingModule = (
             difference,
           }));
         },
+      }),
+      // The till was counted wrong, or closed too early: its day goes on from where it was.
+      "treasury.session.reopen": operation({
+        input: z.object({ session: id }),
+        write: true,
+        run: ({ session }) => ({
+          id: throughDayLock(data.db, () =>
+            treasury.reopenSession(session as never)
+          ).id,
+        }),
       }),
       "treasury.session.list": operation({
         input: z.object({
@@ -1255,5 +1352,3 @@ const billingModule = (
 };
 
 export { billingModule };
-          accept,
-              accept: answers,

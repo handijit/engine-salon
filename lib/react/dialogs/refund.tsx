@@ -14,10 +14,10 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF } from "../kit";
 import { quantityText } from "../receipt";
 import type { ReceiptDetail } from "../receipt";
-import { MethodField } from "./deposit";
+import { useMoneyBack } from "./money-back";
+import type { RefundTotals } from "./money-back";
 
 /** Fişi iade et: how many of each line comes back; the debt goes down first, the rest is paid. */
 const RefundDialog = ({
@@ -41,28 +41,53 @@ const RefundDialog = ({
         }
       : {}
   );
-  const [method, setMethod] = useState<PaymentMethod>("cash");
   const [reason, setReason] = useState("");
   const save = useFormSave(["reason"]);
-  const owes = detail.receipt.open_debt;
+  const wanted = lines.flatMap((line) => {
+    const quantity = back[line.id] ?? 0;
+    return quantity > 0 ? [{ line: line.id, quantity }] : [];
+  });
+  const isTooMuch = lines.some((line) => (back[line.id] ?? 0) > line.left);
+  const totals = useLoad(
+    () =>
+      wanted.length === 0 || isTooMuch
+        ? Promise.resolve(null)
+        : call<RefundTotals>("billing.refund.preview", {
+            receipt: detail.receipt.id,
+            lines: wanted,
+          }),
+    [JSON.stringify(wanted)]
+  );
+  const money = useMoneyBack(totals.data, detail.receipt.client !== null);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
       title={`${detail.receipt.number} iadesi`}
+      reads={[totals]}
       submitLabel="İade et"
       isSubmitting={save.isSaving}
       isDirty={reason !== ""}
       error={save.error}
+      {...(wanted.length === 0
+        ? {
+            isSubmitDisabled: true,
+            submitDisabledReason: "Kaç tane iade edildiğini yazın.",
+          }
+        : isTooMuch
+          ? {
+              isSubmitDisabled: true,
+              submitDisabledReason: "Satılandan çoğu iade edilmez.",
+            }
+          : {})}
       onSubmit={async () => {
+        const givingBack = money.input();
+        if (givingBack === null) return;
         await save.run(async () => {
-          const { id } = await call<{ id: string }>("billing.refund", {
+          const input = {
             receipt: detail.receipt.id,
-            lines: lines.flatMap((line) => {
-              const quantity = back[line.id] ?? 0;
-              return quantity > 0 ? [{ line: line.id, quantity }] : [];
-            }),
-            method: METHOD_OF[method],
+            lines: wanted,
+            ...givingBack,
             reason,
           };
           const given = await ask((yes) =>
@@ -95,19 +120,9 @@ const RefundDialog = ({
             </Field>
           </FormGridItem>
         ))}
+        {money.fields}
         <FormGridItem span={12}>
-          <MethodField
-            label={
-              owes > 0
-                ? "Borçtan artan para nasıl verilecek"
-                : "Para nasıl verilecek"
-            }
-            value={method}
-            onChange={setMethod}
-          />
-        </FormGridItem>
-        <FormGridItem span={12}>
-          <Field label="Neden" isRequired error={save.fieldError("reason")}>
+          <Field label="Neden" error={save.fieldError("reason")}>
             {(props) => (
               <Input
                 {...props}

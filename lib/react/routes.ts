@@ -2,7 +2,7 @@ import type { SettingsSectionId } from "@handijitcom/app-kit/react";
 
 // A page's tabs: its states first, then its small lists, "rules" last.
 type CalendarTab = "calendar" | "places" | "reasons" | "rules";
-type TillTab = "pending" | "today" | "invoices";
+type TillTab = "pending" | "today" | "all" | "invoices";
 type ClientsTab =
   | "clients"
   | "debtors"

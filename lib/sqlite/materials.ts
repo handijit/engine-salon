@@ -38,7 +38,16 @@ type Materials = {
   readonly warehouse: () => WarehouseId;
   readonly item: StockItem;
   readonly stocked: (productId: string, field?: string) => Stocked;
+  /**
+   * The products of an open receipt the stock has fewer of, as a question; null when there is
+   * enough. A product whose stock was never entered is not counted by the salon: none is asked.
+   */
+  readonly shortage: (receiptId: string) => string | null;
 };
+
+/** A quantity (`Qty4`) as a sentence says it. */
+const piecesText = (quantity: number): string =>
+  (quantity / ONE).toLocaleString("tr-TR", { maximumFractionDigits: 4 });
 
 /** Money of a quantity (`Qty4`) at a unit cost (`Price4`), in kuruş. */
 const costOf = (quantity: number, unitCost: number): number =>
@@ -384,9 +393,40 @@ const createMaterials = (world: SalonWorld): Materials => {
       }
   });
 
+  const shortage: Materials["shortage"] = (receiptId) => {
+    const short = (
+      db
+        .prepare(
+          `SELECT l.source_id AS product, SUM(n.quantity) AS wanted
+             FROM salon_receipt_line l JOIN commercialdocument_line n ON n.id = l.document_line_id
+            WHERE l.receipt_id = ? AND l.line_kind = 'product' AND l.deleted_at IS NULL
+            GROUP BY l.source_id`
+        )
+        .all(receiptId) as { product: string; wanted: number }[]
+    ).flatMap(({ product, wanted }) => {
+      const { name, variant } = stocked(product);
+      const { held, isCounted } = db
+        .prepare(
+          `SELECT COALESCE((SELECT SUM(quantity) FROM stock_item_total WHERE variant_id = ?1), 0) AS held,
+             EXISTS (SELECT 1 FROM stock_movement WHERE variant_id = ?1 AND direction = 1
+               AND kind <> 'sales_return') AS isCounted`
+        )
+        .get(variant) as { held: number; isCounted: number };
+      return isCounted === 1 && held < wanted
+        ? [
+            `${name}: stokta ${piecesText(held)} var, ${piecesText(wanted)} satılıyor.`,
+          ]
+        : [];
+    });
+    return short.length === 0
+      ? null
+      : `${short.join(" ")} Yine de satılsın mı?`;
+  };
+
   return {
     warehouse,
     stocked,
+    shortage,
     item: stockItem(data, products, stock, {
       warehouse,
       labelCode: "barcode",

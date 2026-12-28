@@ -21,6 +21,8 @@ type Column = {
   readonly spec: ColumnSpec;
   /** Made by the first step and dropped by a later one: the engine knows it no more. */
   readonly isDropped?: true;
+  /** A later step added it: the first one makes the table without it. */
+  readonly isAdded?: true;
 };
 const shipped = (column: Column): Column => ({ ...column, isDropped: true });
 
@@ -487,6 +489,8 @@ const TABLES: Readonly<Record<string, Table>> = {
       scheduling_appointment_id: ref("scheduling_appointment"),
       client_id: optionalRef("salon_client"),
       walk_in_name: text,
+      /** Of a name alone, when it was given. */
+      walk_in_phone: { ...text, isAdded: true },
       status: choice([
         "planned",
         "confirmed",
@@ -823,6 +827,8 @@ const TABLES: Readonly<Record<string, Table>> = {
         sql: "INTEGER NOT NULL",
         spec: { type: "integer", scale: "kurus" },
       },
+      // Another did it after all: the part that replaced it, or itself when nobody did.
+      reversed_by: { ...reversedBy, isAdded: true },
     },
     index: [["receipt_line_id"], ["staff_id"]],
   },
@@ -996,8 +1002,8 @@ const sqlOf = (short: string, table: Table): string => {
   const name = `${ENGINE.prefix}${short}`;
   const lines = [
     ...(isDerived(table) ? [] : [COMMON_COLUMNS_SQL]),
-    ...Object.entries(table.columns).map(
-      ([column, { sql }]) => `${column} ${sql.replaceAll("$", column)}`
+    ...Object.entries(table.columns).flatMap(([column, { isAdded, sql }]) =>
+      isAdded === true ? [] : [`${column} ${sql.replaceAll("$", column)}`]
     ),
     ...(table.search === undefined ? [] : [SEARCH_COLUMN_SQL]),
     ...(table.key === undefined
@@ -1074,6 +1080,20 @@ const SALON_SCHEMA_V2_SQL = [
  */
 const SALON_SCHEMA_V4_SQL = Object.entries(COST_TABLES)
   .map(([short, table]) => sqlOf(short, table))
+  .join("\n\n");
+
+/**
+ * The columns the fifth step adds: who did a closed receipt's line may be put right, and a visit
+ * booked by a name alone may keep a phone.
+ */
+const SALON_SCHEMA_V5_SQL = Object.entries(TABLES)
+  .flatMap(([short, { columns }]) =>
+    Object.entries(columns).flatMap(([column, { isAdded, sql }]) =>
+      isAdded === true
+        ? [`ALTER TABLE ${ENGINE.prefix}${short} ADD COLUMN ${column} ${sql};`]
+        : []
+    )
+  )
   .join("\n\n");
 
 /** The declarations of the tables by their short name, for the store. */
@@ -1158,6 +1178,7 @@ export {
   SALON_SCHEMA_V1_SQL,
   SALON_SCHEMA_V2_SQL,
   SALON_SCHEMA_V4_SQL,
+  SALON_SCHEMA_V5_SQL,
   SALON_TABLE,
   SALON_TABLES,
   SETTING_TABLE,

@@ -199,12 +199,12 @@ const ClientCards = ({ client }: { readonly client: string }): ReactElement => {
             {
               key: "region",
               label: term("attribute"),
-              render: (row) => row.region ?? "–",
+              render: (row) => row.region ?? "",
             },
             {
               key: "staff",
               label: term("staff"),
-              render: (row) => row.staff ?? "–",
+              render: (row) => row.staff ?? "",
             },
             {
               key: "summary",

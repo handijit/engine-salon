@@ -51,6 +51,8 @@ const RECEIPT_BADGES: Readonly<
   credit: { label: "Veresiye", tone: "warning" },
   overdue: { label: "Vadesi geçti", tone: "danger" },
   paid: { label: "Ödendi", tone: "success" },
+  partly_returned: { label: "Kısmen iade edildi", tone: "warning" },
+  returned: { label: "İade edildi", tone: "neutral" },
   refund: { label: "İade", tone: "neutral" },
 };
 const receiptBadge = (status: string): { label: string; tone: StatusTone } =>
@@ -69,12 +71,17 @@ type ReceiptListRow = {
   readonly kind: "sale" | "refund";
   readonly status: string;
   readonly total: number;
-  readonly open_debt: number;
-};
   /** What the whole receipt was discounted by, and how it was said. */
   readonly discount: number;
   readonly discount_amount: number | null;
   readonly discount_rate: number | null;
+  readonly open_debt: number;
+  /** What was paid of a closed sale; null of the others. */
+  readonly paid: number | null;
+  /** The names of its lines. */
+  readonly work: string;
+  readonly phone: string | null;
+};
 
 /** A client as the program lists it (`party.client:list`). */
 type ClientRow = {
@@ -87,6 +94,10 @@ type ClientRow = {
   readonly balance: number | null;
   readonly last_visit: string | null;
   readonly visit_count: number | null;
+  /** What was done on the last visit, what it came to, and when the next one is. */
+  readonly last_work: string;
+  readonly last_total: number | null;
+  readonly next_visit: string | null;
   readonly birth_date: string | null;
   readonly warning_note: string | null;
   readonly client_status: string;

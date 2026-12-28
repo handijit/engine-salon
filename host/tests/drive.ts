@@ -19,7 +19,7 @@ export const menu = (page: Page, name: string) =>
 /** The same, leaving behind what an earlier press changed on the page: the program asks first. */
 export const leaveTo = async (page: Page, name: string): Promise<void> => {
   await menu(page, name);
-  const leave = page.getByRole("button", { name: "Kaydetmeden devam et" });
+  const leave = page.getByRole("button", { name: "Sil ve çık" });
   // Nothing on the screen says that no question will come.
   await leave.waitFor({ timeout: 1_500 }).then(
     () => leave.click(),

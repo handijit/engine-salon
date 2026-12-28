@@ -4,6 +4,7 @@ import {
   Field,
   FormGrid,
   FormGridItem,
+  Input,
   MoneyInput,
   PercentInput,
   ScaledInput,
@@ -12,9 +13,9 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { useStaff } from "../kit";
 import { discountText, parseDiscount } from "@handijitcom/engine-salon";
 import type { Discount } from "@handijitcom/engine-salon";
+import { useStaff } from "../kit";
 import type { ReceiptLine } from "../receipt";
 
 const NOBODY = "";
@@ -174,10 +175,10 @@ const DiscountDialog = ({
       isSubmitting={save.isSaving}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
         const read = parseDiscount(text);
         setProblem("error" in read ? read.error : null);
         if ("error" in read) return;
+        const isDone = await save.run(() =>
           call("billing.receipt.discount", { receipt, discount: read.value })
         );
         if (isDone) onSaved();
@@ -191,12 +192,11 @@ const DiscountDialog = ({
         error={problem ?? save.fieldError("discount")}
       >
         {(props) => (
-          <MoneyInput
+          <Input
             {...props}
-            minorDigits={2}
-            currency="TL"
-            value={amount}
-            onChange={setAmount}
+            autoComplete="off"
+            value={text}
+            onChange={(event) => setText(event.target.value)}
           />
         )}
       </Field>

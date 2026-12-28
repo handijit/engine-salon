@@ -38,8 +38,10 @@ export {
 export { MODULE_LIST, MODULE_NEEDS } from "./shared/modules";
 export type { SalonModule } from "./shared/modules";
 export { OUTPUT_NAMES } from "./shared/outputs";
-export { defineSalonProgram, MENU_ITEMS } from "./shared/program";
+export { BAR_FIGURES, defineSalonProgram, MENU_ITEMS } from "./shared/program";
 export type {
+  BarFigure,
+  BarFigureId,
   MenuItemId,
   PrimaryAction,
   ProgramPart,

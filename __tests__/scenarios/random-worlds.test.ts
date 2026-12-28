@@ -254,7 +254,11 @@ const STEPS: Readonly<
           quantity: Math.min(left, 10_000 * (1 + Math.floor(many * 3))) || 1,
         },
       ],
-      method: pick(METHODS, how),
+      ...(how > 0.7
+        ? { keep: true }
+        : how > 0.4
+          ? {}
+          : { method: pick(METHODS, how) }),
       reason: "Deneme",
     });
   },
@@ -440,7 +444,7 @@ Object.assign(STEPS, {
     }),
   unfreeze: (world, [which = 0]) =>
     ask(world, "packages.unfreeze", { package: packageOf(world, which) }),
-  giveBack: (world, [which = 0]) =>
+  giveBack: (world, [which = 0, how = 0]) =>
     ask(world, "packages.refund", {
       package: packageOf(world, which),
       ...(how > 0.6 ? { keep: true } : how > 0.3 ? {} : { method: "cash" }),
@@ -567,7 +571,7 @@ const dayOf = (world: World, day: string): string =>
 
 const INVARIANTS: readonly Invariant<World>[] = [
   {
-    // 3: total = payments + deposits set off + credit; a tip is in none of them.
+    // 3: total = payments + deposits set off + credit + money kept on account; a tip is in none of them.
     name: "a receipt's total is what paid it",
     check: (world) =>
       all<{ id: string; gap: number }>(
@@ -579,7 +583,10 @@ const INVARIANTS: readonly Invariant<World>[] = [
                  AND m.reversal_of IS NULL AND m.reversed_by IS NULL AND NOT EXISTS (SELECT 1 FROM treasury_movement b
                    WHERE b.document_ref_id = m.id AND b.kind IN ('refund', 'adjustment'))), 0)
            - COALESCE((SELECT SUM(p.amount) FROM party_movement p JOIN salon_deposit s ON s.id = p.source_id
-               WHERE p.source_type = 'salon.deposit' AND s.receipt_id = r.id), 0) AS gap
+               WHERE p.source_type = 'salon.deposit' AND s.receipt_id = r.id), 0)
+           -- What a refund left on the client's account instead of handing it over.
+           - COALESCE((SELECT SUM(p.amount) FROM party_movement p WHERE r.kind = 'refund'
+               AND p.source_type = 'salon.receipt' AND p.source_id = r.id AND p.side = 'credit'), 0) AS gap
          FROM salon_receipt r JOIN commercialdocument_document d ON d.id = r.document_id
          WHERE r.status = 'closed'`
       )
@@ -595,16 +602,23 @@ const INVARIANTS: readonly Invariant<World>[] = [
           balance: number;
           debts: { open: number }[];
         }>("party.account.state", { client });
-        const { closing } = world.host.call<{ closing: number }>(
-          "party.account.statement",
-          { client }
-        );
+        const { closing, rows } = world.host.call<{
+          closing: number;
+          rows: { balance: number }[];
+        }>("party.account.statement", { client });
+        const last = rows.at(-1)?.balance ?? 0;
         const open = state.debts.reduce((sum, debt) => sum + debt.open, 0);
         return [
           ...(closing === state.balance
             ? []
             : [
                 `${client}: statement ${String(closing)} balance ${String(state.balance)}`,
+              ]),
+          // Told receipt by receipt, it still ends where the ledger does.
+          ...(last === closing
+            ? []
+            : [
+                `${client}: rows end at ${String(last)}, not ${String(closing)}`,
               ]),
           ...(open >= state.balance
             ? []
@@ -615,13 +629,14 @@ const INVARIANTS: readonly Invariant<World>[] = [
       }),
   },
   {
-    // 7: a closed sale's credit is one debt; an invoice posts nothing.
+    // 7: a closed sale's credit is one debt, a refund's kept money one credit; an invoice posts nothing.
     name: "a receipt owes once",
     check: (world) => [
       ...all<{ id: string }>(
         world,
-        `SELECT source_id AS id FROM party_movement WHERE source_type = 'salon.receipt'
-         GROUP BY source_id HAVING SUM(CASE side WHEN 'debit' THEN 1 ELSE -1 END) NOT IN (0, 1)`
+        `SELECT p.source_id AS id FROM party_movement p JOIN salon_receipt r ON r.id = p.source_id
+         WHERE p.source_type = 'salon.receipt' GROUP BY p.source_id, r.kind
+         HAVING SUM(CASE p.side WHEN 'debit' THEN 1 ELSE -1 END) NOT IN (0, CASE r.kind WHEN 'sale' THEN 1 ELSE -1 END)`
       ).map((row) => row.id),
       ...all<{ id: string }>(
         world,
@@ -698,6 +713,7 @@ const INVARIANTS: readonly Invariant<World>[] = [
     },
   },
   {
+    // Only a mistake taken back leaves a till under nothing: it is never refused for the balance.
     name: "an account holds the sum of its movements, the till never less than nothing",
     check: (world) =>
       all<{ id: string; balance: number }>(
@@ -705,7 +721,8 @@ const INVARIANTS: readonly Invariant<World>[] = [
         `SELECT b.account_id AS id, b.balance AS balance FROM treasury_balance b
          JOIN treasury_account a ON a.id = b.account_id
          WHERE b.balance <> COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE m.account_id = b.account_id), 0)
-           OR (a.kind = 'cash' AND b.balance < 0)`
+           OR (a.kind = 'cash' AND b.balance < 0 AND NOT EXISTS (SELECT 1 FROM treasury_movement m
+             WHERE m.account_id = b.account_id AND m.reversal_of IS NOT NULL AND m.amount < 0))`
       ).map((row) => `${row.id}: ${String(row.balance)}`),
   },
   {
@@ -828,6 +845,7 @@ describe("S17: random worlds keep section 3.4's promises", () => {
       "packages.freeze",
       "packages.refund",
       "packages.sell",
+      "packages.session.undo",
       "packages.unfreeze",
       "party.duplicates.merge",
       "stock.count",

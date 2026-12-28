@@ -11,6 +11,7 @@ type ProductRow = {
   readonly unit: string | null;
   /** price4, VAT included. */
   readonly sale_price: number | null;
+  readonly purchase_price: number | null;
   /** The rate it takes, its card's or the company's (domain-product). */
   readonly vat: {
     readonly sale: ProductVat;

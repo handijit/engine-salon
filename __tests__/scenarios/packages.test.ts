@@ -517,10 +517,14 @@ describe("packages (S03)", () => {
     const { call, derya, detail, laser, pay, sold, uzman } = salon;
     pay(sold.receipt, 3000);
     const [line] = salon.usable(derya) as unknown as [Row];
-    const { id } = call<{ id: string }>("billing.receipt.useSession", {
-      packageLine: line.id,
-      performer: uzman.id,
-    });
+    // One of the client's is open: the session goes to it.
+    const id = salon.receipt(derya);
+    expect(
+      call<{ id: string }>("billing.receipt.useSession", {
+        packageLine: line.id,
+        performer: uzman.id,
+      }).id
+    ).toBe(id);
     expect(salon.usable(derya)[0]?.left).toBe(5);
     const seen = () =>
       call<{ lines: Row[] }>("billing.receipt.detail", { receipt: id }).lines;
@@ -563,6 +567,7 @@ describe("packages (S03)", () => {
     });
     expect(salon.usable(derya)[0]?.left).toBe(6);
     // Deleting an open receipt does too.
+    salon.receipt(derya);
     call("billing.receipt.useSession", { packageLine: line.id });
     const open = salon.list("billing.receipt", {
       filters: { status: ["open"] },

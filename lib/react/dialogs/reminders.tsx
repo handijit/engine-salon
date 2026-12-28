@@ -73,7 +73,7 @@ const RemindersDrawer = ({
             {
               key: "services",
               label: term("service"),
-              render: (row) => row.services ?? "–",
+              render: (row) => row.services ?? "",
             },
             {
               key: "actions",

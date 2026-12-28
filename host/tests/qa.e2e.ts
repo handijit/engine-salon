@@ -193,7 +193,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Kasa",
       open: { menu: "Kasa" },
-      tabs: ["Bekleyen fişler", "Bugünkü fişler", "Faturalar"],
+      tabs: ["Bekleyen fişler", "Bugünkü fişler", "Bütün fişler", "Faturalar"],
       dialogs: [dialog("Yeni fiş")],
     },
     {
@@ -487,7 +487,7 @@ const TARGETS = {
   // The amount of a package opens the receipt it was sold on.
   "5.400,00 TL": "Kasa",
   // The question before a changed dialog is left: the list stays under it.
-  "Kaydetmeden devam et": "Takip",
+  "Sil ve çık": "Takip",
   // A day of Ziyaretler opens that day's visit or receipt, which is headed by the client's name;
   // tomorrow is among them, for a run that crosses midnight.
   ...Object.fromEntries(

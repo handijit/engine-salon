@@ -24,7 +24,8 @@ import { columnReader, withColumns } from "@handijitcom/engine-kit/sqlite";
 import { day, id, reason } from "../input";
 import { ownerOf, packageStatusSql, SESSION } from "../packages";
 import type { PackageRow, Packages } from "../packages";
-import { PAY_METHODS } from "../receipts";
+import { givingBack, givingBackOf } from "../receipts";
+import type { ReceiptRow, Receipts } from "../receipts";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
 import { SALON_TABLE } from "../schema";
@@ -55,18 +56,29 @@ const openInstallmentsSql = (where: string): string => `WITH line AS (
     SELECT id, package, seq, dueOn, amount, MIN(amount, rest) AS open FROM line WHERE rest > 0
   )`;
 
+/** What was paid of a package and what is left of its price; one given up owes nothing. */
+const PACKAGE_MORE = `SELECT t.id AS id, p.phone_e164 AS phone,
+    CASE WHEN t.status = 'active' THEN COALESCE(o.open_amount, 0) END AS open,
+    CASE WHEN t.status = 'active' THEN t.amount - COALESCE(o.open_amount, 0) END AS paid
+  FROM json_each(?1) j CROSS JOIN salon_package t ON t.id = j.value
+  CROSS JOIN salon_client c ON c.id = t.client_id
+  CROSS JOIN party_contact p ON p.id = c.contact_id
+  LEFT JOIN party_movement m ON m.source_type = '${SALON_RECORD_TYPES.receipt}'
+    AND m.source_id = t.sale_receipt_id AND m.side = 'debit' AND m.reversed_by IS NULL
+  LEFT JOIN party_open_item o ON o.movement_id = m.id`;
+
 const packageRecord = ({ clock, data }: SalonWorld): RecordService => {
   // The status column reads the row as `k`, as the client's page does.
   const status = (): string =>
     packageStatusSql(clock.today()).replaceAll("k.status", "t.status");
-  return tableRecord(data, {
+  const record = tableRecord(data, {
     table: SALON_TABLE.package,
     joins: `JOIN salon_package_state z ON z.package_id = t.id
       JOIN salon_client c ON c.id = t.client_id JOIN party_contact p ON p.id = c.contact_id`,
     select:
       () => `t.package_no AS number, t.client_id AS client, p.name AS client_name,
       t.name AS name, t.sold_on AS sold_on, z.effective_expires_on AS expires_on,
-      t.amount AS amount, z.sessions_total AS total, z.sessions_left AS sessions,
+      t.amount AS amount, z.sessions_total AS total, CASE t.status WHEN 'active' THEN z.sessions_left ELSE 0 END AS sessions,
       ${status()} AS status, NULLIF(t.note, '') AS note,
       (SELECT l.service_id FROM salon_package_line l WHERE l.package_id = t.id
         AND l.deleted_at IS NULL ORDER BY l.created_at, l.id LIMIT 1) AS service`,
@@ -90,22 +102,23 @@ const packageRecord = ({ clock, data }: SalonWorld): RecordService => {
       );
     },
   });
+  return withColumns(record, {
+    columns: ["phone", "paid", "open"],
+    read: columnReader(data, PACKAGE_MORE),
+  });
 };
 
 /** `packages`: selling them, their sessions, freezing, more time and giving back. */
 const packagesModule = (
   world: SalonWorld,
-  packages: Packages
+  packages: Packages,
+  receipts: Receipts
 ): OperationTable => {
   const { bridge, clock, data, hooks, lists, operations, services } = world;
   const { billingSchedule, entitlements } = services;
   const { db } = data;
   data.transaction(() => {
     if (!entitlements.kinds.list().some(({ code }) => code === SESSION))
-  return withColumns(record, {
-    columns: ["phone", "paid", "open"],
-    read: columnReader(data, PACKAGE_MORE),
-  });
       entitlements.kinds.save({ code: SESSION, name: "Seans", unit: SESSION });
     entitlements.freezes.endDue(clock.today());
   });
@@ -153,17 +166,81 @@ const packagesModule = (
   const freezesOf = (packageId: string) =>
     entitlements.freezes.list({ owner: ownerOf(packageId) });
 
-  /** The sessions left of each line at the price they were sold for. */
-  const refundOf = (packageId: string) => {
-    const lines = packages.linesOf(packageId).map((line) => ({
-      ...line,
-      unit: Math.round(line.amount / line.sessions),
-      back: Math.round((line.amount * line.left) / line.sessions),
-    }));
-    return { lines, amount: lines.reduce((sum, line) => sum + line.back, 0) };
+  /** The lines, what is left of each at the price it was sold for; nothing once it is closed. */
+  const linesOf = (row: PackageRow) =>
+    packages.linesOf(row.id).map((line) => {
+      const left = row.status === "active" ? line.left : 0;
+      return {
+        ...line,
+        left,
+        unit: Math.round(line.amount / line.sessions),
+        back: Math.round((line.amount * left) / line.sessions),
+      };
+    });
+  /** The sessions left, as its refund gives them back. */
+  const sessionsBack = (packageId: string) =>
+    packages
+      .linesOf(packageId)
+      .filter(({ left }) => left > 0)
+      .map(({ id: packageLine, left }) => ({ packageLine, sessions: left }));
+  /** What of its price is owed, and was paid; null while its receipt is open, or without one. */
+  const moneyOf = (packageId: string) => {
+    const receiptId = packages.receiptOf(packageId);
+    if (receiptId === null) return null;
+    const receipt = receipts.need(receiptId);
+    if (receipt.status === "open") return null;
+    const refunds = receipts.refundsOf(receiptId);
+    const payableOf = (each: ReceiptRow): number =>
+      receipts.documentOf(each).totals.payable;
+    const forgiven = refunds.reduce((sum, each) => sum + each.credit_amount, 0);
+    const { open } = receipts.debtOf(receipt);
+    return {
+      open,
+      paid:
+        refunds.reduce(
+          (sum, each) => sum - payableOf(each),
+          payableOf(receipt)
+        ) - open,
+      /** What of the instalments' debt was paid before the rest was given back. */
+      paidOfDebt: receipt.credit_amount - forgiven - open,
+      credit: receipt.credit_amount,
+    };
   };
 
   const standingOf = (row: PackageRow) => {
+    if (row.status !== "active") {
+      // Given back: what was paid of them stays paid, and nobody is asked for the rest.
+      const money = moneyOf(row.id);
+      const agreed =
+        row.billingschedule_plan_id === null
+          ? packages.agreed(row).map(({ amount, dueDate }) => ({
+              amount: amount as number,
+              dueOn: dueDate as string,
+            }))
+          : billingSchedule
+              .getPlanStanding(row.billingschedule_plan_id as never, {
+                asOf: clock.today(),
+              })
+              .lines.map(({ amount, effectiveDueDate }) => ({
+                amount: amount as number,
+                dueOn: effectiveDueDate as string,
+              }));
+      const planned = agreed.reduce((sum, line) => sum + line.amount, 0);
+      let paid =
+        money === null
+          ? 0
+          : money.paidOfDebt - Math.max(0, money.credit - planned);
+      return agreed.map((line, index) => {
+        const isPaid = paid >= line.amount;
+        paid -= line.amount;
+        return {
+          seq: index + 1,
+          ...line,
+          open: 0,
+          status: isPaid ? "paid" : "cancelled",
+        };
+      });
+    }
     // Until its receipt is closed the instalments are only what was agreed.
     if (row.billingschedule_plan_id === null)
       return packages.agreed(row).map((line, index) => ({
@@ -377,9 +454,10 @@ const packagesModule = (
         run: ({ package: packageId }) => {
           const row = packages.need(packageId);
           const receipt = packages.receiptOf(packageId);
+          const money = moneyOf(packageId);
           return {
             package: record.get(packageId),
-            lines: refundOf(packageId).lines,
+            lines: linesOf(row),
             uses: usesOf(packageId),
             installments: standingOf(row),
             cashPrice: row.cash_price,
@@ -390,14 +468,11 @@ const packagesModule = (
                 ? null
                 : services.staffName(row.seller_staff_id),
             receipt,
+            /** What is still owed for it, a refunded one's used sessions too, and what was paid. */
+            debt: money?.open ?? 0,
+            paid: money?.paid ?? 0,
             /** Its sale is not paid yet: the money is taken on the receipt. */
-            isUnpaid:
-              receipt !== null &&
-              (
-                db
-                  .prepare("SELECT status FROM salon_receipt WHERE id = ?")
-                  .get(receipt) as { status: string }
-              ).status === "open",
+            isUnpaid: receipt !== null && money === null,
             freezes: freezesOf(packageId)
               .filter(({ status }) => status !== "cancelled")
               .map((freeze) => ({
@@ -530,20 +605,27 @@ const packagesModule = (
       }),
       "packages.refund.preview": operation({
         input: z.object({ package: id }),
-        run: ({ package: packageId }) => refundOf(packageId),
+        // The sessions given back, what of them the debt takes and the money to hand over.
+        run: ({ package: packageId }) => {
+          const receiptId = packages.receiptOf(packageId);
+          if (receiptId === null)
+            throw salonError(
+              "WRONG_STATUS",
+              "Bu paket programdan önce satılmış, fişi yok; satışını iptal edin."
+            );
+          const receipt = receipts.needClosed(receiptId);
+          return receipts.refundTotals(
+            receipt,
+            receipts.packageLines(receipt, sessionsBack(packageId))
+          );
+        },
       }),
       "packages.refund": operation({
-        input: z.object({
-          package: id,
-          method: z.enum(PAY_METHODS).default("cash"),
-          reason,
-        }),
+        input: z.object({ package: id, ...givingBack }),
         write: true,
-        run: ({ package: packageId, method, reason: why }) => {
+        run: ({ package: packageId, ...back }) => {
           needOpen(packageId);
-          const lines = packages
-            .linesOf(packageId)
-            .filter(({ left }) => left > 0);
+          const lines = sessionsBack(packageId);
           if (lines.length === 0)
             throw salonError(
               "WRONG_STATUS",
@@ -560,6 +642,13 @@ const packagesModule = (
           );
           packages.close(packageId, "refunded");
           return record.get(packageId);
+        },
+      }),
+      "packages.session.undo": operation({
+        input: z.object({ use: id }),
+        write: true,
+        run: ({ use }) => {
+          receipts.undoSession(use);
         },
       }),
       "packages.installments.due": operation({

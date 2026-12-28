@@ -279,6 +279,7 @@ describe("calendar", () => {
         staff: "Ayşe, Can, Deniz",
         appointment: id,
         receipts: [],
+        total: 0,
       },
     ]);
     // Completed without being started: back to arrived, its steps with it.
@@ -683,12 +684,9 @@ describe("calendar", () => {
         items: [{ service: colour.id, staff: ayse.id }],
       }).id;
     const id = book(`${TODAY}T14:00`);
-    expect(
-      salon.refusal("calendar.appointment.transition", {
-        appointment: id,
-        transition: "cancel",
-      })
-    ).toBe("INVALID");
+    // Why is for who wants to say it.
+    expect(cal.go(id, "cancel")).toBe("cancelled");
+    expect(cal.go(id, "undo")).toBe("planned");
     const reason = item("cancel-reason", "Müşteri istedi");
     expect(cal.go(id, "cancel", { reason })).toBe("cancelled");
     expect(cal.detail(id)).toMatchObject({ closeReason: "Müşteri istedi" });
@@ -768,7 +766,9 @@ describe("calendar", () => {
         ...values,
       });
     expect(book({ walkInName: "Biri" })).toBe("INVALID");
-    const usta = employee("Usta");
+    const usta = employee("Usta", {
+      skills: [add("staff.skill", { name: "Masör" }).id],
+    });
     expect(book({ walkInName: "Biri", items: [] })).toBe("INVALID");
     expect(book({})).toBe("INVALID");
     expect(book({ client: "none" })).toBe("NOT_FOUND");

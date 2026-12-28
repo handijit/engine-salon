@@ -396,6 +396,7 @@ const useVisit = (
       ) : (
         <TransitionDialog
           appointment={id}
+          deposit={visit?.deposit ?? 0}
           change={dialog.kind}
           onClose={close}
           onDone={changed}
@@ -421,6 +422,9 @@ const VisitBody = ({
   const { appointment, steps, forms, badges } = visit;
   const isRunning =
     appointment.status === "arrived" || appointment.status === "in_service";
+  const isGivenUp = ["cancelled", "postponed", "no_show"].includes(
+    appointment.status
+  );
   const facts = [
     ...(visit.closeReason === null
       ? []
@@ -488,7 +492,9 @@ const VisitBody = ({
                   Date.parse(row.timerDueAt) <= visit.readAt;
                 const { label, tone } = isDue
                   ? ({ label: "Süresi doldu", tone: "danger" } as const)
-                  : STEP_STATES[row.status];
+                  : row.status === "planned" && isGivenUp
+                    ? ({ label: "Yapılmadı", tone: "neutral" } as const)
+                    : STEP_STATES[row.status];
                 return <StatusBadge tone={tone}>{label}</StatusBadge>;
               },
             },

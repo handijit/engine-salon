@@ -157,7 +157,10 @@ const createPlanner = ({
       resource,
       roles: [role, ...(JSON.parse(roles) as string[])],
     }));
-  /** The people with the service's skill; everyone when it asks for none. */
+  /**
+   * The people with the service's skill; everyone when it asks for none. Who has no skill marked at
+   * all does every service: a person just written down is one nobody has told anything of.
+   */
   const skilled = (service: string): { ids: Set<string> | null } => {
     const { skill } = db
       .prepare("SELECT skill_id AS skill FROM salon_service WHERE id = ?")
@@ -169,7 +172,9 @@ const createPlanner = ({
           : new Set(
               all<{ id: string }>(
                 `SELECT staff_id AS id FROM employee_staff_skill
-                 WHERE skill_id = ? AND deleted_at IS NULL`,
+                 WHERE skill_id = ? AND deleted_at IS NULL
+                 UNION SELECT e.id FROM employee_staff e WHERE NOT EXISTS (
+                   SELECT 1 FROM employee_staff_skill k WHERE k.staff_id = e.id AND k.deleted_at IS NULL)`,
                 skill
               ).map(({ id }) => id)
             ),
@@ -256,7 +261,9 @@ const createPlanner = ({
         if (found.length === 0)
           throw salonError(
             "INVALID",
-            `“${service}” hizmetini yapabilecek çalışan yok; Personel'den yetkinliğini işaretleyin.`,
+            people.length === 0
+              ? "Önce Personel'den çalışan ekleyin."
+              : `“${service}” hizmetini yapabilecek çalışan yok; Personel'den yetkinliğini işaretleyin.`,
             "items"
           );
         return found.map(({ resource }) => resource);

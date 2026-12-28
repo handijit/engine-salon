@@ -13,7 +13,7 @@ import type {
 } from "@handijitcom/domain-commission";
 import { commissionPeriods } from "@handijitcom/domain-commission/sqlite";
 import type { StaffAccount } from "@handijitcom/domain-employee";
-import { SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
+import { salonError, SALON_RECORD_TYPES } from "@handijitcom/engine-salon";
 
 import { SALON_TABLE } from "./schema";
 import type { SalonWorld } from "./world";
@@ -97,7 +97,7 @@ const splitsOf = (
     l.line_kind AS kind, l.coverage AS coverage, l.source_id AS service,
     l.material_cost AS cost, r.credit_amount AS credit, d.payable_amount AS total
   FROM ${from}
-  WHERE r.kind = 'sale'`;
+  WHERE r.kind = 'sale' AND p.reversed_by IS NULL`;
 
 const LINES_OF_RECEIPT = `CROSS JOIN salon_receipt_line l ON l.receipt_id = r.id
   CROSS JOIN salon_commission_split p ON p.receipt_line_id = l.id`;
@@ -170,8 +170,11 @@ const createCommission = (
     }));
   };
 
-  hooks.events.on("salon.receipt.closed", ({ receiptId }) => {
+  /** Shares the lines among their people; answers the parts written. */
+  const share = (receiptId: string, only?: string): string[] => {
+    const written: string[] = [];
     for (const line of linesOf.all(receiptId) as LineRow[]) {
+      if (only !== undefined && line.id !== only) continue;
       const people = peopleOf(line);
       if (people.length === 0) continue;
       const base =
@@ -180,15 +183,47 @@ const createCommission = (
       const shares = allocate(WHOLE as Kurus, weights, "largestShare");
       const amounts = allocate(base as Kurus, weights, "largestShare");
       people.forEach(({ staff, step }, index) => {
-        splits.insert({
+        const part = splits.insert({
           receipt_line_id: line.id,
           staff_id: staff,
           service_step_id: step,
           share_pct: shares[index],
           base_amount: amounts[index],
         });
+        written.push(part["id"] as string);
       });
     }
+    return written;
+  };
+  hooks.events.on("salon.receipt.closed", ({ receiptId }) => {
+    share(receiptId);
+  });
+  hooks.events.on("salon.line.person", ({ lineId }) => {
+    const { date, receipt } = db
+      .prepare(
+        `SELECT r.id AS receipt, d.date AS date FROM salon_receipt_line l
+         JOIN salon_receipt r ON r.id = l.receipt_id
+         JOIN commercialdocument_document d ON d.id = r.document_id WHERE l.id = ?`
+      )
+      .get(lineId) as { receipt: string; date: string };
+    const { yes } = db
+      .prepare(
+        `SELECT EXISTS (SELECT 1 FROM commission_period
+           WHERE deleted_at IS NULL AND status IN ('approved', 'paid') AND ends_on >= ?) AS yes`
+      )
+      .get(date) as { yes: number };
+    if (yes === 1)
+      throw salonError(
+        "PERIOD_LOCKED",
+        "Bu fişin gününün primi onaylandı; yapan kişi artık değişmez."
+      );
+    const before = splits.list({
+      where: "receipt_line_id = ? AND reversed_by IS NULL",
+      params: [lineId],
+    });
+    const [first] = share(receipt, lineId);
+    for (const { id } of before)
+      splits.link(id as string, "reversed_by", first ?? (id as string));
   });
 
   // --- A period's facts ------------------------------------------------------------------------

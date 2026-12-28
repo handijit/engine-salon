@@ -1,4 +1,4 @@
-import type { Pct2 } from "@handijitcom/decimal";
+import type { Kurus, Pct2 } from "@handijitcom/decimal";
 import {
   createStore,
   mergeRecords,
@@ -92,6 +92,9 @@ const DERIVED_TABLES = SALON_TABLES.filter(
   (table) => table.class === "derived"
 );
 const RECORD_TABLES = SALON_TABLES.filter((table) => table.class !== "derived");
+/** A till this far off its count is asked about: 1.000 lira. */
+const LARGE_DIFFERENCE = 100_000 as Kurus;
+
 /** The engine's own columns that name a client, and those that name a contact (a lead's). */
 const CLIENT_REFERENCES = referencesTo(RECORD_TABLES, SALON_TABLE.client.name);
 const DERIVED_CLIENT_REFERENCES = referencesTo(
@@ -105,15 +108,15 @@ const CONTACT_REFERENCES = referencesTo(RECORD_TABLES, "party_contact").filter(
 
 /** The domain packages' services of one open file. */
 type SalonServices = {
-  readonly party: PartyStore;
-  /** What waits for a client follows their card. */
-  readonly cards: CardFollow;
   /** Runs a write whose money the user already said yes to; what it posts reads `answered`. */
   readonly answering: <Result>(
     accept: readonly string[],
     run: () => Result
   ) => Result;
   readonly answered: () => readonly string[];
+  readonly party: PartyStore;
+  /** What waits for a client follows their card. */
+  readonly cards: CardFollow;
   readonly treasury: TreasuryService;
   readonly billingSchedule: BillingScheduleService;
   readonly documents: CommercialDocumentService;
@@ -232,6 +235,11 @@ const createServices = (
     ledger: () => party.ledger,
     onEvent,
     requireReversalReason: true,
+    ask: {
+      overDebt: true,
+      largeDifference: LARGE_DIFFERENCE,
+      futureDate: true,
+    },
     extraMovementKinds: [
       // A tip is the staff's money in the till: no sale, no income.
       {
@@ -427,16 +435,8 @@ const createServices = (
     waiting: `SELECT s.contact_id AS id ${waitingVisits}
       UNION SELECT COALESCE(s.contact_id, f.party_id) AS id ${openFiles}`,
   });
+  let answers: readonly string[] = [];
   return {
-    party,
-    cards,
-    treasury,
-    billingSchedule,
-    documents,
-    invoices: createSalesInvoices(documents, {
-      contactOf,
-      company: () => readCompany(data),
-      eInvoice: true,
     answering: (accept, run) => {
       const before = answers;
       answers = accept;
@@ -447,6 +447,15 @@ const createServices = (
       }
     },
     answered: () => answers,
+    party,
+    cards,
+    treasury,
+    billingSchedule,
+    documents,
+    invoices: createSalesInvoices(documents, {
+      contactOf,
+      company: () => readCompany(data),
+      eInvoice: true,
       customer: { name: words.client, of: words.clientOf },
     }),
     followups,

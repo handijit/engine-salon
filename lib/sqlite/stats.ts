@@ -62,6 +62,8 @@ type VisitRow = {
   readonly services: string;
   readonly staff: string;
   readonly appointment: string | null;
+  /** What the day's receipts came to. */
+  readonly total: number;
   readonly receipts: readonly {
     readonly id: string;
     readonly number: string;
@@ -78,7 +80,7 @@ const clientVisits = (
       .prepare(
         `WITH ${VISIT_WORK},
          sold AS (
-           SELECT DISTINCT w.day AS day, r.id AS id, d.number AS number
+           SELECT DISTINCT w.day AS day, r.id AS id, d.number AS number, d.payable_amount AS total
            FROM work w JOIN salon_receipt r
              ON r.id = w.receipt OR (r.appointment_id = w.appointment AND r.kind = 'sale')
            JOIN commercialdocument_document d ON d.id = r.document_id
@@ -92,7 +94,8 @@ const clientVisits = (
            (SELECT appointment FROM work w WHERE w.day = v.day AND appointment IS NOT NULL
              ORDER BY at LIMIT 1) AS appointment,
            (SELECT json_group_array(json_object('id', s.id, 'number', s.number))
-             FROM sold s WHERE s.day = v.day) AS receipts
+             FROM sold s WHERE s.day = v.day) AS receipts,
+           (SELECT COALESCE(SUM(s.total), 0) FROM sold s WHERE s.day = v.day) AS total
          FROM (SELECT DISTINCT day FROM work) v ORDER BY v.day DESC`
       )
       .all(clientId) as (Omit<VisitRow, "receipts"> & { receipts: string })[]

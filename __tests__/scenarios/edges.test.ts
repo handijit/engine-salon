@@ -411,12 +411,14 @@ describe("the till's corners", () => {
       salon.call<{ lines: (Row & { left: number })[] }>("packages.detail", {
         package: sold.id,
       }).lines[0] as Row & { left: number };
+    // Beside work still to be paid: alone, the session's receipt would close by itself.
+    salon.receipt(derya, [salon.service("Yıkama", 100)]);
     const { id } = salon.call<{ id: string }>("billing.receipt.useSession", {
       packageLine: left().id,
       performer: seda.id,
     });
     expect(left().left).toBe(2);
-    const [line] = salon.detail(id).lines;
+    const line = salon.detail(id).lines.at(-1);
     for (const change of [{ discountRate: 500 }, { quantity: 20_000 }])
       expect(
         salon.refusal("billing.receipt.updateLine", {

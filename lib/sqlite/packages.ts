@@ -102,6 +102,7 @@ type Packages = {
   ) => readonly UsableLine[];
   /** Uses one session of a line; answers its row of `salon_session_use`. */
   readonly use: (line: string, source: UseSource) => string;
+  /** Gives a session back; one of a package already given back stays used, its price was kept. */
   readonly giveBack: (useId: string) => void;
   /** The live use of a step or of a receipt's line. */
   readonly useOf: (
@@ -392,15 +393,15 @@ const createPackages = (world: SalonWorld): Packages => {
 
   const giveBack: Packages["giveBack"] = (useId) => {
     const row = uses.require(useId);
+    const packageId = lineTable.require(row["package_line_id"] as string)[
+      "package_id"
+    ] as string;
+    if (need(packageId).status !== "active") return;
     const [back] = entitlements.ledger.reverse(
       row["entitlement_movement_id"] as never
     );
     uses.link(useId, "reversed_by", (back as { id: string }).id);
-    refresh(
-      lineTable.require(row["package_line_id"] as string)[
-        "package_id"
-      ] as string
-    );
+    refresh(packageId);
   };
 
   const planOf = (row: PackageRow, total: number) => ({

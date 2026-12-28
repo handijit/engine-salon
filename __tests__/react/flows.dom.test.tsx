@@ -147,6 +147,7 @@ test("a package is sold on one screen, its contract shown before the payment", a
   };
   await pick("Hazır paket", /Deneme paketi/u);
   await pick("Taksit", /^2 taksit/u);
+  await pick("Satan", /Belli değil/u);
   // What the law asks for is in sight; without it the sale is not made.
   await press("Sat ve ödemeyi al");
   expect(document.body.textContent).toContain(
@@ -248,9 +249,19 @@ test("a statement begins with what was owed before its days", async () => {
   const id = salon.receipt(veli, [salon.service("Yıkama", 50)]);
   salon.pay(id, 0);
   await go({ view: "client", id: veli.id, tab: "account" });
-  const row = screen.getByRole("row", { name: /Önceki dönemden devreden/u });
-  expect(row.textContent).toContain("250,00");
+  // Open on every day there is nothing before it; the days are chosen by whoever wants them.
+  expect(
+    screen.queryByRole("row", { name: /Önceki dönemden devreden/u })
+  ).toBeNull();
   expect(screen.getByRole("row", { name: /300,00/u })).toBeTruthy();
+  const { opening } = salon.call<{ opening: number }>(
+    "party.account.statement",
+    {
+      client: veli.id,
+      from: new Date(salon.clock.now).toISOString().slice(0, 10),
+    }
+  );
+  expect(opening).toBe(tl(250));
 });
 
 test("a package whose sale was cancelled still says what it was sold for", async () => {

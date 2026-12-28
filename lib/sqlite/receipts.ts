@@ -1,3 +1,4 @@
+import { formatMoney } from "@handijitcom/app-kit";
 import type { ProductVat } from "@handijitcom/domain-product";
 import { instantToZonedTime } from "@handijitcom/date";
 import { createSequences, createStore } from "@handijitcom/data/sqlite";
@@ -21,15 +22,15 @@ import {
   SALON_RECORD_TYPES,
   SERVICE,
 } from "@handijitcom/engine-salon";
-import { needClient } from "./client-row";
 import { z } from "zod";
 
 import type { Discount } from "@handijitcom/engine-salon";
+import { needClient } from "./client-row";
 
 import type { ClientAccount } from "./account";
 import type { Appointments } from "./appointments";
-import { sessionPrice } from "./packages";
 import { accept, kurus } from "./input";
+import { sessionPrice } from "./packages";
 import type { Packages } from "./packages";
 import { SALON_TABLE } from "./schema";
 import { refreshStats } from "./stats";
@@ -102,7 +103,6 @@ type Paying = {
   readonly discountReason: string | null;
 };
 
-/** The share of the full price a receipt may lose without a reason (pct2). */
 type Payment = { readonly method: PayMethod; readonly amount: number };
 
 /** How a refund's money goes back: these ways, one way, the ways it came in, or kept on account. */
@@ -144,6 +144,7 @@ type RefundLines = readonly {
   readonly quantity: number;
 }[];
 
+/** The share of the full price a receipt may lose without a reason (pct2). */
 
 /** A stored line as a draft takes it back. */
 const lineInput = (line: DocumentLine): LineInput => ({
@@ -219,10 +220,18 @@ type Receipts = {
     packageLine: string,
     performer: string | null
   ) => string;
+  /** Seansı geri al: one used without an appointment is the package's again. */
+  readonly undoSession: (useId: string) => void;
   readonly updateLine: (
     receipt: ReceiptRow,
     id: string,
     change: LineChange
+  ) => void;
+  /** Who did a closed sale's line, or sold it: put right until its commission is approved. */
+  readonly setPerson: (
+    receipt: ReceiptRow,
+    id: string,
+    person: Pick<LineChange, "performer" | "seller">
   ) => void;
   readonly removeLine: (receipt: ReceiptRow, id: string) => void;
   readonly discount: (receipt: ReceiptRow, given: Discount | null) => void;
@@ -231,10 +240,23 @@ type Receipts = {
   readonly pay: (receipt: ReceiptRow, paying: Paying) => void;
   readonly refund: (
     receipt: ReceiptRow,
-    wanted: readonly { readonly line: string; readonly quantity: number }[],
-    method: PayMethod,
+    wanted: RefundLines,
+    givingBack: GivingBack,
     reason: string
   ) => string;
+  /** What `refund` would come to; nothing is written. */
+  readonly refundTotals: (
+    receipt: ReceiptRow,
+    wanted: RefundLines
+  ) => RefundTotals;
+  /** The lines of a package's receipt that give back these sessions. */
+  readonly packageLines: (
+    receipt: ReceiptRow,
+    given: readonly {
+      readonly packageLine: string;
+      readonly sessions: number;
+    }[]
+  ) => RefundLines;
   readonly receive: (
     kind: string,
     method: PayMethod,
@@ -280,7 +302,7 @@ const createReceipts = (
     readonly packages: Packages;
   }
 ): Receipts => {
-  const { clock, data, hooks, lists, outputs, services, settings } = world;
+  const { clock, data, hooks, lists, outputs, services } = world;
   const { billingSchedule, documents, party, treasury } = services;
   const { ledger } = party;
   const receipts = createStore(data, SALON_TABLE.receipt);
@@ -549,6 +571,34 @@ const createReceipts = (
     });
   };
 
+  const setPerson: Receipts["setPerson"] = (
+    receipt,
+    id,
+    { performer, seller }
+  ) => {
+    if (receipt.kind === "refund")
+      throw salonError("WRONG_STATUS", "Kişi, satışın fişinde değiştirilir.");
+    const line = needLine(receipt, id);
+    const change = {
+      ...(performer === undefined ? {} : { performer_staff_id: performer }),
+      ...(seller === undefined ? {} : { seller_staff_id: seller }),
+    };
+    lines.update(line.id, line.version, change);
+    // What was given back of it is off the same person's work.
+    for (const refund of refundsOf(receipt.id)) {
+      const sources = new Map(
+        documentOf(refund).lines.map((each) => [each.id, each.sourceLineId])
+      );
+      for (const back of linesOf(refund.id))
+        if (
+          sources.get(back.document_line_id as never) === line.document_line_id
+        )
+          lines.update(back.id, back.version, change);
+    }
+    hooks.events.emit({ type: "salon.line.person", lineId: line.id });
+    if (receipt.client_id !== null) refreshStats(world, receipt.client_id);
+  };
+
   const cover = (
     receipt: ReceiptRow,
     id: string,
@@ -798,7 +848,42 @@ const createReceipts = (
       seller: null,
     });
     cover(receipt, line, packageLine);
+    // One made for the session alone has nothing to be paid: it is closed with it.
+    if (open === undefined)
+      pay(need(receipt.id), {
+        payments: [],
+        deposits: [],
+        tips: [],
+        dueOn: null,
+        discountReason: null,
+      });
     return receipt.id;
+  };
+
+  const undoSession = (useId: string): void => {
+    const own = data.db
+      .prepare(
+        `SELECT l.id AS line, l.receipt_id AS receipt FROM salon_receipt_line l
+         JOIN salon_receipt r ON r.id = l.receipt_id AND r.kind = 'sale' AND r.deleted_at IS NULL
+         WHERE l.session_use_id = ? AND l.appointment_step_id IS NULL AND l.deleted_at IS NULL`
+      )
+      .get(useId) as { line: string; receipt: string } | undefined;
+    if (own === undefined)
+      throw salonError(
+        "WRONG_STATUS",
+        "Bu seans randevudan düştü; randevunun sayfasından durumunu geri alın."
+      );
+    const receipt = need(own.receipt);
+    if (receipt.status === "closed") {
+      refund(
+        receipt,
+        [{ line: own.line, quantity: 10_000 }],
+        "as_paid",
+        "Seans geri alındı"
+      );
+      return;
+    }
+    removeLine(receipt, own.line);
   };
 
   const removeDraft = ({ id, version }: CommercialDocument): void =>
@@ -890,15 +975,6 @@ const createReceipts = (
       .get(movementId) !== undefined;
 
   /**
-    // One made for the session alone has nothing to be paid: it is closed with it.
-    if (open === undefined)
-      pay(need(receipt.id), {
-        payments: [],
-        deposits: [],
-        tips: [],
-        dueOn: null,
-        discountReason: null,
-      });
    * Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. A
    * change is written on its own day, so the days before keep what was owed; the debt counts from
    * the sale's day all along. So does one that is first owed on a later day: of a receipt whose
@@ -1001,6 +1077,7 @@ const createReceipts = (
     of: Payer
   ): Movement =>
     treasury.recordMovement({
+      accept: services.answered(),
       kind,
       accountId: treasury.accountFor({ method }).id,
       amount: amount as Kurus,
@@ -1077,7 +1154,6 @@ const createReceipts = (
     let left = applied;
     for (const deposit of held) {
       const used = Math.min(left, deposit["amount"] as number);
-      accept: services.answered(),
       left -= used;
       if (used === 0) continue;
       deposits.update(deposit["id"] as string, deposit["version"] as number, {
@@ -1124,35 +1200,118 @@ const createReceipts = (
   };
 
   // --- Giving back -----------------------------------------------------------------------------
+  /** The money a sale came in with that is not given back yet, by the ways it was paid. */
+  const heldOf = (receiptId: string): Map<PayMethod, number> => {
+    const held = new Map<PayMethod, number>();
+    const add = (method: string | null, amount: number): void => {
+      const way = method as PayMethod;
+      held.set(way, (held.get(way) ?? 0) + amount);
+    };
+    for (const { amount, method } of paymentsOf(receiptId))
+      add(method, Math.abs(amount));
+    for (const deposit of depositsOf(receiptId))
+      add(
+        treasury.getMovement(deposit["treasury_movement_id"] as never).method,
+        deposit["amount"] as number
+      );
+    for (const { id } of refundsOf(receiptId))
+      for (const { amount, method } of paymentsOf(id))
+        add(method, -Math.abs(amount));
+    return held;
+  };
+  /** Money given back the ways it came in, cash first; what no way holds is cash. */
+  const asPaid = (receiptId: string, money: number): readonly Payment[] => {
+    const held = heldOf(receiptId);
+    let left = money;
+    const parts = new Map<PayMethod, number>();
+    for (const method of PAY_METHODS) {
+      const amount = Math.min(left, Math.max(0, held.get(method) ?? 0));
+      left -= amount;
+      parts.set(method, amount);
+    }
+    parts.set("cash", (parts.get("cash") as number) + left);
+    return [...parts].flatMap(([method, amount]) =>
+      amount === 0 ? [] : [{ method, amount }]
+    );
+  };
+  const draftRefund = (
+    receipt: ReceiptRow,
+    wanted: RefundLines,
+    reason: string
+  ): CommercialDocument => {
+    if (receipt.kind === "refund")
+      throw salonError("WRONG_STATUS", "İade fişi iade edilmez.");
+    return documents.convert([receipt.document_id], REFUND_SLIP, {
+      date: clock.today(),
+      note: reason === "" ? null : reason,
+      lines: wanted.map(({ line, quantity }) => ({
+        line: needLine(receipt, line).document_line_id,
+        quantity: quantity as Qty4,
+      })),
+    });
+  };
+  // The refund first takes off what is still owed for the sale, then money goes back.
+  const totalsOf = (receipt: ReceiptRow, amount: number): RefundTotals => {
+    const forgiven = Math.min(amount, debtOf(receipt).open);
+    const money = amount - forgiven;
+    return { amount, forgiven, money, payments: asPaid(receipt.id, money) };
+  };
+  const refundTotals: Receipts["refundTotals"] = (receipt, wanted) => {
+    if (wanted.length === 0) return totalsOf(receipt, 0);
+    // The document's own sums, of a draft that is thrown away.
+    const undone = new Error("undone");
+    let amount = 0;
+    try {
+      data.transaction(() => {
+        amount = draftRefund(receipt, wanted, "").totals.payable;
+        throw undone;
+      });
+    } catch (cause) {
+      if (cause !== undone) throw cause;
+    }
+    return totalsOf(receipt, amount);
+  };
+
   const refund = (
     receipt: ReceiptRow,
-    wanted: readonly { readonly line: string; readonly quantity: number }[],
-    method: PayMethod,
+    wanted: RefundLines,
+    givingBack: GivingBack,
     reason: string,
     ofPackage = false
   ): string => {
-    if (receipt.kind === "refund")
-      throw salonError("WRONG_STATUS", "İade fişi iade edilmez.");
     if (!ofPackage && packageOf(receipt.id) !== null)
       throw salonError(
         "WRONG_STATUS",
         "Paket satışı paketin sayfasından iade edilir."
       );
     const own = new Map(linesOf(receipt.id).map((line) => [line.id, line]));
-    const draft = documents.convert([receipt.document_id], REFUND_SLIP, {
-      date: clock.today(),
-      note: reason,
-      lines: wanted.map(({ line, quantity }) => ({
-        line: needLine(receipt, line).document_line_id,
-        quantity: quantity as Qty4,
-      })),
-    });
+    const draft = draftRefund(receipt, wanted, reason);
     const document = documents.finalize(draft.id, draft.version, {
       number: numbers.next("salon.refund", { prefix: "IA", width: 6 }).text,
     });
-    const amount = document.totals.payable;
-    // The refund first takes off what is still owed for the sale, then money goes back.
-    const forgiven = Math.min(amount, debtOf(receipt).open);
+    const { forgiven, money, payments } = totalsOf(
+      receipt,
+      document.totals.payable
+    );
+    const accountId = accountOf(receipt);
+    if (givingBack === "kept" && accountId === null)
+      throw salonError(
+        "INVALID",
+        "Fişte kayıtlı biri seçili değil; parayı geri verin.",
+        "payments"
+      );
+    const given =
+      typeof givingBack !== "string"
+        ? givingBack
+        : givingBack === "as_paid" || givingBack === "kept" || money === 0
+          ? payments
+          : [{ method: givingBack, amount: money }];
+    if (total(given) !== money)
+      throw salonError(
+        "INVALID",
+        `Geri verilecek para ${formatMoney(money as Kurus)}; yazılanların toplamı bu olmalı.`,
+        "payments"
+      );
     const refundId = receipts.insert({
       document_id: document.id,
       client_id: receipt.client_id,
@@ -1184,17 +1343,27 @@ const createReceipts = (
       if (sold.session_use_id !== null) packages.giveBack(sold.session_use_id);
     }
     if (forgiven > 0) postDebt(receipt.id);
-    if (amount > forgiven)
-      receive(
-        "refund",
-        method,
-        amount - forgiven,
-        { type: SALON_RECORD_TYPES.receipt, id: refundId },
-        {
+    const source = { type: SALON_RECORD_TYPES.receipt, id: refundId };
+    const reference = document.number as string;
+    if (givingBack !== "kept")
+      for (const { amount, method } of given)
+        receive("refund", method, amount, source, {
           partyName: document.party?.name as string,
-          reference: document.number as string,
-        }
-      );
+          reference,
+        });
+    else if (money > 0) {
+      ledger.post({
+        accountId: accountId as AccountId,
+        kind: "return",
+        side: "credit",
+        amount: money as Kurus,
+        date: clock.today(),
+        sourceType: source.type,
+        sourceId: source.id,
+        reference,
+      });
+      ledger.settle(accountId as AccountId);
+    }
     hooks.events.emit({
       type: "salon.receipt.refunded",
       receiptId: receipt.id,
@@ -1284,9 +1453,18 @@ const createReceipts = (
     receipts.remove(receipt.id, receipt.version);
     removeDraft(document);
   });
+  const packageLines: Receipts["packageLines"] = (receipt, given) => {
+    const sold = new Map(
+      linesOf(receipt.id).map((line) => [line.source_id, line.id])
+    );
+    return given.map(({ packageLine, sessions }) => ({
+      line: sold.get(packageLine) as string,
+      quantity: sessions * 10_000,
+    }));
+  };
   hooks.events.on(
     "salon.package.refunded",
-    ({ packageId, lines: given, method, reason }) => {
+    ({ packageId, lines: given, givingBack, reason }) => {
       const receiptId = packages.receiptOf(packageId);
       if (receiptId === null)
         throw salonError(
@@ -1299,19 +1477,7 @@ const createReceipts = (
           "WRONG_STATUS",
           "Paketin fişi açık; önce ödemesini alın ya da satışı iptal edin."
         );
-      const sold = new Map(
-        linesOf(receiptId).map((line) => [line.source_id, line.id])
-      );
-      refund(
-        receipt,
-        given.map(({ packageLine, sessions }) => ({
-          line: sold.get(packageLine) as string,
-          quantity: sessions * 10_000,
-        })),
-        method,
-        reason,
-        true
-      );
+      refund(receipt, packageLines(receipt, given), givingBack, reason, true);
     }
   );
 
@@ -1329,6 +1495,7 @@ const createReceipts = (
     documentOf,
     packageOf,
     openFor,
+    undoSession,
     useSession,
     linesOf,
     movementsOf,
@@ -1342,9 +1509,12 @@ const createReceipts = (
     paymentsOf,
     receive,
     receipts,
+    packageLines,
     refund,
+    refundTotals,
     refundsOf,
     refundType: REFUND_SLIP,
+    setPerson,
     removeDraft,
     removeLine,
     renamed,
@@ -1356,5 +1526,5 @@ const createReceipts = (
   };
 };
 
-export type { LineRow, PayMethod, ReceiptRow, Receipts };
-export { createReceipts, PAY_METHODS };
+export type { GivingBack, LineRow, PayMethod, ReceiptRow, Receipts };
+export { createReceipts, givingBack, givingBackOf, PAY_METHODS };

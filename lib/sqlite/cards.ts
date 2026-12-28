@@ -176,11 +176,13 @@ const createCards = (world: SalonWorld, keeper: FormKeeper): Cards => {
       .get(product) as { name: string; content: number | null } | undefined;
     if (row === undefined)
       throw salonError("NOT_FOUND", "Ürün bulunamadı.", "materials");
+    const amount = `${formatQuantity(qty as never, 2)} ${row.content === null ? "adet" : contentUnit(row.name)}`;
     return {
       product,
       qty,
       name: row.name,
-      text: `${row.name} ${formatQuantity(qty as never, 2)} ${row.content === null ? "adet" : contentUnit(row.name)}`,
+      amount,
+      text: `${row.name} ${amount}`,
     };
   };
 

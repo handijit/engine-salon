@@ -27,6 +27,22 @@ const MENU_ITEMS = Object.freeze([
 
 type MenuItemId = (typeof MENU_ITEMS)[number];
 
+/** The figures the bottom bar can show, each of a list of the engine that opens with it. */
+const BAR_FIGURES = Object.freeze([
+  "appointments",
+  "income",
+  "receivable",
+] as const);
+
+type BarFigureId = (typeof BAR_FIGURES)[number];
+type BarFigure = { readonly id: BarFigureId; readonly label: string };
+
+const DEFAULT_BAR: readonly BarFigure[] = Object.freeze([
+  { id: "appointments", label: "Bugünkü randevu" },
+  { id: "income", label: "Bugünkü gelir" },
+  { id: "receivable", label: "Alacak" },
+]);
+
 /** What Bugün's main button does. */
 type PrimaryAction = "book" | "walkIn";
 
@@ -83,6 +99,8 @@ type SalonProgramSpec = {
   /** Default every part; a kind of business adds its own (`setup`). */
   readonly parts?: readonly ProgramPart[];
   readonly setup?: SalonSetup;
+  /** The bottom bar's figures, in order, by the names the program gives them. */
+  readonly bar?: readonly BarFigure[];
 };
 
 /** A program on the engine: the one object its three processes read. */
@@ -98,6 +116,7 @@ type SalonProgramDefinition = {
   readonly settings: Readonly<Record<string, JsonValue>>;
   readonly primary: PrimaryAction;
   readonly setup: SalonSetup | null;
+  readonly bar: readonly BarFigure[];
   /** The program as the business it was set up for; the options that change nothing are passed. */
   readonly as: (chosen: readonly string[]) => SalonProgramDefinition;
   readonly isModuleOn: (module: string) => boolean;
@@ -128,6 +147,7 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
     primary = "book",
     parts = PROGRAM_PARTS,
     setup,
+    bar = DEFAULT_BAR,
   } = spec;
   checkProfile(
     { menu, modules },
@@ -157,6 +177,10 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
     settings: Object.freeze({ ...SETTING_DEFAULTS, ...settings }),
     primary,
     setup: setup ?? null,
+    // Without the calendar there is no visit to count.
+    bar: bar.filter(
+      ({ id }) => id !== "appointments" || modules.includes("calendar")
+    ),
     as: (chosen: readonly string[]) => {
       const changes = (setup?.options ?? []).filter(({ value }) =>
         chosen.includes(value)
@@ -188,6 +212,8 @@ const defineSalonProgram = (spec: SalonProgramSpec): SalonProgramDefinition => {
 };
 
 export type {
+  BarFigure,
+  BarFigureId,
   MenuItemId,
   PrimaryAction,
   ProgramPart,
@@ -195,4 +221,4 @@ export type {
   SalonProgramSpec,
   SalonSetup,
 };
-export { defineSalonProgram, MENU_ITEMS };
+export { BAR_FIGURES, defineSalonProgram, MENU_ITEMS };

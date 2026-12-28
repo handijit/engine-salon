@@ -16,6 +16,10 @@ type PackageRow = {
   readonly sold_on: string;
   readonly expires_on: string | null;
   readonly amount: number;
+  /** What was paid of it and what is left; null of one that is given up. */
+  readonly paid: number | null;
+  readonly open: number | null;
+  readonly phone: string | null;
   readonly status: PackageStatus;
   readonly note: string | null;
 };
@@ -35,7 +39,8 @@ type DueInstallment = {
   readonly daysOverdue: number;
   readonly status: InstallmentStatus;
 };
-type InstallmentStatus = "planned" | "near" | "paid" | "late";
+/** `cancelled`: its package was given back before it was paid. */
+type InstallmentStatus = "planned" | "near" | "paid" | "late" | "cancelled";
 
 /** `packages.detail`. */
 type PackageDetail = {
@@ -73,6 +78,9 @@ type PackageDetail = {
   readonly sellerName: string | null;
   readonly receipt: string | null;
   readonly isUnpaid: boolean;
+  /** What is still owed for it. */
+  readonly debt: number;
+  readonly paid: number;
   readonly freezes: readonly {
     readonly id: string;
     readonly from: string;
@@ -104,6 +112,7 @@ const INSTALLMENT_BADGES: Readonly<Record<InstallmentStatus, Badge>> = {
   near: { label: "Vadesi yaklaşıyor", tone: "warning" },
   paid: { label: "Ödendi", tone: "success" },
   late: { label: "Gecikti", tone: "danger" },
+  cancelled: { label: "İptal", tone: "neutral" },
 };
 
 const isUsable = (status: PackageStatus): boolean =>

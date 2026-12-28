@@ -21,7 +21,8 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { METHOD_OF, useStaff } from "../kit";
+import { ClientField, METHOD_OF, useStaff } from "../kit";
+import type { Named } from "../kit";
 import type { ReceiptDetail } from "../receipt";
 import { MethodField } from "./deposit";
 
@@ -29,6 +30,8 @@ import { MethodField } from "./deposit";
 const METHODS: readonly PaymentMethod[] = ["card", "cash", "transfer"];
 /** The tip's choice for the day's shared pool. */
 const POOL = "pool";
+/** Said on purpose: nobody is named for the work, so nobody earns a share of it. */
+const UNKNOWN = "unknown";
 
 /** What cash is kept of the lines, once the change is given back. */
 const kept = (
@@ -57,7 +60,7 @@ const PayDialog = ({
   readonly onClose: () => void;
   readonly onPaid: () => void;
 }): ReactElement => {
-  const { call } = useEngine();
+  const { call, term, lower } = useEngine();
   const staff = useStaff();
   const { receipt, totals, heldDeposits } = detail;
   const [left, setLeft] = useState<ReadonlySet<string>>(new Set());
@@ -105,10 +108,25 @@ const PayDialog = ({
   const tipMethod = chosenTipMethod ?? lines[0]?.method ?? "cash";
   const [dueOn, setDueOn] = useState("");
   const [reason, setReason] = useState("");
+  /** Whom what is left is written for, on a receipt of nobody on the books. */
+  const [debtor, setDebtor] = useState<Named | null>(null);
+  /** Who did what no one was named for; asked, for their share would be lost silently. */
+  const [doers, setDoers] = useState<Readonly<Record<string, string>>>({});
+  const [isAsked, setAsked] = useState(false);
+  const unnamed =
+    staff.length === 0
+      ? []
+      : detail.lines.filter(
+          ({ kind, performer }) => kind === "service" && performer === null
+        );
   const save = useFormSave(["dueOn", "discountReason"]);
+  const ask = useAcceptQuestion();
   const balance = paymentBalance(due, lines, ["cash"]);
   const isNamed = receipt.client !== null;
   const isShort = balance.remaining > 0;
+  const needsDebtor = isShort && !isNamed;
+  const overDeposit =
+    used.reduce((sum, { amount }) => sum + amount, 0) - totals.payable;
   return (
     <WriteFormDialog
       isOpen
@@ -120,18 +138,11 @@ const PayDialog = ({
       error={save.error}
       {...(balance.excess > 0
         ? {
-  const ask = useAcceptQuestion();
             isSubmitDisabled: true,
             submitDisabledReason:
               "Alınan para fiş tutarından fazla; bahşişi ayrı yazın.",
           }
-        : isShort && !isNamed
-          ? {
-              isSubmitDisabled: true,
-              submitDisabledReason:
-                "Borç bırakmak için fişte kayıtlı biri seçili olmalı.",
-            }
-          : {})}
+        : {})}
       onSubmit={async () => {
         if (
           (needsDebtor && debtor === null) ||
@@ -205,6 +216,58 @@ const PayDialog = ({
             methods={METHODS}
           />
         </FormGridItem>
+        {overDeposit > 0 && (
+          <FormGridItem span={12}>
+            <ReadOnlyValue
+              label="Kapora fişten fazla"
+              value={`Artan ${formatMoney(overDeposit)} hesabında kalır; sonraki borcundan düşülür.`}
+            />
+          </FormGridItem>
+        )}
+        {unnamed.map((line) => (
+          <FormGridItem key={line.id} span={6}>
+            <Field
+              label={`Kim yaptı? · ${line.name}`}
+              isRequired
+              error={
+                isAsked && doers[line.id] === undefined
+                  ? "Yapanı seçin; bilinmiyorsa “Belli değil” deyin."
+                  : undefined
+              }
+            >
+              {({ id }) => (
+                <Select<string>
+                  id={id}
+                  label={`Kim yaptı? · ${line.name}`}
+                  options={[
+                    ...staff.map((person) => ({
+                      value: person.id,
+                      label: person.name,
+                    })),
+                    { value: UNKNOWN, label: "Belli değil" },
+                  ]}
+                  value={doers[line.id] ?? null}
+                  onChange={(doer) => setDoers({ ...doers, [line.id]: doer })}
+                />
+              )}
+            </Field>
+          </FormGridItem>
+        ))}
+        {needsDebtor && (
+          <FormGridItem span={12}>
+            <ClientField
+              label={`${formatMoney(balance.remaining)} hangi ${lower("client")} borcuna yazılsın?`}
+              value={debtor}
+              onChange={setDebtor}
+              error={
+                isAsked && debtor === null
+                  ? `${term("client")} seçin ya da tamamını alın.`
+                  : undefined
+              }
+              isRequired
+            />
+          </FormGridItem>
+        )}
         {isShort && plan !== null && (
           <FormGridItem span={12}>
             <ReadOnlyValue
@@ -213,7 +276,7 @@ const PayDialog = ({
             />
           </FormGridItem>
         )}
-        {isShort && isNamed && plan === null && (
+        {isShort && plan === null && (
           <FormGridItem span={6}>
             <Field
               label="Kalanın ödeme tarihi"

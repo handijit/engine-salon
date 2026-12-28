@@ -35,7 +35,8 @@ const packages = (term: Term, today: () => string): ReportDefinition => ({
           date(k.expires_on, z.extended || ' days') AS ends_on
         FROM salon_package k JOIN stood z ON z.package_id = k.id WHERE k.deleted_at IS NULL)
       SELECT k.id AS id, k.sold_on AS date, k.package_no AS number, c.name AS client_name,
-        c.name_sort AS name_sort, k.name AS name, k.used AS used, k.remaining AS remaining,
+        c.name_sort AS name_sort, k.name AS name, k.used AS used,
+        CASE WHEN k.is_closed THEN 0 ELSE k.remaining END AS remaining,
         k.ends_on AS expires_on,
         CASE WHEN k.is_closed THEN CASE k.status WHEN 'refunded' THEN 'İade edildi' ELSE 'İptal' END
           WHEN k.remaining = 0 THEN 'Bitti'
