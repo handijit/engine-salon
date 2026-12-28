@@ -26,6 +26,7 @@ import {
   ChipGroup,
   DataTable,
   Field,
+  ConfirmDialog,
   formatMoney,
   toast,
   UISize,
@@ -35,6 +36,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { closedColumns } from "../cells";
+import { act } from "../kit";
 import type { Route } from "../routes";
 
 /** The day as `treasury.session.read` answers it: a blocker names what opens it. */
@@ -162,7 +164,8 @@ const DayEndWizard = (): ReactElement => {
           },
           // Asking for the till opens its day.
           open: () => Promise.resolve(),
-          close: (counts) => call("treasury.session.close", { counts }),
+          close: (counts, yes) =>
+            call("treasury.session.close", { counts, ...yes }),
           print: (sessions) =>
             sessions.length === 1
               ? print({ output: "cash-close", record: sessions[0] as string })
@@ -227,6 +230,7 @@ const DayEndsPage = (): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
   const [search, setSearch] = useState("");
+  const [reopened, setReopened] = useState<CashSession | null>(null);
   const list = useLoad(
     () => readAll<CashSession>(call, "treasury.session.list"),
     []
@@ -235,67 +239,102 @@ const DayEndsPage = (): ReactElement => {
     (row) =>
       row.closingDate !== null && formatDay(row.closingDate).includes(search)
   );
+  // Only the last day counted can be opened again; the newest stands first.
+  const [last] = search === "" ? closed : [];
   return (
-    <ListPage
-      title="Geçmiş gün sonları"
-      primaryAction={{
-        label: "Gün sonu yap",
-        isWrite: true,
-        onClick: () => navigation.navigate({ view: "day-end" }),
-      }}
-      search={{
-        value: search,
-        onChange: setSearch,
-        placeholder: "Tarih (21.12.2026)",
-      }}
-      footer={{
-        count: `${String(closed.length)} kayıt`,
-        hint: "Satıra tıklayınca gün sonu tutanağı açılır",
-      }}
-      isLoading={list.isLoading}
-      error={list.error}
-      onRetry={list.reload}
-      isEmpty={closed.length === 0}
-      isFiltered={search !== ""}
-      onClearFilter={() => setSearch("")}
-      empty={{ title: "Henüz kapanmış gün yok." }}
-      testId="day-ends"
-    >
-      <DataTable<CashSession>
-        label="Geçmiş gün sonları"
-        rows={closed}
-        getRowKey={(row) => row.id}
-        onRowActivate={(row) => print({ output: "cash-close", record: row.id })}
-        columns={closedColumns<CashSession>("final", [
-          {
-            key: "day",
-            label: "Gün",
-            isAlwaysVisible: true,
-            render: (row) => formatDay(row.closingDate as string),
-          },
-          {
-            key: "expected",
-            label: "Kasada olması gereken",
-            isMoney: true,
-            render: (row) => formatMoney(row.expected ?? 0),
-          },
-          {
-            key: "counted",
-            label: "Sayılan",
-            isMoney: true,
-            render: (row) => formatMoney(row.counted ?? 0),
-          },
-          {
-            key: "difference",
-            label: "Fark",
-            // Words, not an amount: "Fark yok", "Eksik 5,00 TL".
-            isNumeric: true,
-            render: (row) => formatCashDifference(row.difference ?? 0),
-          },
-          { key: "note", label: "Not", render: (row) => row.note ?? "–" },
-        ])}
-      />
-    </ListPage>
+    <>
+      <ListPage
+        title="Geçmiş gün sonları"
+        primaryAction={{
+          label: "Gün sonu yap",
+          isWrite: true,
+          onClick: () => navigation.navigate({ view: "day-end" }),
+        }}
+        {...(last === undefined
+          ? {}
+          : {
+              secondaryActions: [
+                {
+                  label: "Son gün sonunu geri al",
+                  isWrite: true,
+                  onClick: () => setReopened(last),
+                },
+              ],
+            })}
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Tarih (21.12.2026)",
+        }}
+        footer={{
+          count: `${String(closed.length)} kayıt`,
+          hint: "Satıra tıklayınca gün sonu tutanağı açılır",
+        }}
+        isLoading={list.isLoading}
+        error={list.error}
+        onRetry={list.reload}
+        isEmpty={closed.length === 0}
+        isFiltered={search !== ""}
+        onClearFilter={() => setSearch("")}
+        empty={{ title: "Henüz kapanmış gün yok." }}
+        testId="day-ends"
+      >
+        <DataTable<CashSession>
+          label="Geçmiş gün sonları"
+          rows={closed}
+          getRowKey={(row) => row.id}
+          onRowActivate={(row) =>
+            print({ output: "cash-close", record: row.id })
+          }
+          columns={closedColumns<CashSession>("final", [
+            {
+              key: "day",
+              label: "Gün",
+              isAlwaysVisible: true,
+              render: (row) => formatDay(row.closingDate as string),
+            },
+            {
+              key: "expected",
+              label: "Kasada olması gereken",
+              isMoney: true,
+              render: (row) => formatMoney(row.expected ?? 0),
+            },
+            {
+              key: "counted",
+              label: "Sayılan",
+              isMoney: true,
+              render: (row) => formatMoney(row.counted ?? 0),
+            },
+            {
+              key: "difference",
+              label: "Fark",
+              // Words, not an amount: "Fark yok", "Eksik 5,00 TL".
+              isNumeric: true,
+              render: (row) => formatCashDifference(row.difference ?? 0),
+            },
+            { key: "note", label: "Not", render: (row) => row.note ?? "" },
+          ])}
+        />
+      </ListPage>
+      {reopened === null ? null : (
+        <ConfirmDialog
+          isOpen
+          variant="neutral"
+          title={`${formatDay(reopened.closingDate as string)} gün sonu geri alınsın mı?`}
+          description="Kasa o günden devam eder, sayım farkı silinir. Bitince kasayı yeniden sayıp gün sonu yapın."
+          confirmLabel="Gün sonunu geri al"
+          onClose={() => setReopened(null)}
+          onConfirm={async () => {
+            const isDone = await act(() =>
+              call("treasury.session.reopen", { session: reopened.id })
+            );
+            setReopened(null);
+            if (isDone) toast.success("Gün sonu geri alındı.");
+            list.reload();
+          }}
+        />
+      )}
+    </>
   );
 };
 

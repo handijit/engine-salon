@@ -349,3 +349,16 @@ describe("two clients made one", () => {
     });
   });
 });
+
+it("asks before a second card is opened under the same name and number", () => {
+  const salon = openSalon();
+  const card = { name: "Hasan Yıldız", phone: "0533 111 22 33" };
+  salon.add("party.client", card);
+  const again = { name: "HASAN YILDIZ", phone: "05331112233" };
+  expect(() => salon.call("party.client:save", again)).toThrow("zaten kayıtlı");
+  expect(salon.list("party.client").total).toBe(1);
+  salon.call("party.client:save", { ...again, accept: ["same_person"] });
+  expect(salon.list("party.client").total).toBe(2);
+  // One number serves a family: another name is not asked about.
+  salon.add("party.client", { ...card, name: "Elif Yıldız" });
+});

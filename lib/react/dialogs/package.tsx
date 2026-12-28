@@ -1,7 +1,10 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import { addDays } from "@handijitcom/date";
 import {
   DateField,
@@ -188,7 +191,7 @@ const RefundPackageDialog = ({
   onDone,
 }: PackageDialogProps): ReactElement => {
   const { call } = useEngine();
-  const [method, setMethod] = useState<PaymentMethod>("cash");
+  const ask = useAcceptQuestion();
   const [reason, setReason] = useState("");
   const save = useFormSave(["reason"]);
   const back = detail.lines.reduce((sum, line) => sum + line.back, 0);
@@ -202,12 +205,22 @@ const RefundPackageDialog = ({
       isDirty={reason !== ""}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("packages.refund", {
-            package: detail.package.id,
-            method: METHOD_OF[method],
-            reason,
-          })
+        const givingBack = money.input();
+        if (givingBack === null) return;
+        const input = { package: detail.package.id, ...givingBack, reason };
+        let isGiven = false;
+        await save.run(async () => {
+          await ask(async (yes) => {
+            await call("packages.refund", { ...input, ...yes });
+            isGiven = true;
+          });
+        });
+        if (!isGiven) return;
+        const { money: back = 0 } = totals.data ?? {};
+        toast.success(
+          back > 0 && !("keep" in givingBack)
+            ? `Paket iade edildi; ${formatMoney(back)} geri verildi.`
+            : "Paket iade edildi."
         );
         if (!isDone) return;
         toast.success("Paket iade edildi.");

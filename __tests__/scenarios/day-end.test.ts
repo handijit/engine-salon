@@ -116,3 +116,38 @@ it("gives the rest back once a refund took the whole debt off", () => {
   expect(read(salon).summary.expected).toBe(0);
   expect(close(salon)).toMatchObject([{ difference: 0 }]);
 });
+
+it("takes the last day's end back: the day goes on, and its next closing has a paper of its own", () => {
+  const salon = openSalon();
+  const cut = salon.service("Saç kesimi", 400);
+  const sold = (name: string): void =>
+    void pay(salon, salon.receipt(name, [cut]), "cash", 400);
+  sold("Veli");
+  const { summary } = read(salon);
+  const session = summary.session.id;
+  const paper = (): string =>
+    salon.call<{ html: string }>("outputs.render", {
+      output: "cash-close",
+      record: session,
+    }).html;
+  salon.call("treasury.session.close", {
+    counts: [{ sessionId: session, counted: tl(350), note: "Yanlış saydım" }],
+  });
+  expect(paper()).toContain("Yanlış saydım");
+  sold("Can");
+  salon.call("treasury.session.reopen", { session });
+  expect(read(salon).summary).toMatchObject({
+    session: { id: session },
+    expected: tl(800),
+  });
+  expect(close(salon)).toMatchObject([{ difference: 0 }]);
+  expect(paper()).not.toContain("Yanlış saydım");
+  expect(paper()).toContain("800,00");
+  // Still the day's lock for everybody else, and an older day stays closed.
+  salon.days(1);
+  sold("Ece");
+  close(salon);
+  expect(salon.refusal("treasury.session.reopen", { session })).toBe(
+    "WRONG_STATUS"
+  );
+});

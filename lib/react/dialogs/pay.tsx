@@ -1,5 +1,9 @@
 import { formatDay, paymentBalance, todayIso } from "@handijitcom/app-kit";
-import { PaymentLines, WriteFormDialog } from "@handijitcom/app-kit/react";
+import {
+  PaymentLines,
+  WriteFormDialog,
+  useAcceptQuestion,
+} from "@handijitcom/app-kit/react";
 import type { PaymentMethod, PaymentRow } from "@handijitcom/app-kit/react";
 import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import {
@@ -116,6 +120,7 @@ const PayDialog = ({
       error={save.error}
       {...(balance.excess > 0
         ? {
+  const ask = useAcceptQuestion();
             isSubmitDisabled: true,
             submitDisabledReason:
               "Alınan para fiş tutarından fazla; bahşişi ayrı yazın.",

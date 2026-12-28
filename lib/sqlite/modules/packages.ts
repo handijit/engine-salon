@@ -544,16 +544,15 @@ const packagesModule = (
               "WRONG_STATUS",
               "Paketin bütün seansları kullanılmış; iade edilecek seans yok."
             );
-          hooks.events.emit({
-            type: "salon.package.refunded",
-            packageId,
-            lines: lines.map(({ id: packageLine, left }) => ({
-              packageLine,
-              sessions: left,
-            })),
-            method,
-            reason: why,
-          });
+          services.answering(back.accept, () =>
+            hooks.events.emit({
+              type: "salon.package.refunded",
+              packageId,
+              lines,
+              givingBack: givingBackOf(back),
+              reason: back.reason,
+            })
+          );
           packages.close(packageId, "refunded");
           return record.get(packageId);
         },

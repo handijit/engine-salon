@@ -29,6 +29,7 @@ import type { Discount } from "@handijitcom/engine-salon";
 import type { ClientAccount } from "./account";
 import type { Appointments } from "./appointments";
 import { sessionPrice } from "./packages";
+import { accept, kurus } from "./input";
 import type { Packages } from "./packages";
 import { SALON_TABLE } from "./schema";
 import { refreshStats } from "./stats";
@@ -102,6 +103,47 @@ type Paying = {
 };
 
 /** The share of the full price a receipt may lose without a reason (pct2). */
+type Payment = { readonly method: PayMethod; readonly amount: number };
+
+/** How a refund's money goes back: these ways, one way, the ways it came in, or kept on account. */
+type GivingBack = readonly Payment[] | PayMethod | "as_paid" | "kept";
+
+/** The input of a refund that says how its money goes back; nothing said: the ways it came in. */
+const givingBack = {
+  method: z.enum(PAY_METHODS).optional(),
+  payments: z
+    .array(z.object({ method: z.enum(PAY_METHODS), amount: kurus }))
+    .max(20)
+    .optional(),
+  /** Hesabında kalsın: the money stays the client's, for their next debt. */
+  keep: z.boolean().default(false),
+  reason: z.string().trim().max(300).default(""),
+  accept,
+};
+const givingBackOf = ({
+  keep,
+  method,
+  payments,
+}: {
+  readonly keep: boolean;
+  readonly method?: PayMethod | undefined;
+  readonly payments?: readonly Payment[] | undefined;
+}): GivingBack => (keep ? "kept" : (payments ?? method ?? "as_paid"));
+
+/** What a refund comes to: of the debt first, and the money the customer is to be given. */
+type RefundTotals = {
+  readonly amount: number;
+  readonly forgiven: number;
+  readonly money: number;
+  /** The money by the ways it came in. */
+  readonly payments: readonly Payment[];
+};
+
+type RefundLines = readonly {
+  readonly line: string;
+  readonly quantity: number;
+}[];
+
 
 /** A stored line as a draft takes it back. */
 const lineInput = (line: DocumentLine): LineInput => ({
@@ -1035,6 +1077,7 @@ const createReceipts = (
     let left = applied;
     for (const deposit of held) {
       const used = Math.min(left, deposit["amount"] as number);
+      accept: services.answered(),
       left -= used;
       if (used === 0) continue;
       deposits.update(deposit["id"] as string, deposit["version"] as number, {

@@ -443,8 +443,18 @@ Object.assign(STEPS, {
   giveBack: (world, [which = 0]) =>
     ask(world, "packages.refund", {
       package: packageOf(world, which),
-      method: "cash",
-      reason: "Deneme",
+      ...(how > 0.6 ? { keep: true } : how > 0.3 ? {} : { method: "cash" }),
+    }),
+  undoSession: (world, [which = 0]) =>
+    ask(world, "packages.session.undo", {
+      use:
+        pick(
+          all<{ id: string }>(
+            world,
+            "SELECT id FROM salon_session_use WHERE reversed_by IS NULL ORDER BY id"
+          ),
+          which
+        )?.id ?? "x",
     }),
   book: (world, [who = 0, what = 0, staff = 0, hour = 0]) =>
     ask(world, "calendar.appointment.book", {

@@ -34,8 +34,17 @@ import { needClient } from "../client-row";
 
 import type { ClientAccount } from "../account";
 import type { SessionBlocker } from "../hooks";
-import { day, id, kurus, nothing, reason } from "../input";
-import { PAY_METHODS } from "../receipts";
+import { throughDayLock } from "../day-lock";
+import {
+  accept,
+  day,
+  id,
+  kurus,
+  nothing,
+  optionalReason,
+  reason,
+} from "../input";
+import { givingBack, givingBackOf, PAY_METHODS } from "../receipts";
 import type { LineRow, ReceiptRow, Receipts } from "../receipts";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { Appointments } from "../appointments";
@@ -730,7 +739,12 @@ const billingModule = (
           discountReason: reason.nullable().default(null),
         }),
         write: true,
-        run: ({ receipt, ...paying }) => {
+        run: ({ accept: answers, receipt, client, performers, ...paying }) => {
+          const shortage = materials.shortage(receipt);
+          if (shortage !== null && !answers.includes("over_stock"))
+            throw salonError("BLOCKED", shortage, undefined, {
+              accept: "over_stock",
+            });
           if (paying.dueOn !== null && paying.dueOn < clock.today())
             throw salonError(
               "INVALID",
@@ -751,15 +765,22 @@ const billingModule = (
           reason,
         }),
         write: true,
-        run: ({ receipt, lines, method: how, reason: why }) => ({
-          id: receipts.refund(receipts.needClosed(receipt), lines, how, why),
+        run: ({ receipt, lines, ...back }) => ({
+          id: services.answering(back.accept, () =>
+            receipts.refund(
+              receipts.needClosed(receipt),
+              lines,
+              givingBackOf(back),
+              back.reason
+            )
+          ),
         }),
       }),
 
       "billing.collect": operation({
-        input: z.object({ client: id, amount: kurus, method }),
+        input: z.object({ client: id, amount: kurus, method, accept }),
         write: true,
-        run: ({ client, amount, method: how }) => {
+        run: ({ accept: answers, client, amount, method: how }) => {
           const { cash } = party.ledger.collect({
             accountId: clientOf(client)["account_id"] as never,
             date: clock.today(),
@@ -852,6 +873,14 @@ const billingModule = (
           return { deposit: depositId, ...collected(movement.id) };
         },
       }),
+          /** Whom what is left is written for, when the receipt names nobody on the books. */
+          client: id.nullable().default(null),
+          /** Who did the services nobody was named for. */
+          performers: z
+            .array(z.object({ line: id, performer: id }))
+            .max(200)
+            .default([]),
+          accept,
       "billing.deposit.forfeit": operation({
         input: z.object({ deposit: id, reason }),
         write: true,
@@ -897,6 +926,7 @@ const billingModule = (
           freeOfInvoice(receipt);
           // What was given back before the invoice is not invoiced.
           const lines = documents
+            accept: answers,
             .remaining(receipt.document_id, receipts.refundType)
             .flatMap((line) =>
               line.remaining === null || line.remaining === 0
@@ -1160,7 +1190,7 @@ const billingModule = (
             .min(1),
         }),
         write: true,
-        run: ({ counts }) => {
+        run: ({ accept: answers, counts }) => {
           const [blocker] = blockersOf(clock.today());
           if (blocker !== undefined) throw salonError("BLOCKED", blocker.text);
           const closed = treasury.closeSessions(
@@ -1189,3 +1219,5 @@ const billingModule = (
 };
 
 export { billingModule };
+          accept,
+              accept: answers,

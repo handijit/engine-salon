@@ -1,4 +1,4 @@
-import { CollectDialog } from "@handijitcom/app-kit/react";
+import { CollectDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import { formatMoney, toast } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -26,12 +26,16 @@ const CollectFor = ({
       onClose={onClose}
       suggested={suggested}
       title={`Tahsil et · ${client.name}`}
+  const ask = useAcceptQuestion();
       onCollect={async ({ amount, method }) => {
-        const { id } = await call<{ id: string }>("billing.collect", {
-          client: client.id,
-          amount,
-          method: METHOD_OF[method],
-        });
+        const input = { client: client.id, amount, method: METHOD_OF[method] };
+        const taken = await ask((yes) =>
+          call<{ id: string }>("billing.collect", {
+            ...input,
+            ...yes,
+          })
+        );
+        if (taken === null) return;
         toast.success(`${formatMoney(amount)} tahsil edildi.`, {
           action: {
             label: "Makbuzu yazdır",

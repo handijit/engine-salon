@@ -108,6 +108,12 @@ type SalonServices = {
   readonly party: PartyStore;
   /** What waits for a client follows their card. */
   readonly cards: CardFollow;
+  /** Runs a write whose money the user already said yes to; what it posts reads `answered`. */
+  readonly answering: <Result>(
+    accept: readonly string[],
+    run: () => Result
+  ) => Result;
+  readonly answered: () => readonly string[];
   readonly treasury: TreasuryService;
   readonly billingSchedule: BillingScheduleService;
   readonly documents: CommercialDocumentService;
@@ -431,6 +437,16 @@ const createServices = (
       contactOf,
       company: () => readCompany(data),
       eInvoice: true,
+    answering: (accept, run) => {
+      const before = answers;
+      answers = accept;
+      try {
+        return run();
+      } finally {
+        answers = before;
+      }
+    },
+    answered: () => answers,
       customer: { name: words.client, of: words.clientOf },
     }),
     followups,

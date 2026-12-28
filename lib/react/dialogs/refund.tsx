@@ -1,6 +1,9 @@
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
-import type { PaymentMethod } from "@handijitcom/app-kit/react";
-import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
+import { WriteFormDialog, useAcceptQuestion } from "@handijitcom/app-kit/react";
+import {
+  useEngine,
+  useFormSave,
+  useLoad,
+} from "@handijitcom/app-kit/program-react";
 import {
   Field,
   FormGrid,
@@ -28,6 +31,7 @@ const RefundDialog = ({
   readonly onRefunded: (id: string) => void;
 }): ReactElement => {
   const { call } = useEngine();
+  const ask = useAcceptQuestion();
   const lines = detail.lines.filter((line) => line.left > 0);
   const [back, setBack] = useState<Readonly<Record<string, number | null>>>(
     lines.length === 1
@@ -60,8 +64,11 @@ const RefundDialog = ({
             }),
             method: METHOD_OF[method],
             reason,
-          });
-          onRefunded(id);
+          };
+          const given = await ask((yes) =>
+            call<{ id: string }>("billing.refund", { ...input, ...yes })
+          );
+          if (given !== null) onRefunded(given.id);
         });
       }}
       size="standard"
