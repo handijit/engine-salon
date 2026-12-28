@@ -285,7 +285,7 @@ scenario(
     await button(dialog(page), "Ödemeyi al").click();
     await button(page, "Fatura kes").click();
     await said(page, "Fatura kesildi.");
-    await said(page, /EFT2026/);
+    await said(page, new RegExp(`EFT${inDays(0).slice(0, 4)}`));
     await said(page, "Müşteri kartında adresin ilçesini ve ilini yazın.");
     await menu(page, "Müşteriler");
     await openRow(page, /Selin Arslan.*0536/);

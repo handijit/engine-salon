@@ -7,7 +7,16 @@ import { writeXlsx } from "@handijitcom/data/sheet";
 import { qaFolder } from "@handijitcom/qa";
 import { expect } from "@playwright/test";
 
-import { answerDialogs, button, menu, said, settings, tab } from "./drive";
+import {
+  answerDialogs,
+  button,
+  inDays,
+  menu,
+  said,
+  settings,
+  tab,
+  written,
+} from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 type Kind = {
@@ -62,7 +71,13 @@ const KINDS: readonly Kind[] = [
   {
     name: "Paketler",
     header: ["Müşteri", "Paket adı", "Hizmet", "Kalan seans", "Son kullanma"],
-    row: ["Fatma Şahin", "Eski manikür paketi", "Manikür", "3", "01.06.2027"],
+    row: [
+      "Fatma Şahin",
+      "Eski manikür paketi",
+      "Manikür",
+      "3",
+      written(inDays(150)),
+    ],
     at: ["Paketler"],
     seen: "Eski manikür paketi",
   },
