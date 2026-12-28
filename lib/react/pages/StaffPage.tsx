@@ -724,6 +724,7 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
           {
             key: "note",
             label: "Not",
+            isWrapped: true,
             edit: textCell<Absence>({
               canEdit: () => canWrite,
               maxLength: 200,

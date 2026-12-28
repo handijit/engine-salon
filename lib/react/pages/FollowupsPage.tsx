@@ -468,6 +468,7 @@ const FollowupsPage = ({
                     {
                       key: "note",
                       label: "Not",
+                      isWrapped: true,
                       readOnly: "log" as const,
                       render: (row: FollowupRow) => row.note || "",
                     },

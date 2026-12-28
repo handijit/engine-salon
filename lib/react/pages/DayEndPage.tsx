@@ -312,7 +312,12 @@ const DayEndsPage = (): ReactElement => {
               isNumeric: true,
               render: (row) => formatCashDifference(row.difference ?? 0),
             },
-            { key: "note", label: "Not", render: (row) => row.note ?? "" },
+            {
+              key: "note",
+              label: "Not",
+              isWrapped: true,
+              render: (row) => row.note ?? "",
+            },
           ])}
         />
       </ListPage>

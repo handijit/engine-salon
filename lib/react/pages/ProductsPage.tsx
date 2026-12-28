@@ -389,7 +389,12 @@ const ProductsPage = ({
                 isNumeric: true,
                 render: (row) => `${String(row.lines)} çeşit`,
               },
-              { key: "note", label: "Not", render: (row) => row.note || "" },
+              {
+                key: "note",
+                label: "Not",
+                isWrapped: true,
+                render: (row) => row.note || "",
+              },
               {
                 key: "state",
                 label: "Durum",
