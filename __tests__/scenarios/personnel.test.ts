@@ -574,6 +574,47 @@ describe("the commission of a month (S05)", () => {
   });
 });
 
+it("asks before the prim of a month is paid from a till that holds less, and pays it on a yes", () => {
+  const salon = openSalon();
+  const usta = salon.employee("Usta");
+  rule(salon, { employee: usta.id });
+  const sold = salon.receipt("Kapıdan", [
+    salon.service("Keratin", 1000),
+    { performer: usta.id },
+  ]);
+  // Paid to the bank: the till stays empty.
+  salon.pay(sold, 0, {
+    payments: [{ method: "wire_transfer", amount: tl(1000) }],
+  });
+  const month = compute(salon, "2026-12");
+  expect(paidOf(month, usta)).toBe(tl(200));
+  salon.call("commission.period.approve", versionOf(month.period));
+  const pay = {
+    staff: usta.id,
+    kind: "salary_payment",
+    amount: tl(200),
+    date: "2026-12-22",
+    method: "cash",
+  };
+  const till = (): unknown =>
+    salon.call<{ tills: { summary: { expected: number } }[] }>(
+      "treasury.session.read"
+    ).tills[0]?.summary.expected;
+  expect(salon.answer("personnel.payment.record", pay)).toMatchObject({
+    ok: false,
+    details: { accept: "insufficient_balance" },
+  });
+  // Nothing was written before the answer.
+  expect(left(salon, usta)).toBe(tl(200));
+  expect(till()).toBe(0);
+  salon.call("personnel.payment.record", {
+    ...pay,
+    accept: ["insufficient_balance"],
+  });
+  expect(left(salon, usta)).toBe(0);
+  expect(till()).toBe(-tl(200));
+});
+
 it("a statement of two days has those days only, after what was left before them", () => {
   const salon = openSalon();
   const usta = salon.employee("Usta");
