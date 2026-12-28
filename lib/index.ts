@@ -69,5 +69,3 @@ export * from "./shared/records/party";
 export * from "./shared/records/staff";
 export { reportGroups, salonReports } from "./shared/reports";
 export { ENGINE_TERMS } from "./shared/terms";
-export type { Discount } from "./shared/discount";
-export { discountName, discountText, parseDiscount } from "./shared/discount";

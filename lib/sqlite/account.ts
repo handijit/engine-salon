@@ -116,6 +116,17 @@ const createClientAccount = ({
       ? ""
       : ` · ${program.term("invoice")} ${invoice.number}`;
   };
+  /** What a receipt was cut for: "Kesim, Fön". */
+  const workIn = (receiptId: string): string => {
+    const { names } = data.db
+      .prepare(
+        `SELECT json_group_array(n.description) AS names FROM (SELECT l.description
+          FROM salon_receipt r CROSS JOIN commercialdocument_line l ON l.document_id = r.document_id
+          WHERE r.id = ? ORDER BY l.position) n`
+      )
+      .get(receiptId) as { names: string };
+    return workText(names);
+  };
   const receiptAs =
     (words: string): StatementSource =>
     (documentId, row) => ({
@@ -123,17 +134,25 @@ const createClientAccount = ({
       documentId,
       number: row.documentLabel,
       label: `${words} ${row.documentLabel}${invoiced(documentId)}`,
+      type: words,
+      description: `${workIn(documentId)}${invoiced(documentId)}`.replace(
+        /^ · /u,
+        ""
+      ),
     });
   /** A payment by how it was made, which its number does not say. */
   const paid: StatementSource = (documentId, row) => {
     const { method } = data.db
       .prepare("SELECT method FROM treasury_movement WHERE id = ?")
       .get(documentId) as { method: string };
+    const how = TREASURY_TEXTS.methods[method as "cash"];
     return {
       document: "collection",
       documentId,
       number: row.documentLabel,
-      label: `Tahsilat · ${TREASURY_TEXTS.methods[method as "cash"]} ${row.documentLabel}`,
+      label: `Tahsilat · ${how} ${row.documentLabel}`,
+      type: "Tahsilat",
+      description: how,
     };
   };
   // What a deposit was used for: the receipt it paid, or itself when it was forfeited.
@@ -142,6 +161,7 @@ const createClientAccount = ({
     documentId,
     number: row.documentLabel,
     label: row.documentLabel,
+    type: "Kapora",
   });
   /** A row that opens the refund's own receipt, or the payment. */
   const named =
@@ -151,6 +171,7 @@ const createClientAccount = ({
       documentId,
       number: row.documentLabel,
       label: `${words} ${row.documentLabel}`.trim(),
+      type: words,
     });
   /** A debt written by hand goes by what was written of it, and opens its window. */
   const handWritten: StatementSource = (documentId, { id }) => {
@@ -162,6 +183,8 @@ const createClientAccount = ({
       documentId,
       number: "",
       label: chargeName(description),
+      type: "Borç",
+      description,
     };
   };
   const sources = new Map([

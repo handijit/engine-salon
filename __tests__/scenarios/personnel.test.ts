@@ -119,10 +119,10 @@ describe("a person's account (S06)", () => {
         call<{ html: string }>("outputs.render", {
           output: "staff-statement",
           record: usta.id,
-          params: { month: "2027-01" },
+          params: { from: "2027-01-01", to: "2027-01-31" },
         }).html
       )
-    ).toContain("Ocak 2027");
+    ).toMatch(/01\.01\.2027.*31\.01\.2027/u);
     expect(
       salon.refusal("outputs.render", {
         output: "staff-statement",
@@ -572,4 +572,37 @@ describe("the commission of a month (S05)", () => {
       ok: false,
     });
   });
+});
+
+it("a statement of two days has those days only, after what was left before them", () => {
+  const salon = openSalon();
+  const usta = salon.employee("Usta");
+  const paid = (date: string, amount: number): void => {
+    salon.call("personnel.payment.record", {
+      staff: usta.id,
+      kind: "advance",
+      amount: tl(amount),
+      date,
+      method: "transfer",
+      accept: ["insufficient_balance"],
+    });
+  };
+  paid("2026-12-20", 100);
+  paid("2026-12-21", 250);
+  paid("2026-12-22", 400);
+  const printed = (params: object) =>
+    salon.call<{ html: string; fileName: { detail: string } }>(
+      "outputs.render",
+      { output: "staff-statement", record: usta.id, params }
+    );
+  const day = printed({ from: "2026-12-21", to: "2026-12-21" });
+  const words = salon.text(day.html);
+  expect(words).toMatch(/Devreden[^0-9]*100,00/u);
+  expect(words).toContain("250,00");
+  expect(words).not.toContain("400,00");
+  expect(words).not.toContain("20.12.2026");
+  expect(day.fileName.detail).toBe("2026-12-21-2026-12-21");
+  const whole = salon.text(printed({ from: null, to: null }).html);
+  for (const amount of ["100,00", "250,00", "400,00"])
+    expect(whole).toContain(amount);
 });

@@ -1,13 +1,12 @@
-import { ProgramRefusalError } from "@handijitcom/app-kit";
+import { discountText, ProgramRefusalError } from "@handijitcom/app-kit";
 import { sayError, useEngine } from "@handijitcom/app-kit/program-react";
 import { useReadOnly } from "@handijitcom/app-kit/react";
 import { formatMoney, RecordLink } from "@handijitcom/ui";
 import type { DataTableCellEdit, DataTableColumn } from "@handijitcom/ui";
-import { selectCell, textCell } from "@handijitcom/ui/table-cells";
+import { selectCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 
-import { discountText, parseDiscount } from "@handijitcom/engine-salon";
-import type { Discount } from "@handijitcom/engine-salon";
+import type { ReceiptListRow } from "./kit";
 
 // What the engine's tables share about their cells (TASARIM section 6, "Hücre yerinde düzenlenir").
 
@@ -55,32 +54,10 @@ const saveCell = async (
   }
 };
 
-/** A discount off the whole of a row's document, typed in place: "250" or "%10". */
-const discountCell = <Row,>({
-  value,
-  onSave,
-  canEdit,
-}: {
-  readonly value: (row: Row) => Discount | null;
-  readonly onSave: (
-    row: Row,
-    discount: Discount | null
-  ) => Promise<string | null>;
-  readonly canEdit: (row: Row) => boolean;
-}): DataTableCellEdit<Row> =>
-  textCell<Row>({
-    canEdit,
-    value: (row) => discountText(value(row)),
-    onSave: (row, text) => {
-      const read = parseDiscount(text);
-      return "error" in read ? read.error : onSave(row, read.value);
-    },
-  });
-
 /** What a list says of a discount: what came off, with its share where one was said. */
 const discountSaid = (
   amount: number,
-  { discount_rate: rate }: { readonly discount_rate: number | null }
+  { discount_rate: rate }: Pick<ReceiptListRow, "discount_rate">
 ): string =>
   amount === 0
     ? ""
@@ -135,7 +112,6 @@ const peopleOptions = (
 
 export {
   closedColumns,
-  discountCell,
   discountSaid,
   moneyText,
   owedText,

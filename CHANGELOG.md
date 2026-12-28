@@ -6,6 +6,59 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+What somebody who knows no computers gets wrong at the till: it is asked about, said, or put right in its place.
+
+### Added
+
+- `dashboard.bar` and the program's `bar`: the bottom bar's figures (visits and income of the day, what is owed), each the
+  total of the list it opens.
+- The tab "Bütün fişler" on Kasa.
+- What is given back asks where the money goes, "Geri verdim" or "Hesabında kalsın", for a refund, a package given up and
+  a cancelled sale; an appointment cancelled with a deposit asks the same of it, or "İade edilmez". None is chosen beforehand.
+- A session written off a package by mistake is taken back on the package's page.
+- Who did or sold a line of a closed receipt is put right on the receipt; the commission follows, in the month it is still open in.
+- Collecting, paying and selling a package say what is left before they are saved.
+- What is unusual is a question, answered by pressing again (`details.accept`, sent back as `accept`): more collected than
+  is owed, a refund the till does not hold, a count 1.000 lira or more off, more of a product than the stock has (once its
+  stock was entered).
+- "Son gün sonunu geri al" on "Geçmiş gün sonları" (`treasury.session.reopen`); closed again, the day has a paper of its
+  own.
+- An approved month's prim is opened again until it is paid, and says what was done after its approval
+  (domain-commission 1.7).
+- The company's bank accounts (Ayarlar › Firma, engine-kit 2.30) are printed on what asks for money: the contracts and what is left of a package.
+- A new card with the name and number of one already there is a question (`same_person`), not a second card.
+- Every output names its file: whose it is, what it is, and which one or which days (doc-template 1.9).
+
+### Changed
+
+- Account statements open with every movement, the newest state at the end; a period is chosen by whoever wants one.
+- A receipt, an invoice and a delivery slip tell their own total, what was paid for it and what is left; the client's
+  older debts are on the account statement only. A paper given before prints again as it was.
+- A sale given back is "İade edildi" or "Kısmen iade", not "Ödendi", and the statement shows what was sold, paid and
+  given back on their own days.
+- A reason is asked for a cancellation, never demanded.
+- Somebody with no skill marked does every service: the first appointment asks for no skill to be set up.
+- The seller of a package is said, or "Belli değil"; nobody is written as it without a word.
+- The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
+- An invoice is named on the line of what it was cut for, "Fiş … · Fatura …"; it has a line of its own only when it is made out to another or was cancelled on a later day.
+- app-kit 8.31, electron 2.9, engine-kit 2.30, doc-template 1.9, ui 4.29.
+- Money paid on the account says how it was paid, "Tahsilat · Nakit …".
+
+### Fixed
+
+- **Instalments of a package that was given back could still be collected**: they are "İptal" and nothing is owed for them.
+- **The refund window named another sum than was given back**: it says the money really taken, and what only leaves the debt apart.
+- The statement showed a sum nobody paid as paid once a package was given back.
+- Sessions left of a closed package were still counted in the report.
+- The reason written for a clash of one hour was sent along with another hour.
+- Steps of an appointment given up are "Yapılmadı", not "Planlandı".
+- A statement's totals are those of the rows it shows.
+- The colour card prints the amounts of its mixture and leaves out what was not answered.
+
+### Migration
+
+- Schema step 5 adds one empty column (`salon_commission_split.reversed_by`); what is written stays as it is.
+
 ## [1.1.8] - 2026-12-28
 
 ### Fixed

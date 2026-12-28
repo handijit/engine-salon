@@ -1,4 +1,5 @@
-import { formatDay, todayIso } from "@handijitcom/app-kit";
+import { EVERY_DAY, formatDay, todayIso } from "@handijitcom/app-kit";
+import type { Period } from "@handijitcom/app-kit";
 import {
   AccountState,
   ContentCard,
@@ -10,8 +11,9 @@ import {
   useNavigation,
   WriteButton,
   WriteFormDialog,
+  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
-import type { StatementRange, StatementRow } from "@handijitcom/app-kit/react";
+import type { StatementRow } from "@handijitcom/app-kit/react";
 import {
   ListCount,
   ProgramRecordDialog,
@@ -53,6 +55,7 @@ import { ClientCards } from "../cards";
 import { MergeDialog, useMergeBack } from "../dialogs/client";
 import { CollectFor } from "../dialogs/collect";
 import { DepositDialog } from "../dialogs/deposit";
+import { HandDebtDialog } from "../dialogs/hand-debt";
 import { PaymentDialog } from "../dialogs/payment";
 import { ProductField } from "../dialogs/product-field";
 import { ClientForms, ClientPhotos } from "../documents";
@@ -123,7 +126,8 @@ type Advised = {
 type StatementLine = Omit<StatementRow, "document"> & {
   readonly document: string;
   readonly documentId: string;
-  readonly label: string;
+  /** Its number alone; "" for one without a number. */
+  readonly no: string;
 };
 
 const CARD_FIELDS = [
@@ -158,9 +162,6 @@ const DEPOSIT_TONES: Readonly<Record<string, StatusTone>> = {
   forfeited: "neutral",
 };
 
-/** The statement opens on every movement; a period is chosen by whoever wants one. */
-const EVERY_DAY: StatementRange = { from: "", to: "" };
-
 type Dialog =
   | {
       readonly kind:
@@ -176,7 +177,9 @@ type Dialog =
     }
   | { readonly kind: "close-alert"; readonly alert: AlertRow }
   | { readonly kind: "forfeit" | "return-deposit"; readonly deposit: Deposit }
-  | { readonly kind: "payment"; readonly movement: string };
+  | { readonly kind: "payment"; readonly movement: string }
+  /** Borç yaz; with its id, one opened from the statement. */
+  | { readonly kind: "charge"; readonly debt?: string };
 
 /** Müşteri: the card, the visits and the account; what must be known stands on top. */
 const ClientPage = ({
@@ -187,6 +190,7 @@ const ClientPage = ({
   readonly tab?: string;
 }): ReactElement => {
   const { call, term, lower } = useEngine();
+  const ask = useAcceptQuestion();
   const navigation = useNavigation<Route>();
   const { book, program, revision, slots } = useSalon();
   const has = program.isModuleOn;
@@ -325,6 +329,12 @@ const ClientPage = ({
               ]
             : []),
           {
+            id: "charge",
+            label: "Borç yaz",
+            isWrite: true,
+            onSelect: () => setDialog({ kind: "charge" }),
+          },
+          {
             id: "invoice",
             label: "Fatura bilgileri",
             isWrite: true,
@@ -429,6 +439,7 @@ const ClientPage = ({
               <AccountTab
                 key={round}
                 client={id}
+                onCharge={(debt) => setDialog({ kind: "charge", debt })}
                 onPayment={(movement) =>
                   setDialog({ kind: "payment", movement })
                 }
@@ -495,6 +506,14 @@ const ClientPage = ({
         <AdviseDialog client={named} onClose={close} onSaved={changed} />
       ) : dialog.kind === "followup" ? (
         <AddFollowup client={named} onClose={close} onAdded={changed} />
+      ) : dialog.kind === "charge" ? (
+        <HandDebtDialog
+          owner={{ client: id }}
+          name={client.name}
+          debt={dialog.debt}
+          onClose={close}
+          onDone={changed}
+        />
       ) : dialog.kind === "payment" ? (
         <PaymentDialog
           movement={dialog.movement}
@@ -525,10 +544,14 @@ const ClientPage = ({
           onClose={close}
           onConfirm={async () => {
             await act(async () => {
-              await call("billing.collect.reverse", {
-                movement: dialog.deposit.movement,
-                reason: "Kapora geri verildi",
-              });
+              const given = await ask((yes) =>
+                call<object>("billing.collect.reverse", {
+                  movement: dialog.deposit.movement,
+                  reason: "Kapora geri verildi",
+                  ...yes,
+                })
+              );
+              if (given === null) return;
               toast.success("Kapora geri verildi.");
               changed();
             });
@@ -1038,12 +1061,15 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
 /** Hesap: the open debts with their days, the deposits and every movement with its document. */
 const AccountTab = ({
   client,
+  onCharge,
   onPayment,
   onDue,
   onForfeit,
   onReturn,
 }: {
   readonly client: string;
+  /** A debt written by hand is opened, to be corrected or deleted. */
+  readonly onCharge: (debt: string) => void;
   readonly onPayment: (movement: string) => void;
   /** The day of a debt changed: what is late may read otherwise. */
   readonly onDue: () => void;
@@ -1052,10 +1078,10 @@ const AccountTab = ({
 }): ReactElement => {
   const { call, print, excel } = useEngine();
   const open = useOpen();
-  const [range, setRange] = useState<StatementRange>(EVERY_DAY);
+  const [range, setRange] = useState<Period>(EVERY_DAY);
   const period = {
-    ...(range.from === "" ? {} : { from: range.from }),
-    ...(range.to === "" ? {} : { to: range.to }),
+    ...(range.from === null ? {} : { from: range.from }),
+    ...(range.to === null ? {} : { to: range.to }),
   };
   const state = useLoad(
     () => call<{ debts: readonly Debt[] }>("party.account.state", { client }),
@@ -1082,7 +1108,9 @@ const AccountTab = ({
       ? open(line.document, line.documentId)
       : line.document === "collection"
         ? () => onPayment(line.documentId)
-        : undefined;
+        : line.document === "charge"
+          ? () => onCharge(line.documentId)
+          : undefined;
   const statementItem = {
     output: "account-statement",
     record: client,
@@ -1260,7 +1288,7 @@ const AccountTab = ({
           return {
             ...line,
             document: {
-              label: line.label,
+              label: line.no,
               ...(onOpen === undefined ? {} : { onOpen }),
             },
           };
@@ -1274,7 +1302,7 @@ const AccountTab = ({
         error={statement.error}
         onRetry={statement.reload}
         emptyText={
-          range.from === "" && range.to === ""
+          range.from === null && range.to === null
             ? "Henüz hareket yok."
             : "Bu tarihler arasında hareket yok."
         }

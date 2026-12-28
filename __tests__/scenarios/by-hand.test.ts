@@ -149,6 +149,25 @@ describe("a visit given up with money taken for it", () => {
     expect(account(ali).balance).toBe(0);
   });
 
+  it("asks before it is handed back from a till that holds less", () => {
+    const { answer, call, cancel, deposit } = booked();
+    call("personnel.payment.record", {
+      staff: call<{ rows: Row[] }>("staff.employee:list", {}).rows[0]?.id,
+      kind: "advance",
+      amount: tl(200),
+      date: "2026-12-22",
+      method: "cash",
+    });
+    expect(answer(...cancel({ deposit: "returned" }))).toMatchObject({
+      ok: false,
+      details: { accept: "insufficient_balance" },
+    });
+    // The visit still stands, and its money with it.
+    expect(deposit()).toBe("held");
+    call(...cancel({ deposit: "returned", accept: ["insufficient_balance"] }));
+    expect(deposit()).toBe("refunded");
+  });
+
   it("keeps it on the account, or as the salon's", () => {
     const kept = booked();
     kept.call(...kept.cancel({ deposit: "kept" }));

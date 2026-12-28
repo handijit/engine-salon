@@ -47,7 +47,7 @@ import {
 } from "../cells";
 import { CollectFor } from "../dialogs/collect";
 import { InvoiceDialog } from "../dialogs/invoice";
-import { discountName } from "@handijitcom/engine-salon";
+import { discountName } from "@handijitcom/app-kit";
 import { DiscountDialog, LineDialog } from "../dialogs/line";
 import { PayDialog } from "../dialogs/pay";
 import { PaymentDialog } from "../dialogs/payment";

@@ -1,5 +1,5 @@
 import { formatPct } from "@handijitcom/app-kit";
-import type { Pct2 } from "@handijitcom/decimal";
+import type { Kurus, Pct2 } from "@handijitcom/decimal";
 import { useOpen as useOpenRoute } from "@handijitcom/app-kit/react";
 import type { PaymentMethod } from "@handijitcom/app-kit/react";
 import {
@@ -73,8 +73,8 @@ type ReceiptListRow = {
   readonly total: number;
   /** What the whole receipt was discounted by, and how it was said. */
   readonly discount: number;
-  readonly discount_amount: number | null;
-  readonly discount_rate: number | null;
+  readonly discount_amount: Kurus | null;
+  readonly discount_rate: Pct2 | null;
   readonly open_debt: number;
   /** What was paid of a closed sale; null of the others. */
   readonly paid: number | null;

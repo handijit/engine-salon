@@ -24,7 +24,7 @@ import {
 } from "@handijitcom/engine-salon";
 import { z } from "zod";
 
-import type { Discount } from "@handijitcom/engine-salon";
+import type { Discount } from "@handijitcom/app-kit";
 import { needClient } from "./client-row";
 
 import type { ClientAccount } from "./account";

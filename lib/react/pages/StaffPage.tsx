@@ -430,9 +430,7 @@ const Employee = ({
                     print({
                       output: "staff-statement",
                       record: id,
-                      ...(account.month === null
-                        ? {}
-                        : { params: { month: account.month } }),
+                      params: { ...account.range },
                     }),
                 },
                 ...(paysRent && nextStep !== takeRent

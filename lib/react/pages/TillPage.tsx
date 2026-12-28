@@ -1,5 +1,6 @@
 import { formatDay, todayIso } from "@handijitcom/app-kit";
 import {
+  discountCell,
   ListPage,
   Reference,
   useNavigation,
@@ -27,7 +28,6 @@ import { useState } from "react";
 
 import {
   closedColumns,
-  discountCell,
   discountSaid,
   moneyText,
   nameLink,

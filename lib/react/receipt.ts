@@ -1,4 +1,4 @@
-import type { Discount } from "@handijitcom/engine-salon";
+import type { Discount } from "@handijitcom/app-kit";
 import type { UntaxedLines } from "@handijitcom/domain-commercial-document";
 
 import type { Payment } from "./dialogs/payment";

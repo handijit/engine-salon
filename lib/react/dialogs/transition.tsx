@@ -1,4 +1,4 @@
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import { useAcceptQuestion, WriteFormDialog } from "@handijitcom/app-kit/react";
 import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import { CONFIRM_METHODS } from "@handijitcom/engine-salon";
 import {
@@ -69,6 +69,7 @@ const TransitionDialog = ({
   readonly onDone: () => void;
 }): ReactElement => {
   const { call } = useEngine();
+  const ask = useAcceptQuestion();
   const words = WORDS[change];
   const [method, setMethod] = useState<string>("phone");
   const [reason, setReason] = useState<string | null>(null);
@@ -86,23 +87,30 @@ const TransitionDialog = ({
       isDirty={reason !== null || note !== ""}
       error={save.error}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("calendar.appointment.transition", {
-            appointment,
-            transition: change,
-            ...(change === "confirm"
-              ? { method }
-              : {
-                  ...(reason === null ? {} : { reason }),
-                  note,
-                }),
-            ...(change === "cancel" && fate !== null ? { deposit: fate } : {}),
-            ...(change === "postpone"
-              ? { returnOn: returnOn === "" ? null : returnOn }
-              : {}),
-          })
-        );
-        if (isDone) onDone();
+        let isGoneBack = false;
+        const isDone = await save.run(async () => {
+          const written = await ask((yes) =>
+            call<object>("calendar.appointment.transition", {
+              ...yes,
+              appointment,
+              transition: change,
+              ...(change === "confirm"
+                ? { method }
+                : {
+                    ...(reason === null ? {} : { reason }),
+                    note,
+                  }),
+              ...(change === "cancel" && fate !== null
+                ? { deposit: fate }
+                : {}),
+              ...(change === "postpone"
+                ? { returnOn: returnOn === "" ? null : returnOn }
+                : {}),
+            })
+          );
+          isGoneBack = written === null;
+        });
+        if (isDone && !isGoneBack) onDone();
       }}
       size="compact"
       testId="transition-dialog"

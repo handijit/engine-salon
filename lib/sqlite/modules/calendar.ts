@@ -22,7 +22,7 @@ import { needClient } from "../client-row";
 
 import type { Appointments } from "../appointments";
 import type { PlanItem } from "../planner";
-import { day, id, nothing } from "../input";
+import { accept, day, id, nothing } from "../input";
 import { clientVisits } from "../stats";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import type { SalonWorld } from "../world";
@@ -864,13 +864,22 @@ const calendarModule = (
           /** What becomes of the money taken for a visit given up. */
           deposit: z.enum(["returned", "kept", "forfeited"]).optional(),
           override,
+          accept,
         }),
         write: true,
-        run: ({ appointment, transition, reason, ...input }) => ({
-          status: appointments.transition(appointment, transition, {
-            ...input,
-            ...(reason === undefined ? {} : { reason: lists.codeOf(reason) }),
-          }),
+        run: ({
+          accept: answers,
+          appointment,
+          transition,
+          reason,
+          ...input
+        }) => ({
+          status: services.answering(answers, () =>
+            appointments.transition(appointment, transition, {
+              ...input,
+              ...(reason === undefined ? {} : { reason: lists.codeOf(reason) }),
+            })
+          ),
         }),
       }),
       "calendar.appointment.reminded": operation({

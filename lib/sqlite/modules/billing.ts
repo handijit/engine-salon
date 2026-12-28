@@ -1,3 +1,4 @@
+import type { Discount } from "@handijitcom/app-kit";
 import { formatMoney } from "@handijitcom/app-kit";
 import { duePartsSql } from "@handijitcom/domain-party";
 import type { AccountId } from "@handijitcom/domain-party";
@@ -31,6 +32,7 @@ import {
 } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
+import { askOfHandedBack } from "../handed-back";
 import { needClient } from "../client-row";
 import {
   columnReader,
@@ -680,6 +682,7 @@ const billingModule = (
     const back = treasury.takeBack(deposit["treasury_movement_id"] as never, {
       reason: why,
     });
+    askOfHandedBack(treasury, back, services.answered());
     deposits.update(deposit["id"] as string, deposit["version"] as number, {
       status: "refunded",
     });
@@ -847,7 +850,10 @@ const billingModule = (
         }),
         undo: "İskonto değişti",
         run: ({ receipt, discount }) => {
-          receipts.discount(receipts.needOpen(receipt), discount);
+          receipts.discount(
+            receipts.needOpen(receipt),
+            discount as Discount | null
+          );
         },
       }),
       "billing.receipt.pay": operation({
@@ -951,9 +957,9 @@ const billingModule = (
         },
       }),
       "billing.collect.reverse": operation({
-        input: z.object({ movement: id, reason: optionalReason }),
+        input: z.object({ movement: id, reason: optionalReason, accept }),
         write: true,
-        run: ({ movement: movementId, reason: why }) => {
+        run: ({ accept: answers, movement: movementId, reason: why }) => {
           const movement = treasury.getMovement(movementId as never);
           const deposit = deposits.list({
             where: "treasury_movement_id = ?",
@@ -964,7 +970,9 @@ const billingModule = (
               ? receipts.takeBackPayment(movement, why)
               : deposit === undefined
                 ? treasury.takeBack(movement.id, { reason: why })
-                : returnDeposit(needDeposit(deposit["id"] as string), why);
+                : services.answering(answers, () =>
+                    returnDeposit(needDeposit(deposit["id"] as string), why)
+                  );
           // A payment of a closed day goes back with a receipt of its own.
           for (const row of back)
             if (row.number !== null)

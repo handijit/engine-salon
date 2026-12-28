@@ -110,3 +110,19 @@ it("says of each open debt what it was for, what it came to and what is left", (
     { work: "", total: tl(50), open: tl(50) },
   ]);
 });
+
+it("tells each row of the statement apart: what it is, its number and what it was for", () => {
+  const { charge, salon, veli } = open();
+  const cut = salon.receipt(veli, [salon.service("Saç kesimi", 300)]);
+  salon.pay(cut, 100);
+  charge(50, { description: "Emanet" });
+  const { rows } = salon.call<{ rows: object[] }>("party.account.statement", {
+    client: veli.id,
+  });
+  expect(rows).toMatchObject([
+    { type: "Fiş", description: "Saç kesimi", debit: tl(300) },
+    { type: "Tahsilat", description: "Nakit", credit: tl(100) },
+    { type: "Borç", no: "", description: "Emanet", balance: tl(250) },
+  ]);
+  expect(rows[0]).toMatchObject({ no: expect.stringMatching(/^F\d+$/u) });
+});

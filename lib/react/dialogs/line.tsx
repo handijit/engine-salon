@@ -1,10 +1,10 @@
-import { WriteFormDialog } from "@handijitcom/app-kit/react";
+import type { Discount } from "@handijitcom/app-kit";
+import { DiscountField, WriteFormDialog } from "@handijitcom/app-kit/react";
 import { useEngine, useFormSave } from "@handijitcom/app-kit/program-react";
 import {
   Field,
   FormGrid,
   FormGridItem,
-  Input,
   MoneyInput,
   PercentInput,
   ScaledInput,
@@ -13,8 +13,6 @@ import {
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { discountText, parseDiscount } from "@handijitcom/engine-salon";
-import type { Discount } from "@handijitcom/engine-salon";
 import { useStaff } from "../kit";
 import type { ReceiptLine } from "../receipt";
 
@@ -163,8 +161,7 @@ const DiscountDialog = ({
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const [text, setText] = useState(discountText(discount));
-  const [problem, setProblem] = useState<string | null>(null);
+  const [taken, setTaken] = useState(discount);
   const save = useFormSave(["discount"]);
   return (
     <WriteFormDialog
@@ -175,11 +172,8 @@ const DiscountDialog = ({
       isSubmitting={save.isSaving}
       error={save.error}
       onSubmit={async () => {
-        const read = parseDiscount(text);
-        setProblem("error" in read ? read.error : null);
-        if ("error" in read) return;
         const isDone = await save.run(() =>
-          call("billing.receipt.discount", { receipt, discount: read.value })
+          call("billing.receipt.discount", { receipt, discount: taken })
         );
         if (isDone) onSaved();
       }}
@@ -189,15 +183,10 @@ const DiscountDialog = ({
       <Field
         label="İskonto"
         hint="Tutar (250) ya da yüzde (%10) yazın. Fişin tamamından düşülür; boş bırakılırsa kalkar."
-        error={problem ?? save.fieldError("discount")}
+        error={save.fieldError("discount")}
       >
         {(props) => (
-          <Input
-            {...props}
-            autoComplete="off"
-            value={text}
-            onChange={(event) => setText(event.target.value)}
-          />
+          <DiscountField {...props} value={taken} onChange={setTaken} />
         )}
       </Field>
     </WriteFormDialog>

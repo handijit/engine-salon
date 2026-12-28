@@ -121,11 +121,27 @@ const pick = <T>(rows: readonly T[], draw: number): T | undefined =>
 const done = new Set<string>();
 
 /** Asks for an operation; a refusal is an answer, a fault breaks the world. */
-const ask = ({ host }: World, channel: string, input: unknown): unknown => {
+const ask = (world: World, channel: string, input: unknown): unknown => {
+  const { host } = world;
+  const before = shortOf(world);
   const answer = host.answer<{ ok: boolean; code?: string }>(channel, input);
   if (answer.ok) done.add(channel);
+  // No world says yes to a question: only a wrong record taken back, which moved no money, may
+  // leave the till below nothing.
+  if (channel !== "billing.collect.reverse" && shortOf(world) < before)
+    throw new Error(`${channel} left the till short without asking`);
   return answer.ok ? "ok" : answer.code;
 };
+/** How far below nothing the till is; 0 while it is not. */
+const shortOf = ({ engine }: World): number =>
+  (
+    engine.data.db
+      .prepare(
+        `SELECT COALESCE(SUM(MIN(b.balance, 0)), 0) AS short FROM treasury_balance b
+          JOIN treasury_account a ON a.id = b.account_id WHERE a.kind = 'cash'`
+      )
+      .get() as { short: number }
+  ).short;
 const detailOf = ({ host }: World, receipt: string): Detail =>
   host.call<Detail>("billing.receipt.detail", { receipt });
 const all = <Row>({ engine }: World, sql: string, ...params: string[]): Row[] =>
@@ -713,16 +729,13 @@ const INVARIANTS: readonly Invariant<World>[] = [
     },
   },
   {
-    // Only a mistake taken back leaves a till under nothing: it is never refused for the balance.
-    name: "an account holds the sum of its movements, the till never less than nothing",
+    // That no step leaves the till short unasked is seen at every step (`ask`).
+    name: "an account holds the sum of its movements",
     check: (world) =>
       all<{ id: string; balance: number }>(
         world,
         `SELECT b.account_id AS id, b.balance AS balance FROM treasury_balance b
-         JOIN treasury_account a ON a.id = b.account_id
-         WHERE b.balance <> COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE m.account_id = b.account_id), 0)
-           OR (a.kind = 'cash' AND b.balance < 0 AND NOT EXISTS (SELECT 1 FROM treasury_movement m
-             WHERE m.account_id = b.account_id AND m.reversal_of IS NOT NULL AND m.amount < 0))`
+         WHERE b.balance <> COALESCE((SELECT SUM(m.amount) FROM treasury_movement m WHERE m.account_id = b.account_id), 0)`
       ).map((row) => `${row.id}: ${String(row.balance)}`),
   },
   {
