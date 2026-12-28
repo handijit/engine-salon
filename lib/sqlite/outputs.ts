@@ -267,14 +267,19 @@ const registerOutputs = (
     live: (movementId) =>
       receiptLiveData(treasury.receiptData(movementId as never)),
   });
+  /** The day the paper says: the one the till was counted on. */
+  const dayOf = (sessionId: string): string => {
+    const { session } = treasury.sessionSummary(sessionId as never);
+    return session.closingDate ?? session.openingDate;
+  };
   outputs.register({
     code: "cash-close",
     fileName: (sessionId) => ({
       document: OUTPUT_NAMES["cash-close"] as string,
-      detail: treasury.sessionSummary(sessionId as never).session.openingDate,
+      detail: dayOf(sessionId),
     }),
     title: (sessionId) =>
-      `${OUTPUT_NAMES["cash-close"] as string} ${formatDay(treasury.sessionSummary(sessionId as never).session.openingDate)}`,
+      `${OUTPUT_NAMES["cash-close"] as string} ${formatDay(dayOf(sessionId))}`,
     layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
     data: (sessionId, company) =>
       sessionPrintData(treasury.sessionSummary(sessionId as never), {
