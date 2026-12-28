@@ -4,7 +4,10 @@ import { newId, searchText, searchWords } from "@handijitcom/data";
 import { getIsoWeekday } from "@handijitcom/date";
 import { allocate } from "@handijitcom/decimal";
 import type { Kurus } from "@handijitcom/decimal";
-import { SALES_INVOICE_TYPES } from "@handijitcom/domain-commercial-document";
+import {
+  SALES_INVOICE_TYPES,
+  untaxedLines,
+} from "@handijitcom/domain-commercial-document";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import { documentRecordService } from "@handijitcom/domain-commercial-document/sqlite";
 import type {
@@ -205,7 +208,8 @@ const billingModule = (
   }
 ): OperationTable => {
   const { bridge, clock, data, hooks, operations, outputs, services } = world;
-  const { documents, employee, invoices, party, plan, treasury } = services;
+  const { cards, documents, employee, invoices, party, plan, treasury } =
+    services;
   const { deposits, tips } = receipts;
   const { db } = data;
 
@@ -453,6 +457,10 @@ const billingModule = (
               number: invoice.number,
               isDraft: invoice.finalizedAt === null,
             },
+      /** What its invoice would have without VAT: why is asked before one is prepared. */
+      untaxed: untaxedLines(
+        document.lines.filter((line) => (left.get(line.id) ?? 0) > 0)
+      ),
       /** Whether one was taken back: the next asks who it is made out to. */
       hasCancelledInvoice: receipts.cancelledInvoicesOf(receiptId) > 0,
     };
@@ -886,10 +894,12 @@ const billingModule = (
             );
           if (lines.length === 0)
             throw salonError("WRONG_STATUS", "Bu fişin tamamı iade edilmiş.");
-          const draft = documents.convert(
-            [receipt.document_id],
-            SALES_INVOICE,
-            { date: clock.today(), note: null, lines }
+          const draft = cards.renew(
+            documents.convert([receipt.document_id], SALES_INVOICE, {
+              date: clock.today(),
+              note: null,
+              lines,
+            })
           );
           // The debt and what was paid stay with the receipt's client: the invoice is a paper.
           return bindInvoice(
@@ -941,18 +951,40 @@ const billingModule = (
             });
           return bindInvoice(
             refund,
-            invoices.returnDraft(invoice.id, { date: clock.today(), lines })
+            cards.renew(
+              invoices.returnDraft(invoice.id, { date: clock.today(), lines })
+            )
           );
         },
       }),
       "billing.invoice.issue": operation({
-        input: z.object({ invoice: id, version: z.number().int().min(1) }),
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          /** Why the lines without VAT that do not say it have none. */
+          exemption: id.nullable().default(null),
+        }),
         write: true,
-        run: ({ invoice, version }) => {
+        run: ({ exemption, invoice, version }) => {
           needInvoice(invoice);
-          const issued = invoices.issue(invoice, version);
+          const issued = invoices.issue(invoice, version, { exemption });
           outputs.render({ output: "invoice", record: issued.id });
           return { id: issued.id, number: issued.number };
+        },
+      }),
+      // Why lines of a draft have no VAT, written before it is issued.
+      "billing.invoice.exemption": operation({
+        input: z.object({
+          invoice: id,
+          version: z.number().int().min(1),
+          exemption: id,
+          lines: z.array(id).max(500).optional(),
+        }),
+        write: true,
+        run: ({ exemption, invoice, lines, version }) => {
+          needInvoice(invoice);
+          const draft = invoices.exempt(invoice, version, exemption, lines);
+          return { id: draft.id, version: draft.version };
         },
       }),
       // The invoice alone is taken back, and its number is never given again: the receipt, its

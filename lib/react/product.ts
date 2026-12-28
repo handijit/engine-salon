@@ -30,9 +30,10 @@ const CARD_FIELDS = [
   "sale_price",
   "purchase_price",
   "vat_rate",
+  "exemption",
 ] as const;
 /** Hardly ever asked: closed at the end of a card's form. */
-const MORE_FIELDS = ["vat_rate"] as const;
+const MORE_FIELDS = ["vat_rate", "exemption"] as const;
 /** How it is used: written when the salon uses it at work or advises it. */
 const USE_FIELDS = [
   "unit",

@@ -29,6 +29,7 @@ import type {
 } from "@handijitcom/engine-kit/sqlite";
 
 import { DOCUMENT_RULES } from "./document-rules";
+import { FOLLOWED_SETTING } from "./card-follow";
 import { createHooks } from "./hooks";
 import type { SalonHooks } from "./hooks";
 import { createLists } from "./lists";
@@ -100,6 +101,7 @@ const createWorld = (
     defaults: {
       [SETUP_SETTING]: [],
       [INSTALMENTS_SETTING]: false,
+      [FOLLOWED_SETTING]: false,
       ...base.settings,
     },
   });

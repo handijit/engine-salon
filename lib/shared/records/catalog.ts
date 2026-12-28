@@ -1,3 +1,4 @@
+import { EXEMPTION_FIELD } from "@handijitcom/domain-commercial-document";
 import { PRODUCT_FIELDS } from "@handijitcom/domain-product";
 import type { FieldIssue } from "@handijitcom/data";
 import { defineRecord } from "@handijitcom/engine-kit";
@@ -109,6 +110,7 @@ const SERVICE = defineRecord({
       required: true,
     },
     vat_rate: PRODUCT_FIELDS.vat_rate,
+    exemption: EXEMPTION_FIELD,
     duration: {
       kind: "integer",
       label: "Süre (dk)",
@@ -463,6 +465,7 @@ const PRODUCT = defineRecord({
       label: "Son alış fiyatı (KDV dahil)",
     },
     vat_rate: PRODUCT_FIELDS.vat_rate,
+    exemption: EXEMPTION_FIELD,
     content_qty: {
       kind: "number",
       label: "İçerik miktarı (gr ya da ml)",

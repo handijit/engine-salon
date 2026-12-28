@@ -6,6 +6,22 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.8] - 2026-12-28
+
+### Fixed
+
+- **The invoice of a receipt with a line at 0 % VAT could not be issued**: GİB's reason ("KDV istisna kodu") was required
+  and there was nowhere to write it. "Fatura kes" of a receipt asks for it once, before anything is prepared, for every
+  line that has none; none is suggested. A card at 0 % may say it beforehand, beside its VAT rate, and "KDV istisna kodu" of a draft writes it line
+  by line (domain-commercial-document 2.28).
+- What still waits for a client follows their card, in the step that saves it: the name, address, tax number, e-mail and phone of a draft and
+  of an open receipt, the name of a visit to come, of an event and of an application. It kept the old
+  values, and an invoice could be issued to them.
+- The same as two cards are made one, and each has their own again as it is taken back, also when the card that stayed
+  was renamed meanwhile. What was issued or finished says what it said, and what is written otherwise by hand stays.
+- An invoice prepared from an older receipt, a return's too, says the card as it is that day.
+- A file of an earlier version is put right once, as it is opened: only what the journal proves was the card's own.
+
 ## [1.1.7] - 2026-12-27
 
 ### Fixed

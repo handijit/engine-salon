@@ -77,6 +77,9 @@ import {
   moveReferences,
   referencesTo,
 } from "./merge";
+import { createCardFollow } from "./card-follow";
+import type { CardFollow } from "./card-follow";
+import { SALON_MIGRATION_CHAIN } from "./chain";
 import { SALON_TABLE, SALON_TABLES } from "./schema";
 
 /** Who a file's steps are written by: a program has no users, and the flow's ledger wants a name. */
@@ -103,6 +106,8 @@ const CONTACT_REFERENCES = referencesTo(RECORD_TABLES, "party_contact").filter(
 /** The domain packages' services of one open file. */
 type SalonServices = {
   readonly party: PartyStore;
+  /** What waits for a client follows their card. */
+  readonly cards: CardFollow;
   readonly treasury: TreasuryService;
   readonly billingSchedule: BillingScheduleService;
   readonly documents: CommercialDocumentService;
@@ -268,6 +273,7 @@ const createServices = (
     onAccountMerge: (from, to) => {
       moveCard(ACCOUNT_SUBJECT, from, to);
     },
+    tables: SALON_MIGRATION_CHAIN.flatMap(({ tables }) => tables),
   });
   const billingSchedule = createBillingScheduleService(data, {
     ledger: party.ledger,
@@ -344,8 +350,80 @@ const createServices = (
       CASE_FILE_PERMISSIONS
     ),
   });
+  const waitingVisits = `FROM salon_appointment a
+    JOIN salon_client s ON s.id = a.client_id
+    JOIN scheduling_appointment p ON p.id = a.scheduling_appointment_id
+    WHERE a.deleted_at IS NULL AND a.status IN ('planned', 'confirmed', 'arrived', 'in_service')`;
+  const openFiles = `FROM casefile_file f
+    LEFT JOIN salon_client s ON f.party_type = '${SALON_RECORD_TYPES.client}' AND s.id = f.party_id
+    WHERE f.deleted_at IS NULL AND f.state = 'open'
+      AND (f.party_type = 'party.contact' OR s.id IS NOT NULL)`;
+  const openEvents = `FROM salon_event_file e
+    JOIN casefile_file f ON f.id = e.casefile_file_id AND f.state = 'open'
+    JOIN salon_client s ON s.id = e.client_id
+    JOIN salon_booking_group g ON g.id = e.booking_group_id AND g.deleted_at IS NULL
+    WHERE e.deleted_at IS NULL`;
+  const eventDays = createStore(data, SALON_TABLE.booking_group);
+  const cards = createCardFollow(data, documents, {
+    follow: (contact, renewed) => {
+      for (const { id } of data.db
+        .prepare(`SELECT p.id AS id ${waitingVisits} AND s.contact_id = ?`)
+        .all(contact) as { id: string }[]) {
+        const visit = scheduling.appointments.get(id);
+        const title = renewed("name", visit.title as string);
+        if (title !== visit.title)
+          scheduling.appointments.save({
+            id,
+            version: visit.version,
+            startsAt: visit.startsAt,
+            endsAt: visit.endsAt,
+            resources: [],
+            heldByPlan: true,
+            title,
+            accountId: visit.accountId,
+          });
+      }
+      for (const { id } of data.db
+        .prepare(
+          `SELECT f.id AS id ${openFiles} AND COALESCE(s.contact_id, f.party_id) = ?`
+        )
+        .all(contact) as { id: string }[]) {
+        const file = caseFiles.files.get(id as never) as NonNullable<
+          ReturnType<typeof caseFiles.files.get>
+        >;
+        const party = file.party as NonNullable<typeof file.party>;
+        const said = {
+          title: renewed("name", file.title),
+          reference: renewed("phone", file.reference),
+        };
+        const name = renewed("name", party.name);
+        if (
+          said.title !== file.title ||
+          said.reference !== file.reference ||
+          name !== party.name
+        )
+          caseFiles.files.save({
+            id: file.id,
+            version: file.version,
+            ...said,
+            party: { ...party, name },
+          });
+      }
+      for (const { id, title, version } of data.db
+        .prepare(
+          `SELECT g.id AS id, g.version AS version, g.title AS title ${openEvents} AND s.contact_id = ?`
+        )
+        .all(contact) as { id: string; version: number; title: string }[]) {
+        const next = renewed("name", title);
+        if (next !== title) eventDays.update(id, version, { title: next });
+      }
+    },
+    waiting: `SELECT s.contact_id AS id ${waitingVisits}
+      UNION SELECT COALESCE(s.contact_id, f.party_id) AS id ${openFiles}`,
+  });
   return {
     party,
+    cards,
     treasury,
     billingSchedule,
     documents,

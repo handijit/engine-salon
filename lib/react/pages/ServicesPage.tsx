@@ -49,6 +49,7 @@ const CARD_FIELDS = [
   "service_group",
   "sale_price",
   "vat_rate",
+  "exemption",
   "duration",
   "skill",
   "active",

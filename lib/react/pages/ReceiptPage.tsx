@@ -46,7 +46,7 @@ import {
   useCanWrite,
 } from "../cells";
 import { CollectFor } from "../dialogs/collect";
-import { RecipientDialog } from "../dialogs/invoice";
+import { InvoiceDialog } from "../dialogs/invoice";
 import { DiscountDialog, LineDialog } from "../dialogs/line";
 import { PayDialog } from "../dialogs/pay";
 import { PaymentDialog } from "../dialogs/payment";
@@ -310,7 +310,10 @@ const ReceiptPage = ({
     if (!(await tryAct(work))) load.reload();
   };
   /** Fatura kes: prepared and issued at once; what stops it is shown on the draft's page. */
-  const invoice = (recipient: string | null = null): Promise<void> =>
+  const invoice = (
+    recipient: string | null = null,
+    exemption: string | null = null
+  ): Promise<void> =>
     act(() =>
       during(async () => {
         const made = await call<{ id: string; version: number }>(
@@ -320,6 +323,7 @@ const ReceiptPage = ({
         await call("billing.invoice.issue", {
           invoice: made.id,
           version: made.version,
+          exemption,
         }).then(
           () => toast.success("Fatura kesildi."),
           (cause: unknown) => toast.error(sayError(cause))
@@ -327,9 +331,14 @@ const ReceiptPage = ({
         navigation.navigate({ view: "invoice", id: made.id });
       })
     );
-  /** After one was cancelled the next asks who it is for: the first went to the wrong person. */
+  /**
+   * After one was cancelled the next asks who it is for: the first went to the wrong person. What
+   * has no VAT and does not say why is asked before anything is prepared.
+   */
   const nextInvoice = (): void | Promise<void> =>
-    isSale && detail?.hasCancelledInvoice === true
+    isSale &&
+    detail !== null &&
+    (detail.hasCancelledInvoice || detail.untaxed.unsaid > 0)
       ? setDialog({ kind: "invoice" })
       : invoice();
   /** Pays a service with a session of the client's package, or with money again. */
@@ -735,11 +744,14 @@ const ReceiptPage = ({
           onCollected={changed}
         />
       ) : dialog.kind === "invoice" && client !== null ? (
-        <RecipientDialog
+        <InvoiceDialog
           client={client}
+          untaxed={detail.untaxed}
           isSubmitting={isBusy}
           onClose={close}
-          onChosen={(recipient) => void invoice(recipient)}
+          onChosen={(recipient, exemption) =>
+            void invoice(recipient, exemption)
+          }
         />
       ) : dialog.kind === "payment" ? (
         <PaymentDialog

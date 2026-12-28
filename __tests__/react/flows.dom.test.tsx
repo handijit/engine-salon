@@ -275,3 +275,23 @@ test("a package whose sale was cancelled still says what it was sold for", async
   await go({ view: "package", id: old.id });
   expect(document.body.textContent).toContain("Programdan önce satıldı");
 }, 60_000);
+
+test("a sale without VAT asks why once, before an invoice is prepared", async () => {
+  const { salon, go } = await openProgram();
+  const id = salon.receipt(salon.client("Elif Kara"), [
+    salon.product("Kitap", 100, { vat_rate: 0 }),
+  ]);
+  salon.pay(id, 100);
+  await go({ view: "receipt", id });
+  await press("Fatura kes");
+  const dialog = within(screen.getByRole("dialog"));
+  await press("Fatura kes", dialog as typeof screen);
+  expect(dialog.getByText("KDV istisna kodunu seçin.")).toBeTruthy();
+  expect(salon.detail(id).invoice).toBeNull();
+  fireEvent.click(dialog.getByRole("combobox", { name: /KDV istisna kodu/u }));
+  await settle();
+  fireEvent.click(screen.getByRole("option", { name: /^335/u }));
+  await settle();
+  await press("Fatura kes", dialog as typeof screen);
+  expect(salon.detail(id).invoice).toMatchObject({ isDraft: false });
+}, 60_000);

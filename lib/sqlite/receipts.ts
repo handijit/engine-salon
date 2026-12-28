@@ -111,6 +111,7 @@ const lineInput = (line: DocumentLine): LineInput => ({
   unitPrice: line.unitPrice,
   discountRates: line.discountRates,
   vatRate: line.vatRate,
+  exemptionCode: line.exemptionCode,
   origin: line.origin,
 });
 
@@ -360,15 +361,19 @@ const createReceipts = (
         `“${card["name"] as string}” için satış fiyatı yazılmamış.`,
         "item"
       );
+    // Asked as the line is written, which keeps it from then on.
+    const { exemptionCode, rate: vatRate } = services.products.vat.of(
+      item as never,
+      "sale"
+    ) as ProductVat;
     return {
       description:
         region === null
           ? (card["name"] as string)
           : `${card["name"] as string} (${region["label"] as string})`,
       price,
-      // Asked as the line is written, which keeps it from then on.
-      vatRate: (services.products.vat.of(item as never, "sale") as ProductVat)
-        .rate,
+      vatRate,
+      exemptionCode,
       item: {
         type:
           kind === SERVICE.id
@@ -422,7 +427,7 @@ const createReceipts = (
 
   const addLine = (receipt: ReceiptRow, line: NewLine, beside: Row = {}) => {
     freeOfPackage(receipt);
-    const { description, price, vatRate, item } = itemOf(line);
+    const { description, exemptionCode, price, vatRate, item } = itemOf(line);
     return insertLine(
       receipt,
       {
@@ -432,6 +437,7 @@ const createReceipts = (
         unitCode: "C62",
         unitPrice: price as never,
         vatRate: vatRate as never,
+        exemptionCode,
       },
       {
         line_kind: line.kind,
@@ -754,7 +760,7 @@ const createReceipts = (
     const { version } = data.db
       .prepare("SELECT version FROM commercialdocument_document WHERE id = ?")
       .get(documentId) as { version: number };
-    documents.restoreDraft(documentId, version);
+    services.cards.renew(documents.restoreDraft(documentId, version));
   };
 
   // --- What is owed for it ---------------------------------------------------------------------
@@ -1192,7 +1198,7 @@ const createReceipts = (
     const receipt = openNew(row.client_id, "");
     packages.soldOn(packageId, receipt.id);
     for (const line of packages.linesOf(packageId)) {
-      const { vatRate } = itemOf({
+      const { exemptionCode, vatRate } = itemOf({
         kind: "service",
         item: line.service,
         attribute: null,
@@ -1206,6 +1212,7 @@ const createReceipts = (
           unitCode: "C62",
           unitPrice: sessionPrice(line.amount, line.sessions) as never,
           vatRate: vatRate as never,
+          exemptionCode,
         },
         {
           line_kind: "package_sale",

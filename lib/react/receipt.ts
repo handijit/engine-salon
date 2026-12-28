@@ -1,3 +1,5 @@
+import type { UntaxedLines } from "@handijitcom/domain-commercial-document";
+
 import type { Payment } from "./dialogs/payment";
 import type { AccountNow, ReceiptListRow } from "./kit";
 
@@ -84,6 +86,8 @@ type ReceiptDetail = {
     readonly number: string | null;
     readonly isDraft: boolean;
   } | null;
+  /** What its invoice would have without VAT. */
+  readonly untaxed: UntaxedLines;
   /** One was issued and cancelled: the next asks who it is for. */
   readonly hasCancelledInvoice: boolean;
 };

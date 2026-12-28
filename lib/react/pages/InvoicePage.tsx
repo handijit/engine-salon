@@ -11,7 +11,7 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { CollectFor } from "../dialogs/collect";
-import { act, press, useBusy } from "../kit";
+import { act, press } from "../kit";
 import type { Route } from "../routes";
 
 type Invoice = SalesInvoiceRow & {
@@ -27,9 +27,8 @@ type Invoice = SalesInvoiceRow & {
 const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
   const { call, print, saveFile, term } = useEngine();
   const navigation = useNavigation<Route>();
-  // An act of the program's own (issued) draws the page anew.
+  // An act of the program's own (cancelled) draws the page anew.
   const [round, setRound] = useState(0);
-  const { isBusy, during } = useBusy();
   const [cancelling, setCancelling] = useState<Invoice | null>(null);
   return (
     <>
@@ -53,6 +52,15 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
               client_name: more.client_name,
             };
           },
+          issue: ({ version }, exemption) =>
+            call("billing.invoice.issue", { invoice: id, version, exemption }),
+          exempt: ({ version }, exemption, lines) =>
+            call("billing.invoice.exemption", {
+              invoice: id,
+              version,
+              exemption,
+              lines,
+            }),
           print: (record) => print({ output: "invoice", record }),
           check: (invoice) =>
             call<SalesInvoiceCheck>("billing.invoice.eInvoice.check", {
@@ -94,26 +102,6 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
             onCollected={onDone}
           />
         )}
-        nextStep={(invoice) =>
-          invoice.status === "draft"
-            ? {
-                label: "Faturayı kes",
-                isWrite: true,
-                isLoading: isBusy,
-                onClick: () =>
-                  press(() =>
-                    during(async () => {
-                      await call("billing.invoice.issue", {
-                        invoice: id,
-                        version: invoice.version,
-                      });
-                      toast.success("Fatura kesildi.");
-                      setRound(round + 1);
-                    })
-                  ),
-              }
-            : null
-        }
         actions={(invoice) =>
           invoice.status === "draft"
             ? [

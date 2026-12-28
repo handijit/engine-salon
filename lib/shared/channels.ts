@@ -126,6 +126,7 @@ const SALON_OPERATIONS: Readonly<Record<string, ChannelAccess>> = Object.freeze(
     "billing.invoice.return": "write",
     "billing.invoice.cancel": "write",
     "billing.invoice.issue": "write",
+    "billing.invoice.exemption": "write",
     "billing.invoice.detail": "read",
     "billing.invoice.eInvoice.check": "read",
     "billing.invoice.eInvoice": "read",

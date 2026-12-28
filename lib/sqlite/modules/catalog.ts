@@ -1,8 +1,9 @@
 import { daysBetween } from "@handijitcom/date";
 import { createStore } from "@handijitcom/data/sqlite";
 import type { Qty4 } from "@handijitcom/decimal";
-import type { ProductId } from "@handijitcom/domain-product";
+import type { ProductId, ProductInput } from "@handijitcom/domain-product";
 import { productRecord } from "@handijitcom/domain-product/sqlite";
+import type { ProductRecordChange } from "@handijitcom/domain-product/sqlite";
 import type { RecordService } from "@handijitcom/engine-kit";
 import {
   INTERVAL_RULE,
@@ -36,6 +37,18 @@ type NeedRow = {
   readonly qty: number;
   readonly same_as: number | null;
 };
+
+/** Why a card sells without VAT (GİB's code): kept only while its own rate is 0 %. */
+const withExemption = (
+  draft: ProductInput,
+  { value }: ProductRecordChange
+): ProductInput => ({
+  ...draft,
+  exemptionCode:
+    draft.vatRate === 0
+      ? ((value("exemption") ?? null) as string | null)
+      : null,
+});
 
 /** The time of a service nobody wrote one for. */
 const DEFAULT_MINUTES = 30;
@@ -96,6 +109,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
     kinds: ["service"],
     codePrefix: "H-",
     extra: {
+      input: withExemption,
       read: (card) => {
         const row = store.require(card.id);
         const steps = all<StepRow>(
@@ -105,6 +119,7 @@ const serviceRecord = (world: SalonWorld): RecordService => {
           card.id
         );
         return {
+          exemption: card.exemptionCode,
           service_group: row["group_code"],
           interval_days: row["recommended_interval_days"],
           interval_rule: row["interval_rule_id"],
@@ -326,12 +341,14 @@ const productCards = (
     priceIncludesVat: true,
     onHand: materials.item.onHand,
     extra: {
+      input: withExemption,
       read: (card) => {
         const row = profileOf(card.id);
         const { variant } = materials.stocked(card.id);
         const critical =
           stock.policies.get(variant, materials.warehouse())?.minQty ?? null;
         return {
+          exemption: card.exemptionCode,
           critical,
           below_critical: critical !== null && stock.onHand(variant) < critical,
           opening: null,

@@ -10,6 +10,7 @@ import type {
 import { createClientAccount } from "./account";
 import { createAppointments } from "./appointments";
 import { registerCareOutputs } from "./care-outputs";
+import { FOLLOWED_SETTING } from "./card-follow";
 import { createCards } from "./cards";
 import { SALON_MIGRATION_CHAIN } from "./chain";
 import { createCommission } from "./commission";
@@ -114,6 +115,11 @@ const createSalonDataHost = ({
         if (world.settings.entry(INSTALMENTS_SETTING).version !== null) return;
         receipts.writeInstalments();
         world.settings.save(INSTALMENTS_SETTING, true);
+      });
+      engine.context.transaction(() => {
+        if (world.settings.entry(FOLLOWED_SETTING).version !== null) return;
+        world.services.cards.catchUp();
+        world.settings.save(FOLLOWED_SETTING, true);
       });
       const leads = createLeads(world, appointments);
       const followups = createFollowups(world);

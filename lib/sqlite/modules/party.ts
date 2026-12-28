@@ -19,6 +19,7 @@ import { needClient } from "../client-row";
 
 import type { ClientAccount } from "../account";
 import type { ClientAlert, ClientKeys } from "../hooks";
+import { keptBy } from "../card-follow";
 import { day, id, reason } from "../input";
 import { SALON_TABLE } from "../schema";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
@@ -42,7 +43,7 @@ const clientRecord = ({
   clock,
   data,
   lists,
-  services: { party },
+  services: { cards, party },
 }: SalonWorld): RecordService => {
   const clients = createStore(data, SALON_TABLE.client);
   const links = createStore(data, SALON_TABLE.client_staff);
@@ -183,19 +184,27 @@ const clientRecord = ({
   });
   return {
     ...card,
-    save: (save, previous) =>
-      card.save(
-        Object.hasOwn(save.values, "source_channel")
-          ? {
-              ...save,
-              values: {
-                ...save.values,
-                source: save.values["source_channel"] ?? "",
-              },
-            }
-          : save,
-        previous
-      ),
+    save: (save, previous) => {
+      const write = () =>
+        card.save(
+          Object.hasOwn(save.values, "source_channel")
+            ? {
+                ...save,
+                values: {
+                  ...save.values,
+                  source: save.values["source_channel"] ?? "",
+                },
+              }
+            : save,
+          previous
+        );
+      return save.id === null
+        ? write()
+        : cards.through(
+            [clients.require(save.id)["contact_id"] as string],
+            write
+          );
+    },
   };
 };
 
@@ -229,7 +238,7 @@ const partyModule = (
   account: ClientAccount
 ): OperationTable => {
   const { bridge, clock, data, hooks, lists, operations, services } = world;
-  const { party } = services;
+  const { cards, party } = services;
   const alerts = createStore(data, SALON_TABLE.client_alert);
   const acks = createStore(data, SALON_TABLE.alert_ack);
   const clients = createStore(data, SALON_TABLE.client);
@@ -377,15 +386,16 @@ const partyModule = (
               "CONFLICT",
               "Birleştirilecek kayıt bu arada değişti; sayfayı yenileyip yeniden deneyin."
             );
-          party.contacts.merge({
-            keepId: kept["contact_id"] as ContactId,
-            mergeId: going["contact_id"] as ContactId,
-            mergeVersion: (
-              party.contacts.get(going["contact_id"] as ContactId) as {
-                version: number;
-              }
-            ).version,
-          });
+          const keepId = kept["contact_id"] as ContactId;
+          const mergeId = going["contact_id"] as ContactId;
+          cards.through([mergeId, keepId], () =>
+            party.contacts.merge({
+              keepId,
+              mergeId,
+              mergeVersion: (party.contacts.get(mergeId) as { version: number })
+                .version,
+            })
+          );
           return need(keep);
         },
       }),
@@ -422,7 +432,10 @@ const partyModule = (
           // Never merged, or by a version that did not write it: domain-party says which.
           if (place !== null && kept !== undefined)
             refuseLaterWrites(data, place, kept.id);
-          party.contacts.unmerge({ mergeId });
+          const keepId = keptBy(data, mergeId);
+          cards.through(keepId === null ? [] : [mergeId, keepId], () =>
+            party.contacts.unmerge({ mergeId })
+          );
           return need(merge);
         },
       }),
