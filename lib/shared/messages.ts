@@ -53,7 +53,6 @@ const MESSAGE_TEXTS: readonly MessageText[] = Object.freeze([
 const SETTING_DEFAULTS: Readonly<Record<string, JsonValue>> = Object.freeze({
   // Ayarlar › Firma › KDV oranı: a salon's services and products are at the general rate.
   [VAT_RATE_SETTING]: 2_000,
-  "billing.discountLimitPct": 1_000,
   "calendar.cancelHours": 24,
   "calendar.depositNoShowLimit": 2,
   // What is done before an event, and how many days before it.

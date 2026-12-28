@@ -135,7 +135,9 @@ const receiptRecord = (
       () => `COALESCE(d.number, '') AS number, d.date AS date, d.time AS time,
       t.client_id AS client, NULLIF(t.walk_in_name, '') AS walk_in_name,
       d.party_name AS client_name, t.kind AS kind, ${status()} AS status,
-      d.payable_amount AS total, ${OPEN_DEBT} AS open_debt`,
+      d.payable_amount AS total, d.document_discount AS discount,
+      d.discount_amount AS discount_amount, d.discount_rate AS discount_rate,
+      ${OPEN_DEBT} AS open_debt`,
     search: "d.search",
     name: "t.created_at",
     sorts: { date: "d.date" },
@@ -434,8 +436,8 @@ const billingModule = (
               .map(depositView),
       account: accountId === null ? null : account.state(accountId),
       dueOn: receipts.debtOf(receipt).dueOn,
-      needsDiscountReason:
-        receipt.status === "open" && receipts.isOverDiscountLimit(document),
+      isDiscounted:
+        receipt.status === "open" && receipts.isDiscounted(document),
       refundOf:
         receipt.refund_of_id === null
           ? null
@@ -476,6 +478,8 @@ const billingModule = (
             {
               action: "receipts",
               text: `${String(open)} açık fiş var; ödemesini alın ya da silin.`,
+        /** As it was said: an amount, or a share that follows the lines. */
+        discountInput: document.documentDiscountInput,
             },
           ]),
       ...hooks.sessionBlockers.flatMap((source) => source(today)),
@@ -699,11 +703,18 @@ const billingModule = (
       "billing.receipt.discount": operation({
         input: z.object({
           receipt: id,
-          amount: z.number().int().min(0).max(100_000_000_000),
+          discount: z
+            .union([
+              z.strictObject({
+                amount: z.number().int().min(1).max(100_000_000_000),
+              }),
+              z.strictObject({ rate: z.number().int().min(1).max(10_000) }),
+            ])
+            .nullable(),
         }),
-        undo: "İndirim değişti",
-        run: ({ receipt, amount }) => {
-          receipts.discount(receipts.needOpen(receipt), amount);
+        undo: "İskonto değişti",
+        run: ({ receipt, discount }) => {
+          receipts.discount(receipts.needOpen(receipt), discount);
         },
       }),
       "billing.receipt.pay": operation({

@@ -592,7 +592,7 @@ describe("packages (S03)", () => {
     // Its receipt is the package's own.
     for (const [channel, input] of [
       ["billing.receipt.addLine", { kind: "product", item: wax.id }],
-      ["billing.receipt.discount", { amount: 5 }],
+      ["billing.receipt.discount", { discount: { amount: 5 } }],
       ["billing.receipt.updateLine", { line: line.id, unitPrice: 5 }],
       ["billing.receipt.removeLine", { line: line.id }],
       ["billing.receipt.cover", { line: line.id, packageLine: null }],

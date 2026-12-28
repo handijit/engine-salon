@@ -69,6 +69,12 @@ const RECEIPT = defineRecord({
     total: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
     open_debt: {
       kind: "number",
+    discount: {
+      kind: "number",
+      label: "İskonto",
+      scale: "kurus",
+      readOnly: true,
+    },
       label: "Kalan borç",
       scale: "kurus",
       readOnly: true,
@@ -109,7 +115,8 @@ const RECEIPT = defineRecord({
       "date",
       "time",
       "client_name",
-      "status",
+      "work",
+      "discount",
       "total",
       "open_debt",
     ],

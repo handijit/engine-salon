@@ -25,7 +25,16 @@ import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closedColumns, nameLink } from "../cells";
+import {
+  closedColumns,
+  discountCell,
+  discountSaid,
+  moneyText,
+  nameLink,
+  owedText,
+  saveCell,
+  useCanWrite,
+} from "../cells";
 import { press, searched, receiptBadge, useOpen } from "../kit";
 import type { Page, ReceiptListRow } from "../kit";
 import type { Route, TillTab } from "../routes";
@@ -52,14 +61,24 @@ const useReceiptColumns = (
   const open = useOpen();
   return closedColumns<ReceiptListRow>("final", [
     {
-      key: "number",
-      label: "Fiş no",
-      isAlwaysVisible: true,
-      readOnly: "page",
-      render: (row) =>
-        nameLink(row.number === "" ? "Açık fiş" : row.number, () =>
-          navigation.navigate({ view: "receipt", id: row.id })
-        ),
+      key: "discount",
+      label: "İskonto",
+      isMoney: true,
+      // One that is paid keeps what it was paid by.
+      edit: discountCell<ReceiptListRow>({
+        canEdit: (row) => canWrite && row.status === "open",
+        value: ({ discount_amount: amount, discount_rate: rate }) =>
+          rate !== null ? { rate } : amount !== null ? { amount } : null,
+        onSave: (row, discount) =>
+          saveCell(async () => {
+            await call("billing.receipt.discount", {
+              receipt: row.id,
+              discount,
+            });
+            onChanged();
+          }),
+      }),
+      render: (row) => discountSaid(row.discount, row),
     },
     {
       key: "date",

@@ -28,6 +28,7 @@ import {
 import {
   CLIENT,
   OUTPUT_NAMES,
+import { discountName } from "@handijitcom/engine-salon";
   SALON_RECORD_TYPES,
 } from "@handijitcom/engine-salon";
 
@@ -151,7 +152,12 @@ const registerOutputs = (
       discounts:
         documentDiscount === 0
           ? []
-          : [{ label: "İndirim", amount: 0 - documentDiscount }],
+          : [
+              {
+                label: discountName(document.documentDiscountInput),
+                amount: 0 - documentDiscount,
+              },
+            ],
       total: payable,
       vatRows: document.taxes
         .filter((tax) => tax.type === "kdv" && tax.amount !== 0)

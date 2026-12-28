@@ -13,6 +13,8 @@ import type { ReactElement } from "react";
 import { useState } from "react";
 
 import { useStaff } from "../kit";
+import { discountText, parseDiscount } from "@handijitcom/engine-salon";
+import type { Discount } from "@handijitcom/engine-salon";
 import type { ReceiptLine } from "../receipt";
 
 const NOBODY = "";
@@ -104,7 +106,7 @@ const LineDialog = ({
           </Field>
         </FormGridItem>
         <FormGridItem span={4}>
-          <Field label="İndirim" error={save.fieldError("discountRate")}>
+          <Field label="İskonto" error={save.fieldError("discountRate")}>
             {(props) => (
               <PercentInput
                 {...props}
@@ -147,34 +149,36 @@ const LineDialog = ({
   );
 };
 
-/** İndirim: an amount off the whole receipt; nought takes it back. */
+/** İskonto: off the whole receipt, an amount or a share; blank takes it back. */
 const DiscountDialog = ({
   receipt,
-  amount: current,
+  discount,
   onClose,
   onSaved,
 }: {
   readonly receipt: string;
-  readonly amount: number;
+  readonly discount: Discount | null;
   readonly onClose: () => void;
   readonly onSaved: () => void;
 }): ReactElement => {
   const { call } = useEngine();
-  const [amount, setAmount] = useState<number | null>(
-    current === 0 ? null : current
-  );
-  const save = useFormSave(["amount"]);
+  const [text, setText] = useState(discountText(discount));
+  const [problem, setProblem] = useState<string | null>(null);
+  const save = useFormSave(["discount"]);
   return (
     <WriteFormDialog
       isOpen
       onClose={onClose}
-      title="Fişe indirim"
-      submitLabel="İndirimi uygula"
+      title="İskonto"
+      submitLabel="İskontoyu uygula"
       isSubmitting={save.isSaving}
       error={save.error}
       onSubmit={async () => {
         const isDone = await save.run(() =>
-          call("billing.receipt.discount", { receipt, amount: amount ?? 0 })
+        const read = parseDiscount(text);
+        setProblem("error" in read ? read.error : null);
+        if ("error" in read) return;
+          call("billing.receipt.discount", { receipt, discount: read.value })
         );
         if (isDone) onSaved();
       }}
@@ -182,9 +186,9 @@ const DiscountDialog = ({
       testId="discount-dialog"
     >
       <Field
-        label="İndirim tutarı"
-        hint="Fişin tamamından düşülür; boş bırakılırsa indirim kalkar."
-        error={save.fieldError("amount")}
+        label="İskonto"
+        hint="Tutar (250) ya da yüzde (%10) yazın. Fişin tamamından düşülür; boş bırakılırsa kalkar."
+        error={problem ?? save.fieldError("discount")}
       >
         {(props) => (
           <MoneyInput

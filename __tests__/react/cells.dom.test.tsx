@@ -170,7 +170,7 @@ test("a receipt's line is written in its cells and its VAT is told at the end by
   await go({ view: "receipt", id });
   await write(cellOf("Hücre kesimi", "Fiyat"), "120");
   await write(cellOf("Hücre kesimi", "Adet"), "2");
-  await write(cellOf("Hücre yağı", "İndirim"), "50");
+  await write(cellOf("Hücre yağı", "İskonto"), "50");
   const { totals } = salon.call<{ totals: object }>("billing.receipt.detail", {
     receipt: id,
   });

@@ -6,6 +6,9 @@ import type { DataTableCellEdit, DataTableColumn } from "@handijitcom/ui";
 import { selectCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
 
+import { discountText, parseDiscount } from "@handijitcom/engine-salon";
+import type { Discount } from "@handijitcom/engine-salon";
+
 // What the engine's tables share about their cells (TASARIM section 6, "Hücre yerinde düzenlenir").
 
 /** price4 of a kuruş: a price's cell is typed in kuruş. */
@@ -52,6 +55,39 @@ const useActiveCell = <
     readonly version: number;
     readonly active: boolean;
   },
+/** A discount off the whole of a row's document, typed in place: "250" or "%10". */
+const discountCell = <Row,>({
+  value,
+  onSave,
+  canEdit,
+}: {
+  readonly value: (row: Row) => Discount | null;
+  readonly onSave: (
+    row: Row,
+    discount: Discount | null
+  ) => Promise<string | null>;
+  readonly canEdit: (row: Row) => boolean;
+}): DataTableCellEdit<Row> =>
+  textCell<Row>({
+    canEdit,
+    value: (row) => discountText(value(row)),
+    onSave: (row, text) => {
+      const read = parseDiscount(text);
+      return "error" in read ? read.error : onSave(row, read.value);
+    },
+  });
+
+/** What a list says of a discount: what came off, with its share where one was said. */
+const discountSaid = (
+  amount: number,
+  { discount_rate: rate }: { readonly discount_rate: number | null }
+): string =>
+  amount === 0
+    ? ""
+    : rate === null
+      ? formatMoney(amount)
+      : `${formatMoney(amount)} (${discountText({ rate })})`;
+
 >(
   /** The record's `save` channel. */
   channel: string,
@@ -97,3 +133,7 @@ export {
   useActiveCell,
   useCanWrite,
 };
+  discountCell,
+  discountSaid,
+  moneyText,
+  owedText,

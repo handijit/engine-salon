@@ -94,15 +94,18 @@ describe("a receipt", () => {
       line: line!.id,
       quantity: 20_000,
     });
-    salon.call("billing.receipt.discount", { receipt: id, amount: tl(100) });
+    salon.call("billing.receipt.discount", {
+      receipt: id,
+      discount: { amount: tl(100) },
+    });
     expect(salon.detail(id).totals["payable"]).toBe(tl(900));
     expect(
       salon.refusal("billing.receipt.discount", {
         receipt: id,
-        amount: tl(1_001),
+        discount: { amount: tl(1_001) },
       })
     ).toBe("INVALID");
-    salon.call("billing.receipt.discount", { receipt: id, amount: 0 });
+    salon.call("billing.receipt.discount", { receipt: id, discount: null });
     // The name and then a client of the salon.
     const row = salon.get("billing.receipt", id);
     const named = salon.change("billing.receipt", row, {
@@ -158,20 +161,25 @@ describe("a receipt", () => {
     ]);
   });
 
-  it("asks why when the discount passes the limit", () => {
+  it("takes a discount without asking why, and keeps the reason when it is said", () => {
     const salon = openSalon();
     const cut = salon.service("Saç kesimi", 400);
-    const id = salon.receipt("Kapıdan gelen", [cut]);
-    salon.call("billing.receipt.discount", { receipt: id, amount: tl(41) });
-    expect(
-      salon.refusal("billing.receipt.pay", {
+    const discounted = () => {
+      const id = salon.receipt("Kapıdan gelen", [cut]);
+      expect(salon.detail(id)).toMatchObject({ isDiscounted: false });
+      salon.call("billing.receipt.discount", {
         receipt: id,
-        payments: [{ method: "cash", amount: tl(359) }],
-      })
-    ).toBe("INVALID");
-    expect(salon.detail(id)).toMatchObject({ needsDiscountReason: true });
-    salon.pay(id, 359, { discountReason: "Tanıdık" });
-    expect(salon.detail(id).reason).toBe("İndirim nedeni: Tanıdık");
+        discount: { amount: tl(200) },
+      });
+      expect(salon.detail(id)).toMatchObject({ isDiscounted: true });
+      return id;
+    };
+    const silent = discounted();
+    salon.pay(silent, 200);
+    expect(salon.detail(silent).reason).toBeNull();
+    const id = discounted();
+    salon.pay(id, 200, { discountReason: "Tanıdık" });
+    expect(salon.detail(id).reason).toBe("İskonto nedeni: Tanıdık");
   });
 
   it("shows one payment with what it paid", () => {
@@ -563,7 +571,10 @@ describe("a refund", () => {
       [null, tl(300)],
       ["Ali Usta", tl(100)],
     ]);
-    salon.call("billing.receipt.discount", { receipt: id, amount: tl(40) });
+    salon.call("billing.receipt.discount", {
+      receipt: id,
+      discount: { amount: tl(40) },
+    });
     salon.pay(id, 360);
     const { id: refundId } = salon.call<{ id: string }>("billing.refund", {
       receipt: id,
@@ -1224,4 +1235,37 @@ describe("invoices", () => {
       "WRONG_STATUS"
     );
   });
+});
+
+it("takes a share off the whole receipt, which follows its lines, and lists it", () => {
+  const salon = openSalon();
+  const cut = salon.service("Saç kesimi", 400);
+  const id = salon.receipt("Kapıdan gelen", [cut]);
+  const discount = (given: object | null) =>
+    salon.call("billing.receipt.discount", { receipt: id, discount: given });
+  const payable = () => salon.detail(id).totals["payable"];
+  discount({ rate: 1_000 });
+  expect(payable()).toBe(tl(360));
+  salon.call("billing.receipt.addLine", {
+    receipt: id,
+    kind: "service",
+    item: cut.id,
+  });
+  expect(payable()).toBe(tl(720));
+  expect(salon.list("billing.receipt").rows).toMatchObject([
+    { discount: tl(80), discount_rate: 1_000, discount_amount: null },
+  ]);
+  // An amount stays as it was said.
+  discount({ amount: tl(50) });
+  expect(payable()).toBe(tl(750));
+  discount(null);
+  expect(payable()).toBe(tl(800));
+  // One that is paid keeps what it was paid by.
+  salon.pay(id, 800);
+  expect(
+    salon.refusal("billing.receipt.discount", {
+      receipt: id,
+      discount: { rate: 1_000 },
+    })
+  ).toBe("WRONG_STATUS");
 });

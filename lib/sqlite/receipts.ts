@@ -22,6 +22,9 @@ import {
   SERVICE,
 } from "@handijitcom/engine-salon";
 import { needClient } from "./client-row";
+import { z } from "zod";
+
+import type { Discount } from "@handijitcom/engine-salon";
 
 import type { ClientAccount } from "./account";
 import type { Appointments } from "./appointments";
@@ -99,7 +102,6 @@ type Paying = {
 };
 
 /** The share of the full price a receipt may lose without a reason (pct2). */
-const DISCOUNT_LIMIT = "billing.discountLimitPct";
 
 /** A stored line as a draft takes it back. */
 const lineInput = (line: DocumentLine): LineInput => ({
@@ -181,9 +183,9 @@ type Receipts = {
     change: LineChange
   ) => void;
   readonly removeLine: (receipt: ReceiptRow, id: string) => void;
-  readonly discount: (receipt: ReceiptRow, amount: number) => void;
+  readonly discount: (receipt: ReceiptRow, given: Discount | null) => void;
   /** Whether what was taken off its full price needs a reason. */
-  readonly isOverDiscountLimit: (document: CommercialDocument) => boolean;
+  readonly isDiscounted: (document: CommercialDocument) => boolean;
   readonly pay: (receipt: ReceiptRow, paying: Paying) => void;
   readonly refund: (
     receipt: ReceiptRow,
@@ -581,18 +583,22 @@ const createReceipts = (
     lines.remove(line.id, line.version);
   };
 
-  /** The receipt's own discount, an amount off its total; none for 0. */
-  const discount = (receipt: ReceiptRow, amount: number): void => {
+  /** The receipt's own discount: an amount off its total or a share of it; null takes it back. */
+  const discount = (receipt: ReceiptRow, given: Discount | null): void => {
     freeOfPackage(receipt);
     const document = documentOf(receipt);
-    if (amount > document.totals.payable + document.totals.documentDiscount)
+    if (
+      given !== null &&
+      "amount" in given &&
+      given.amount > document.totals.payable + document.totals.documentDiscount
+    )
       throw salonError(
         "INVALID",
-        "İndirim fiş tutarından büyük olamaz.",
-        "amount"
+        "İskonto fiş tutarından büyük olamaz.",
+        "discount"
       );
     documents.updateDraft(document.id, document.version, {
-      documentDiscount: amount === 0 ? null : { amount: amount as Kurus },
+      documentDiscount: given as CommercialDocument["documentDiscountInput"],
     });
   };
 
@@ -842,6 +848,15 @@ const createReceipts = (
       .get(movementId) !== undefined;
 
   /**
+    // One made for the session alone has nothing to be paid: it is closed with it.
+    if (open === undefined)
+      pay(need(receipt.id), {
+        payments: [],
+        deposits: [],
+        tips: [],
+        dueOn: null,
+        discountReason: null,
+      });
    * Sets a closed sale's one debt again: its unpaid part less what its refunds took off it. A
    * change is written on its own day, so the days before keep what was owed; the debt counts from
    * the sale's day all along. So does one that is first owed on a later day: of a receipt whose
@@ -957,11 +972,9 @@ const createReceipts = (
       sourceId: source.id,
     });
 
-  const discountLimit = (): number => settings.read(DISCOUNT_LIMIT) as number;
-  const isOverDiscountLimit = ({ lines: rows, totals }: CommercialDocument) => {
-    const gross = rows.reduce((sum, line) => sum + line.grossAmount, 0);
-    return (gross - totals.payable) * 10_000 > gross * discountLimit();
-  };
+  /** Something was taken off by hand: why may be said, and is never demanded. */
+  const isDiscounted = ({ lines: rows, totals }: CommercialDocument): boolean =>
+    totals.documentDiscount > 0 || rows.some((line) => line.lineDiscount > 0);
 
   const pay = (receipt: ReceiptRow, paying: Paying): void => {
     const draft = documentOf(receipt);
@@ -969,12 +982,6 @@ const createReceipts = (
       throw salonError("INVALID", "Fişe önce hizmet ya da ürün ekleyin.");
     const accountId = accountOf(receipt);
     const { payable } = draft.totals;
-    if (isOverDiscountLimit(draft) && paying.discountReason === null)
-      throw salonError(
-        "INVALID",
-        `İndirim %${String(discountLimit() / 100).replace(".", ",")} sınırını aşıyor; nedenini yazın.`,
-        "discountReason"
-      );
     const paid = total(paying.payments);
     if (paid > payable)
       throw salonError(
@@ -1013,7 +1020,7 @@ const createReceipts = (
       ...now(),
       ...(paying.discountReason === null
         ? {}
-        : { note: `İndirim nedeni: ${paying.discountReason}` }),
+        : { note: `İskonto nedeni: ${paying.discountReason}` }),
     });
     const document = documents.finalize(noted.id, noted.version, {
       number: numbers.next("salon.receipt", { prefix: "F", width: 6 }).text,
@@ -1287,7 +1294,7 @@ const createReceipts = (
     needOpen,
     ofInvoice,
     opened,
-    isOverDiscountLimit,
+    isDiscounted,
     pay,
     paymentsOf,
     receive,

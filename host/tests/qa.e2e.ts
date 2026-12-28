@@ -201,7 +201,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       open: openReceipt,
       dialogs: [
         dialog("Ödemeyi al"),
-        more("Fişe indirim"),
+        more("İskonto uygula"),
         {
           name: "Satır",
           open: (page: QaPage) => openRow(asPage(page), /Manikür/),

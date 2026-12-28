@@ -71,6 +71,10 @@ type ReceiptListRow = {
   readonly total: number;
   readonly open_debt: number;
 };
+  /** What the whole receipt was discounted by, and how it was said. */
+  readonly discount: number;
+  readonly discount_amount: number | null;
+  readonly discount_rate: number | null;
 
 /** A client as the program lists it (`party.client:list`). */
 type ClientRow = {

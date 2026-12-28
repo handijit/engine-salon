@@ -128,26 +128,44 @@ const PayDialog = ({
             }
           : {})}
       onSubmit={async () => {
-        const isDone = await save.run(() =>
-          call("billing.receipt.pay", {
-            receipt: receipt.id,
-            payments: kept(lines, balance.change),
-            deposits: used.map(({ id }) => id),
-            tips:
-              tip === null || tip === 0
-                ? []
-                : [
-                    {
-                      staff: tipFor === POOL ? null : tipFor,
-                      amount: tip,
-                      method: METHOD_OF[tipMethod],
-                    },
-                  ],
-            dueOn: isShort && dueOn !== "" ? dueOn : null,
-            discountReason: reason.trim() === "" ? null : reason,
-          })
-        );
-        if (isDone) onPaid();
+        if (
+          (needsDebtor && debtor === null) ||
+          unnamed.some(({ id }) => doers[id] === undefined)
+        ) {
+          setAsked(true);
+          return;
+        }
+        const input = {
+          receipt: receipt.id,
+          payments: kept(lines, balance.change),
+          deposits: used.map(({ id }) => id),
+          tips:
+            tip === null || tip === 0
+              ? []
+              : [
+                  {
+                    staff: tipFor === POOL ? null : tipFor,
+                    amount: tip,
+                    method: METHOD_OF[tipMethod],
+                  },
+                ],
+          client: needsDebtor ? (debtor?.id ?? null) : null,
+          performers: unnamed.flatMap(({ id }) =>
+            doers[id] === undefined || doers[id] === UNKNOWN
+              ? []
+              : [{ line: id, performer: doers[id] }]
+          ),
+          dueOn: isShort && dueOn !== "" ? dueOn : null,
+          discountReason: reason.trim() === "" ? null : reason,
+        };
+        let isPaid = false;
+        await save.run(async () => {
+          await ask(async (yes) => {
+            await call("billing.receipt.pay", { ...input, ...yes });
+            isPaid = true;
+          });
+        });
+        if (isPaid) onPaid();
       }}
       size="standard"
       testId="pay-dialog"
@@ -208,11 +226,10 @@ const PayDialog = ({
             </Field>
           </FormGridItem>
         )}
-        {detail.needsDiscountReason && (
+        {detail.isDiscounted && (
           <FormGridItem span={12}>
             <Field
-              label="İndirim nedeni"
-              isRequired
+              label="İskonto nedeni"
               error={save.fieldError("discountReason")}
             >
               {(props) => (

@@ -163,13 +163,16 @@ const STEPS: Readonly<
       })
     );
   },
-  discount: (world, [which = 0, share = 0]) => {
+  discount: (world, [which = 0, share = 0, how = 0]) => {
     const receipt = pick(world.receipts, which);
     return (
       receipt &&
       ask(world, "billing.receipt.discount", {
         receipt,
-        amount: Math.floor(share * 5_000),
+        discount:
+          how < 0.5
+            ? { amount: 1 + Math.floor(share * 5_000) }
+            : { rate: 1 + Math.floor(share * 5_000) },
       })
     );
   },

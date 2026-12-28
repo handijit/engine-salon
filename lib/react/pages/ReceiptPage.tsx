@@ -47,6 +47,7 @@ import {
 } from "../cells";
 import { CollectFor } from "../dialogs/collect";
 import { InvoiceDialog } from "../dialogs/invoice";
+import { discountName } from "@handijitcom/engine-salon";
 import { DiscountDialog, LineDialog } from "../dialogs/line";
 import { PayDialog } from "../dialogs/pay";
 import { PaymentDialog } from "../dialogs/payment";
@@ -191,13 +192,6 @@ const useLineCells = (
   const people = useStaff();
   const canWrite = useCanWrite();
   const closed: LineCell = { readOnly: "final" };
-  if (!isEditable)
-    return {
-      discount: closed,
-      person: closed,
-      price: closed,
-      quantity: closed,
-    };
   const save = (
     line: ReceiptLine,
     change: Readonly<Record<string, number | string | null>>
@@ -215,6 +209,27 @@ const useLineCells = (
     canWrite && line.coverage !== "package";
   return {
     person: {
+  // Closed, what was sold and paid stays; who did it is still put right.
+  const person: LineCell = {
+    edit: selectCell<ReceiptLine, string>({
+      canEdit: () => canWrite,
+      options: peopleOptions(people),
+      // A service has who did it, a product who sold it.
+      value: ({ kind, performer, seller }) =>
+        (kind === "service" ? performer : seller) ?? NOBODY,
+      onSave: (line, person) =>
+        save(line, {
+          [line.kind === "service" ? "performer" : "seller"]: person || null,
+        }),
+    }),
+  };
+  if (!isEditable)
+    return {
+      discount: closed,
+      person: isSale ? person : closed,
+      price: closed,
+      quantity: closed,
+    };
       edit: selectCell<ReceiptLine, string>({
         canEdit: () => canWrite,
         options: peopleOptions(people),
@@ -407,7 +422,7 @@ const ReceiptPage = ({
           ? [
               {
                 id: "discount",
-                label: "Fişe indirim",
+                label: "İskonto uygula",
                 isWrite: true,
                 onSelect: () => setDialog({ kind: "discount" }),
               },
@@ -618,7 +633,7 @@ const ReceiptPage = ({
                           ? [
                               {
                                 key: "discount",
-                                label: "İndirim",
+                                label: "İskonto",
                                 isNumeric: true,
                                 ...lineCells.discount,
                                 render: (line: ReceiptLine) =>
@@ -722,7 +737,7 @@ const ReceiptPage = ({
       ) : dialog.kind === "discount" ? (
         <DiscountDialog
           receipt={id}
-          amount={detail.totals.discount}
+          discount={detail.totals.discountInput}
           onClose={close}
           onSaved={changed}
         />
@@ -820,7 +835,11 @@ const Totals = ({
           : [
               { term: "Ara toplam", description: formatMoney(lineTotal) },
               {
-                term: "İndirim",
+                term: "Ara toplam",
+                description: formatMoney(totals.payable + totals.discount),
+              },
+              {
+                term: discountName(totals.discountInput),
                 description: `-${formatMoney(totals.discount)}`,
               },
             ]),

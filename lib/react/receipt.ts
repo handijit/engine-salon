@@ -1,3 +1,4 @@
+import type { Discount } from "@handijitcom/engine-salon";
 import type { UntaxedLines } from "@handijitcom/domain-commercial-document";
 
 import type { Payment } from "./dialogs/payment";
@@ -55,6 +56,8 @@ type ReceiptDetail = {
   readonly totals: {
     readonly gross: number;
     readonly discount: number;
+    /** As it was said: an amount, or a share that follows the lines. */
+    readonly discountInput: Discount | null;
     readonly vat: number;
     /** pct2 and kuruş, one of each rate. */
     readonly vatRates: readonly {
@@ -74,7 +77,7 @@ type ReceiptDetail = {
   readonly heldDeposits: readonly Deposit[];
   readonly account: AccountNow | null;
   readonly dueOn: string | null;
-  readonly needsDiscountReason: boolean;
+  readonly isDiscounted: boolean;
   readonly refundOf: { readonly id: string; readonly number: string } | null;
   readonly refunds: readonly {
     readonly id: string;

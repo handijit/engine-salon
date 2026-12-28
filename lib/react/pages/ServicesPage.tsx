@@ -94,17 +94,11 @@ const TITLES: Readonly<Record<Part, string>> = {
   texts: " · Bilgilendirme",
 };
 
-/** Hizmetler › Kurallar: how long a service waits after the one before, and the discount's limit. */
+/** Hizmetler › Kurallar: how long a service waits after the one before. */
 const ServiceRules = (): ReactElement => {
-  const discount = useNumberSettings(DISCOUNT);
   return (
     <RulesPanel
       sections={[
-        {
-          id: "discount",
-          label: "İndirim",
-          ...discount,
-        },
         {
           id: "intervals",
           label: "Aralık kuralları",

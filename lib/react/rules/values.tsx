@@ -43,17 +43,6 @@ type NumberSetting = {
   readonly isPercent?: boolean;
 };
 
-const DISCOUNT: readonly NumberSetting[] = [
-  {
-    key: "billing.discountLimitPct",
-    label: "Nedensiz indirim sınırı",
-    hint: "Fişte bundan fazla indirim yapılınca nedeni sorulur.",
-    min: 0,
-    max: 10_000,
-    refusal: "0 ile 100 arasında bir oran yazın.",
-    isPercent: true,
-  },
-];
 const DEPOSIT: readonly NumberSetting[] = [
   {
     key: "calendar.depositNoShowLimit",
