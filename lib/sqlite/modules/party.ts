@@ -20,7 +20,9 @@ import { needClient } from "../client-row";
 import type { ClientAccount } from "../account";
 import type { ClientAlert, ClientKeys } from "../hooks";
 import { keptBy } from "../card-follow";
-import { day, id, reason } from "../input";
+import { createHandDebts } from "../hand-debt";
+import { accept, day, id, kurus, reason } from "../input";
+import { askingOfTwins } from "../same-person";
 import { SALON_TABLE } from "../schema";
 import { tableRecord } from "@handijitcom/engine-kit/sqlite";
 import { mergePlace, refuseLaterWrites } from "../unmerge";
@@ -293,6 +295,12 @@ const partyModule = (
   hooks.clientTags.push((clientId) => {
     const code = data.db
       .prepare("SELECT skin_type_code AS code FROM salon_client WHERE id = ?")
+  const handDebts = createHandDebts({
+    data,
+    ledger: party.ledger,
+    source: SALON_RECORD_TYPES.charge,
+    today: clock.today,
+  });
       .get(clientId) as { code: string };
     return code.code === "" ? [] : [code.code];
   });
@@ -524,6 +532,28 @@ const partyModule = (
             total: page.total,
             rows: page.rows.map((row) => ({
               ...row,
+      "party.charge": operation({
+        input: z.object({ client: id, ...DEBT }),
+        write: true,
+        run: ({ client, ...input }) =>
+          handDebts.write(accountOf(client), input),
+      }),
+      "party.charge.change": operation({
+        input: z.object({ debt: id, ...DEBT, accept: accept }),
+        write: true,
+        run: ({ accept: accepted, debt, ...input }) =>
+          handDebts.change(debt, input, accepted),
+      }),
+      // What it was comes back with it: "Geri al" writes it again with `party.charge.change`.
+      "party.charge.reverse": operation({
+        input: z.object({ debt: id, accept: accept }),
+        write: true,
+        run: ({ accept: accepted, debt }) => handDebts.reverse(debt, accepted),
+      }),
+      "party.charge.get": operation({
+        input: z.object({ debt: id }),
+        run: ({ debt }) => handDebts.get(debt),
+      }),
               // Only clients have an account.
               client: (services.clientOf(row.contactId) as ClientKeys).clientId,
               phone: (party.contacts.get(row.contactId) as Contact).phoneE164,
