@@ -35,7 +35,7 @@ test("every table says of each value whether it is edited in place", async () =>
     ...(["places", "reasons", "rules"] as const).map(
       (tab) => ({ view: "calendar", tab }) as const
     ),
-    ...(["pending", "today", "invoices"] as const).map(
+    ...(["pending", "today", "all", "invoices"] as const).map(
       (tab) => ({ view: "till", tab }) as const
     ),
     ...(

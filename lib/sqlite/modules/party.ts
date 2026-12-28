@@ -16,6 +16,11 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 import { needClient } from "../client-row";
+import {
+  columnReader,
+  withColumns,
+  workText,
+} from "@handijitcom/engine-kit/sqlite";
 
 import type { ClientAccount } from "../account";
 import type { ClientAlert, ClientKeys } from "../hooks";
@@ -185,7 +190,15 @@ const clientRecord = ({
     },
   });
   return {
-    ...card,
+    ...withColumns(card, {
+      columns: ["last_work", "last_total", "next_visit"],
+      // A program left open overnight asks for the new day's.
+      read: columnReader(
+        data,
+        () => clientMore(clock.today()),
+        ({ names }) => ({ last_work: workText(names as string | null) })
+      ),
+    }),
     save: (save, previous) => {
       const write = () =>
         card.save(

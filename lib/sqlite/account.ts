@@ -13,6 +13,7 @@ import type { SalonWorld } from "./world";
 
 /** A client's account now (Güncel borç). */
 type AccountState = {
+import { columnReader, workText } from "@handijitcom/engine-kit/sqlite";
   readonly balance: number;
   /** What of the balance is past its payment day. */
   readonly overdueAmount: number;
@@ -67,10 +68,123 @@ const createClientAccount = ({
     [SALON_RECORD_TYPES.deposit, spent],
   ]);
 
-  const openDebts: ClientAccount["openDebts"] = (accountId) =>
-    ledger
-      .openDebts({ accountId: accountId as AccountId, today: clock.today() })
-      .map(({ movement, dueOn, overdue }) => ({
+  /** Whether the receipt of an invoice is on this account's statement, and so names it. */
+  const isToldBy = (invoiceId: string, accountId: string): boolean =>
+    data.db
+      .prepare(
+        `SELECT 1 FROM salon_receipt r CROSS JOIN salon_client c ON c.id = r.client_id
+          CROSS JOIN party_account a ON a.contact_id = c.contact_id
+          CROSS JOIN commercialdocument_document d ON d.id = r.document_id
+          WHERE r.invoice_document_id = ? AND a.id = ? AND d.payable_amount > 0`
+      )
+      .get(invoiceId, accountId) !== undefined;
+  /** The debt a deposit was set off with; one forfeited is a debt of its own. */
+  const isSetOff = ({ documentId, documentType }: AccountStatementRow) =>
+    documentType === SALON_RECORD_TYPES.deposit &&
+    data.db
+      .prepare(
+        "SELECT 1 FROM salon_deposit WHERE id = ? AND receipt_id IS NOT NULL"
+      )
+      .get(documentId) !== undefined;
+  /** The ledger's statement with every receipt told in full; each day ends with the same balance. */
+  const accountStatement = (
+    accountId: AccountId,
+    range: { readonly from?: string; readonly to?: string }
+  ) => {
+    const statement = ledger.accountStatement({ accountId, ...range });
+    const told = (
+      data.db.prepare(RECEIPT_ROWS).all(accountId) as {
+        id: string;
+        date: string;
+        postedAt: string;
+        number: string;
+        type: string;
+        amount: number;
+      }[]
+    ).filter(
+      ({ date }) =>
+        (range.from === undefined || date >= range.from) &&
+        (range.to === undefined || date <= range.to)
+    );
+    let balance: number = statement.opening;
+    const rows = [
+      ...statement.rows
+        .filter(
+          (row) =>
+            row.documentType !== SALON_RECORD_TYPES.receipt && !isSetOff(row)
+        )
+        // Money paid on the account says how it was paid, like that of a receipt.
+        .map((row) =>
+          row.documentType === TREASURY_RECORD_TYPES.movement &&
+          row.kind === "collection" &&
+          row.credit > 0
+            ? { ...row, documentType: PAID }
+            : row
+        ),
+      ...told.map(
+        ({ amount, date, id, number, postedAt, type }) =>
+          ({
+            id,
+            date,
+            postedAt,
+            kind: "charge",
+            documentType: type,
+            documentId: id,
+            documentLabel: number,
+            debit: Math.max(0, amount) as Kurus,
+            credit: Math.max(0, -amount) as Kurus,
+          }) as Omit<AccountStatementRow, "runningBalance">
+      ),
+    ]
+      .map((row) => ({ row, at: `${row.date}|${row.postedAt}` }))
+      .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0))
+      .map(({ row }) => {
+        balance += row.debit - row.credit;
+        return { ...row, runningBalance: balance as Kurus };
+      });
+    // The totals are those of the rows told here, not of the ledger's own.
+    const sum = (side: "debit" | "credit"): Kurus =>
+      rows.reduce((total, row) => total + row[side], 0) as Kurus;
+    return {
+      ...statement,
+      rows,
+      debitTotal: sum("debit"),
+      creditTotal: sum("credit"),
+    };
+  };
+
+  /** What a debt's receipt was cut for and what it came to, by the receipt's id. */
+  const workOf = columnReader(
+    data,
+    `SELECT r.id AS id, d.payable_amount - COALESCE((SELECT SUM(bd.payable_amount) FROM salon_receipt b
+          JOIN commercialdocument_document bd ON bd.id = b.document_id
+          WHERE b.refund_of_id = r.id AND b.status = 'closed' AND b.deleted_at IS NULL), 0) AS total,
+        (SELECT json_group_array(n.description) FROM commercialdocument_line n
+          WHERE n.document_id = d.id) AS names
+      FROM json_each(?1) j CROSS JOIN salon_receipt r ON r.id = j.value
+      CROSS JOIN commercialdocument_document d ON d.id = r.document_id`,
+    ({ names }) => ({ work: workText(names as string) })
+  );
+  const openDebts: ClientAccount["openDebts"] = (accountId) => {
+    const debts = ledger.openDebts({
+      accountId: accountId as AccountId,
+      today: clock.today(),
+    });
+    const receiptOf = ({ movement }: (typeof debts)[number]): string | null =>
+      movement.sourceType === SALON_RECORD_TYPES.receipt
+        ? movement.sourceId
+        : null;
+    const works = new Map(
+      workOf(JSON.stringify(debts.map(receiptOf).filter(Boolean))).map(
+        (row) => [row.id, row as unknown as { work: string; total: number }]
+      )
+    );
+    return debts.map((debt) => {
+      const { dueOn, movement, overdue } = debt;
+      const receipt = receiptOf(debt);
+      const of = receipt === null ? undefined : works.get(receipt);
+      const isCharge = movement.sourceType === SALON_RECORD_TYPES.charge;
+      return {
         movement: movement.id,
         receipt:
           movement.sourceType === SALON_RECORD_TYPES.receipt

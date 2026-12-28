@@ -5,6 +5,7 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
 import { useEngine, useLoad } from "@handijitcom/app-kit/program-react";
@@ -17,6 +18,8 @@ import {
   ReadOnlyValue,
   StatusBadge,
   toast,
+  UISize,
+  UIVariant,
 } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
@@ -73,6 +76,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
           ({ status }) => status === "late" || status === "near"
         );
   const owed = detail?.installments.find(({ open: left }) => left > 0);
+  const due = asked ?? owed;
   const canUse = row !== null && isUsable(row.status) && row.sessions > 0;
   const isLive =
     row !== null && !["refunded", "cancelled"].includes(row.status);
@@ -82,8 +86,10 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
     isWrite: true,
     onClick: () => setDialog("use"),
   };
+  const collectLabel =
+    due === undefined ? "Borcu tahsil et" : `${String(due.seq)}. taksiti al`;
   const collect = {
-    label: "Taksit al",
+    label: collectLabel,
     isWrite: true,
     onClick: () => setDialog("collect"),
   };
@@ -139,8 +145,8 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                 },
               ]
             : []),
-          ...(owed !== undefined && !detail.isUnpaid && nextStep !== collect
-            ? [item("collect", "Taksit al")]
+          ...(detail.debt > 0 && nextStep !== collect
+            ? [item("collect", collectLabel)]
             : []),
           ...(isLive ? [item("message", "Mesaj yaz", { isWrite: false })] : []),
           {
@@ -183,7 +189,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
         {...(row === null
           ? {}
           : {
-              meta: `${row.client_name} · ${String(row.sessions)} seans kaldı · ${row.expires_on === null ? "süresiz" : `son kullanma ${formatDay(row.expires_on)}`}`,
+              meta: `${row.client_name}${isLive ? ` · ${String(row.sessions)} seans kaldı` : ""} · ${row.expires_on === null ? "süresiz" : `son kullanma ${formatDay(row.expires_on)}`}`,
             })}
         back={{
           label: term("package.plural"),
@@ -243,6 +249,24 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                           }
                         />
                       </FormGridItem>
+                      {receipt !== null && !detail.isUnpaid && isLive && (
+                        <FormGridItem span={4}>
+                          <ReadOnlyValue
+                            label="Ödenen"
+                            value={formatMoney(detail.paid)}
+                          />
+                        </FormGridItem>
+                      )}
+                      {receipt !== null &&
+                        !detail.isUnpaid &&
+                        (isLive || detail.debt > 0) && (
+                          <FormGridItem span={4}>
+                            <ReadOnlyValue
+                              label="Kalan borç"
+                              value={formatMoney(detail.debt)}
+                            />
+                          </FormGridItem>
+                        )}
                       {row.note !== null && row.note !== "" && (
                         <FormGridItem span={12}>
                           <ReadOnlyValue label="Not" value={row.note} />
@@ -374,8 +398,42 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
                           {
                             key: "staff",
                             label: "Yapan",
-                            render: (use) => use.staff ?? "–",
+                            render: (use) => use.staff ?? "",
                           },
+                          ...(isLive
+                            ? [
+                                {
+                                  key: "actions",
+                                  srLabel: "İşlemler",
+                                  isPrintHidden: true,
+                                  render: (
+                                    use: PackageDetail["uses"][number]
+                                  ) =>
+                                    use.appointment === null ? (
+                                      <WriteButton
+                                        type="button"
+                                        variant={UIVariant.SECONDARY}
+                                        size={UISize.XSMALL}
+                                        onClick={(event) => {
+                                          event.stopPropagation();
+                                          return press(async () => {
+                                            await call(
+                                              "packages.session.undo",
+                                              { use: use.id }
+                                            );
+                                            toast.success(
+                                              "Seans geri alındı; pakete eklendi."
+                                            );
+                                            changed();
+                                          });
+                                        }}
+                                      >
+                                        Geri al
+                                      </WriteButton>
+                                    ) : null,
+                                },
+                              ]
+                            : []),
                         ]
                       )}
                     />
@@ -397,7 +455,9 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
       ) : dialog === "collect" ? (
         <CollectFor
           client={{ id: row.client, name: row.client_name }}
-          suggested={(asked ?? owed)?.open ?? 0}
+          suggested={due?.open ?? detail.debt}
+          owed={detail.debt}
+          {...(due === undefined ? {} : { what: `${String(due.seq)}. taksit` })}
           onClose={close}
           onCollected={changed}
         />

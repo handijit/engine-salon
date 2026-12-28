@@ -89,6 +89,8 @@ type LeadRow = {
   readonly name: string;
   readonly phone: string;
   readonly stage: string;
+  /** The services asked about. */
+  readonly wants: string;
   readonly arrived_on: string;
   readonly return_on: string | null;
 };
@@ -358,6 +360,28 @@ const FollowupsPage = ({
                 render: (row) => nameLink(row.name, () => openLead(row)),
               },
               {
+                key: "wants",
+                label: "Ne istiyor",
+                readOnly: "computed",
+                render: (row) => row.wants,
+              },
+              {
+                key: "stage",
+                label: "Durum",
+                readOnly: "computed",
+                render: (row) => {
+                  const { label, tone } = leadBadge(row.stage);
+                  return <StatusBadge tone={tone}>{label}</StatusBadge>;
+                },
+              },
+              {
+                key: "return",
+                label: "Dönüş günü",
+                readOnly: "computed",
+                render: (row) =>
+                  row.return_on === null ? "" : formatDay(row.return_on),
+              },
+              {
                 key: "phone",
                 label: "Telefon",
                 ...leadCells("phone"),
@@ -368,22 +392,6 @@ const FollowupsPage = ({
                 label: "Geliş",
                 readOnly: "computed",
                 render: (row) => formatDay(row.arrived_on),
-              },
-              {
-                key: "return",
-                label: "Dönüş günü",
-                readOnly: "computed",
-                render: (row) =>
-                  row.return_on === null ? "–" : formatDay(row.return_on),
-              },
-              {
-                key: "stage",
-                label: "Durum",
-                readOnly: "computed",
-                render: (row) => {
-                  const { label, tone } = leadBadge(row.stage);
-                  return <StatusBadge tone={tone}>{label}</StatusBadge>;
-                },
               },
             ]}
           />
@@ -461,7 +469,7 @@ const FollowupsPage = ({
                       key: "note",
                       label: "Not",
                       readOnly: "log" as const,
-                      render: (row: FollowupRow) => row.note || "–",
+                      render: (row: FollowupRow) => row.note || "",
                     },
                   ]
                 : []),

@@ -310,12 +310,12 @@ const ProductsPage = ({
               {
                 key: "service",
                 label: term("service"),
-                render: (row) => row.service ?? "–",
+                render: (row) => row.service ?? "",
               },
               {
                 key: "client",
                 label: term("client"),
-                render: (row) => row.client ?? "–",
+                render: (row) => row.client ?? "",
               },
               {
                 key: "quantity",
@@ -389,7 +389,7 @@ const ProductsPage = ({
                 isNumeric: true,
                 render: (row) => `${String(row.lines)} çeşit`,
               },
-              { key: "note", label: "Not", render: (row) => row.note || "–" },
+              { key: "note", label: "Not", render: (row) => row.note || "" },
               {
                 key: "state",
                 label: "Durum",
@@ -425,7 +425,7 @@ const ProductsPage = ({
                 key: "barcode",
                 label: "Barkod",
                 ...cells("barcode"),
-                render: (row) => row.barcode ?? "–",
+                render: (row) => row.barcode ?? "",
               },
               {
                 key: "held",
@@ -468,7 +468,7 @@ const ProductsPage = ({
                 render: (row) => {
                   const value = counted[row.id];
                   return value === undefined
-                    ? "–"
+                    ? ""
                     : quantityText(value - (row.on_hand ?? 0));
                 },
               },
@@ -489,18 +489,14 @@ const ProductsPage = ({
                 render: (row) => nameLink(row.name, () => openProduct(row)),
               },
               {
-                key: "brand",
-                label: "Marka",
-                ...cells("brand"),
-                render: (row) => row.brand ?? "–",
-              },
-              {
-                key: "kind",
-                label: "Kullanım",
-                ...cells("stock_kind"),
+                key: "price",
+                label: "Fiyat",
+                isMoney: true,
+                ...cells("sale_price"),
                 render: (row) =>
-                  STOCK_KINDS.find(({ value }) => value === row.stock_kind)
-                    ?.label ?? "–",
+                  row.sale_price === null
+                    ? ""
+                    : formatMoney(Math.round(row.sale_price / 100)),
               },
               {
                 key: "held",
@@ -523,14 +519,34 @@ const ProductsPage = ({
                   ),
               },
               {
-                key: "price",
-                label: "Fiyat",
+                key: "cost",
+                label: "Alış fiyatı",
                 isMoney: true,
-                ...cells("sale_price"),
+                ...cells("purchase_price"),
                 render: (row) =>
-                  row.sale_price === null
+                  row.purchase_price === null
                     ? ""
-                    : formatMoney(Math.round(row.sale_price / 100)),
+                    : formatMoney(Math.round(row.purchase_price / 100)),
+              },
+              {
+                key: "barcode",
+                label: "Barkod",
+                ...cells("barcode"),
+                render: (row) => row.barcode ?? "",
+              },
+              {
+                key: "brand",
+                label: "Marka",
+                ...cells("brand"),
+                render: (row) => row.brand ?? "",
+              },
+              {
+                key: "kind",
+                label: "Kullanım",
+                ...cells("stock_kind"),
+                render: (row) =>
+                  STOCK_KINDS.find(({ value }) => value === row.stock_kind)
+                    ?.label ?? "–",
               },
             ]}
           />

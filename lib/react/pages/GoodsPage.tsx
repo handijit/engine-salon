@@ -199,7 +199,7 @@ const GoodsDetail = ({ id }: { readonly id: string }): ReactElement => {
                       isMoney: true,
                       render: (line) =>
                         line.unitPrice === 0
-                          ? "–"
+                          ? ""
                           : formatMoney(Math.round(line.unitPrice / PRICE)),
                     },
                   ])}

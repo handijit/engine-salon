@@ -1,5 +1,6 @@
 import { EMPLOYEE_RECORD_TYPES } from "@handijitcom/domain-employee";
 import { reportGroups, salonReports } from "@handijitcom/engine-salon";
+import type { BarFigureId } from "@handijitcom/engine-salon";
 import { operation, operationTable } from "@handijitcom/engine-kit/sqlite";
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { reportOutput } from "@handijitcom/report/print";
@@ -44,8 +45,33 @@ const dashboardModule = ({
   });
   outputs.register(reportOutput(reports));
   const { raw } = db;
+  const figures: Readonly<Partial<Record<BarFigureId, () => number>>> = {
+    // What the day's closed receipts add up to, a refund less.
+    income: () =>
+      (
+        raw
+          .prepare(
+            `SELECT COALESCE(SUM(CASE r.kind WHEN 'refund' THEN -d.payable_amount ELSE d.payable_amount END), 0) AS total
+             FROM commercialdocument_document d CROSS JOIN salon_receipt r ON r.document_id = d.id
+             WHERE d.date = ? AND d.deleted_at IS NULL AND r.status = 'closed' AND r.deleted_at IS NULL`
+          )
+          .get(clock.today()) as { total: number }
+      ).total,
+    receivable: () => party.ledger.receivables({ today: clock.today() }).amount,
+  };
   return operationTable(operations, "dashboard", {
     ...reports.operations,
+    /** The bottom bar: the program's figures by their ids. */
+    "dashboard.bar": operation({
+      input: nothing,
+      run: () =>
+        Object.fromEntries(
+          program.bar.map(({ id }) => [
+            id,
+            { ...figures, ...hooks.figures }[id]?.() ?? null,
+          ])
+        ),
+    }),
     /** Bugün's figures and what waits at the till. */
     "dashboard.today": operation({
       input: nothing,

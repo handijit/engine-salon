@@ -8,6 +8,7 @@ import type { RecordService } from "@handijitcom/engine-kit";
 import { EVENT_FILE, salonError } from "@handijitcom/engine-salon";
 import type { LeadStage } from "@handijitcom/engine-salon";
 
+import { workText } from "@handijitcom/engine-kit/sqlite";
 import type { Appointments } from "./appointments";
 import { SALON_TABLE } from "./schema";
 import { replaceChildren, tableRecord } from "@handijitcom/engine-kit/sqlite";
@@ -175,6 +176,7 @@ const createLeads = (world: SalonWorld, appointments: Appointments): Leads => {
       interests: JSON.parse(row["interests_json"] as string) as string[],
     }),
     search: "f.search",
+      wants: workText(row["wants_json"] as string),
     name: "c.name_sort",
     sorts: { arrived_on: "t.arrived_at" },
     filters: { stage: "f.stage", source: "t.source_channel_code" },

@@ -340,7 +340,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                           label: "Çekincesi",
                           ...cells("objection"),
                           render: (row) =>
-                            labelOf(objections, row.objection) ?? "–",
+                            labelOf(objections, row.objection) ?? "",
                         },
                         {
                           key: "return",
@@ -348,7 +348,7 @@ const LeadPage = ({ id }: { readonly id: string }): ReactElement => {
                           ...cells("return_on"),
                           render: (row) =>
                             row.return_on === null
-                              ? "–"
+                              ? ""
                               : formatDay(row.return_on),
                         },
                         {

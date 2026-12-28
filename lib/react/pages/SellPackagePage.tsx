@@ -55,6 +55,10 @@ type Line = {
 const AT_ONCE = "0";
 const OWN = "";
 const NOBODY = "";
+/** Said on purpose: nobody earns a share of the sale. */
+const UNKNOWN = "unknown";
+const CONTRACT_NEEDS =
+  "Taksitli satışta yasa, sözleşmede yazmasını ister. Bilmiyorsanız “Diğer koşullar”dan sözleşmeyi yazdırmayı kapatın.";
 /** A year's sessions of a package put together at the counter. */
 const FIRST_SESSIONS = 6;
 
@@ -126,6 +130,14 @@ const SellPackagePage = ({
       client: card === null ? null : { id: card.id, name: card.name },
     };
   }, [clientId]);
+  // Left empty, it is named after what is in it.
+  const ownName =
+    template === OWN && name.trim() === ""
+      ? lines
+          .map(({ label }) => label)
+          .join(" + ")
+          .slice(0, 120)
+      : name;
   const client = picked === undefined ? (start.data?.client ?? null) : picked;
   const card = useLoad(
     () =>
@@ -178,14 +190,14 @@ const SellPackagePage = ({
 
   const problems = (): Readonly<Record<string, string>> => ({
     ...(client === null ? { client: `${term("client")} seçin.` } : {}),
-    ...(template === OWN && name.trim() === ""
-      ? { name: "Paketin adını yazın." }
-      : {}),
     ...(template === OWN && lines.length === 0
       ? { lines: `En az bir ${lower("service")} ekleyin.` }
       : {}),
     ...(template === OWN && lines.some(({ sessions }) => (sessions ?? 0) < 1)
       ? { sessions: "Seans sayısını yazın." }
+      : {}),
+    ...(staff.length > 0 && seller === NOBODY
+      ? { seller: "Satanı seçin; bilinmiyorsa “Belli değil” deyin." }
       : {}),
     ...(total < 1 ? { amount: "Paketin tutarını yazın." } : {}),
     ...(isPlanned && total > 0 && (downPayment ?? 0) >= total
@@ -227,7 +239,7 @@ const SellPackagePage = ({
         {
           client: client?.id,
           template: template === OWN ? null : template,
-          name,
+          name: ownName,
           ...(template === OWN
             ? {
                 lines: lines.map(({ service, attribute, sessions }) => ({
@@ -240,7 +252,7 @@ const SellPackagePage = ({
           amount: total,
           ...(isPlanned && cashPrice !== null ? { cashPrice } : {}),
           expiresOn: expiresOn === "" ? null : expiresOn,
-          seller: seller === NOBODY ? null : seller,
+          seller: seller === NOBODY || seller === UNKNOWN ? null : seller,
           ...(Object.keys(buyer).length === 0 ? {} : { buyer }),
           plan: isPlanned
             ? { downPayment: downPayment ?? 0, count, firstDue }
@@ -291,7 +303,7 @@ const SellPackagePage = ({
           : `Alınacak ${formatMoney(total)}`
       }
       moreLabel="Diğer koşullar"
-      hasMoreProblem={["downPayment", "firstDue", "cashPrice"].some(
+      hasMoreProblem={["firstDue", "cashPrice"].some(
         (field) => errors[field] !== undefined
       )}
       more={
@@ -308,40 +320,8 @@ const SellPackagePage = ({
               )}
             </Field>
           </FormGridItem>
-          <FormGridItem span={4}>
-            <Field label="Satan">
-              {({ id }) => (
-                <Select<string>
-                  id={id}
-                  label="Satan"
-                  options={[
-                    { value: NOBODY, label: "Seçilmedi" },
-                    ...staff.map((person) => ({
-                      value: person.id,
-                      label: person.name,
-                    })),
-                  ]}
-                  value={seller}
-                  onChange={setSeller}
-                />
-              )}
-            </Field>
-          </FormGridItem>
           {isPlanned && (
             <>
-              <FormGridItem span={4}>
-                <Field label="Peşinat" error={errors["downPayment"]}>
-                  {(props) => (
-                    <MoneyInput
-                      {...props}
-                      minorDigits={2}
-                      currency="TL"
-                      value={downPayment}
-                      onChange={setDownPayment}
-                    />
-                  )}
-                </Field>
-              </FormGridItem>
               <FormGridItem span={4}>
                 <Field label="İlk taksit" isRequired error={errors["firstDue"]}>
                   {(props) => (
@@ -421,7 +401,10 @@ const SellPackagePage = ({
           {template === OWN && (
             <>
               <FormGridItem span={12}>
-                <Field label="Paketin adı" isRequired error={errors["name"]}>
+                <Field
+                  label="Paketin adı"
+                  hint="Boş bırakırsanız içindeki hizmetlerin adı yazılır."
+                >
                   {(props) => (
                     <Input
                       {...props}
@@ -511,10 +494,47 @@ const SellPackagePage = ({
               </Field>
             </FormGridItem>
           )}
+          {isPlanned && (
+            <FormGridItem span={4}>
+              <Field label="Peşinat" error={errors["downPayment"]}>
+                {(props) => (
+                  <MoneyInput
+                    {...props}
+                    minorDigits={2}
+                    currency="TL"
+                    value={downPayment}
+                    onChange={setDownPayment}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
+          {staff.length > 0 && (
+            <FormGridItem span={4}>
+              <Field label="Satan" isRequired error={errors["seller"]}>
+                {({ id }) => (
+                  <Select<string>
+                    id={id}
+                    label="Satan"
+                    options={[
+                      ...staff.map((person) => ({
+                        value: person.id,
+                        label: person.name,
+                      })),
+                      { value: UNKNOWN, label: "Belli değil" },
+                    ]}
+                    value={seller === NOBODY ? null : seller}
+                    onChange={setSeller}
+                  />
+                )}
+              </Field>
+            </FormGridItem>
+          )}
           {needsAddress && (
             <FormGridItem span={6}>
               <Field
                 label={`${term("client")} adresi`}
+                hint={CONTRACT_NEEDS}
                 isRequired={isPrinted}
                 error={errorOf("address")}
               >
@@ -532,6 +552,7 @@ const SellPackagePage = ({
             <FormGridItem span={6}>
               <Field
                 label="TC kimlik numarası"
+                hint={CONTRACT_NEEDS}
                 isRequired={isPrinted}
                 error={errorOf("tax_number")}
               >

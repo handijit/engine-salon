@@ -546,7 +546,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
                             onSave: (person, role) =>
                               writePerson(person, { role: role || null }),
                           }),
-                          render: (person) => person.role ?? "–",
+                          render: (person) => person.role ?? "",
                         },
                         {
                           key: "time",
@@ -566,7 +566,7 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
                           }),
                           render: (person) =>
                             person.startsAt === null
-                              ? "–"
+                              ? ""
                               : timeOf(person.startsAt),
                         },
                         {

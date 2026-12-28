@@ -19,6 +19,7 @@ import {
 import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 import { needClient } from "../client-row";
+import { columnReader, withColumns } from "@handijitcom/engine-kit/sqlite";
 
 import { day, id, reason } from "../input";
 import { ownerOf, packageStatusSql, SESSION } from "../packages";
@@ -101,6 +102,10 @@ const packagesModule = (
   const { db } = data;
   data.transaction(() => {
     if (!entitlements.kinds.list().some(({ code }) => code === SESSION))
+  return withColumns(record, {
+    columns: ["phone", "paid", "open"],
+    read: columnReader(data, PACKAGE_MORE),
+  });
       entitlements.kinds.save({ code: SESSION, name: "Seans", unit: SESSION });
     entitlements.freezes.endDue(clock.today());
   });

@@ -269,19 +269,6 @@ const StaffPage = ({
               render: (row) => roleOf(row.primary_role),
             },
             {
-              key: "phone",
-              label: "Telefon",
-              ...cells("phone"),
-              render: (row) =>
-                row.phone === null ? "–" : formatPhone(row.phone),
-            },
-            {
-              key: "earning",
-              label: "Kazanç",
-              ...cells("earning_model"),
-              render: (row) => labelOf(EARNING_MODELS, row.earning_model),
-            },
-            {
               key: "remaining",
               label: "Kalan alacağı",
               isNumeric: true,
@@ -291,6 +278,26 @@ const StaffPage = ({
                   owed.data?.rows.find(({ id }) => id === row.id)?.remaining ??
                     0
                 ),
+            },
+            {
+              key: "phone",
+              label: "Telefon",
+              ...cells("phone"),
+              render: (row) =>
+                row.phone === null ? "" : formatPhone(row.phone),
+            },
+            {
+              key: "earning",
+              label: "Kazanç",
+              ...cells("earning_model"),
+              render: (row) => labelOf(EARNING_MODELS, row.earning_model),
+            },
+            {
+              key: "hired",
+              label: "İşe giriş",
+              ...cells("hired_on"),
+              render: (row) =>
+                row.hired_on === null ? "" : formatDay(row.hired_on),
             },
           ]}
         />
@@ -725,7 +732,7 @@ const Absences = ({ staff }: { readonly staff: string }): ReactElement => {
               value: (row) => row.note ?? "",
               onSave: (row, note) => write(row, { note: note || null }),
             }),
-            render: (row) => row.note ?? "–",
+            render: (row) => row.note ?? "",
           },
           {
             key: "actions",

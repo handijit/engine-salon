@@ -17,16 +17,16 @@ import {
 import { EVENT_STATUSES } from "@handijitcom/engine-salon";
 import {
   DataTable,
-  formatMoney,
   StatusBadge,
   UISize,
   UIVariant,
+  formatPhone,
 } from "@handijitcom/ui";
 import type { DataTableColumn, StatusTone } from "@handijitcom/ui";
 import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
-import { closedColumns, nameLink } from "../cells";
+import { closedColumns, nameLink, moneyText, owedText } from "../cells";
 import { CollectFor } from "../dialogs/collect";
 import { Message } from "../dialogs/message";
 import type { MessageTo } from "../dialogs/message";
@@ -46,7 +46,11 @@ type EventRow = {
   readonly client_name: string;
   readonly next_step: string | null;
   readonly next_step_on: string | null;
+  readonly amount: number | null;
+  readonly paid: number;
   readonly remaining: number;
+  readonly venue: string | null;
+  readonly phone: string | null;
   readonly status: string;
 };
 
@@ -94,17 +98,17 @@ const usePackageColumns = (
   const navigation = useNavigation<Route>();
   const open = useOpen();
   // Its sessions and its last day are what was sold; the day is moved with a reason, on its page.
+  const name: DataTableColumn<PackageRow> = {
+    key: "name",
+    label: term("package"),
+    isAlwaysVisible: true,
+    readOnly: "page",
+    render: (row) =>
+      nameLink(row.name, () =>
+        navigation.navigate({ view: "package", id: row.id })
+      ),
+  };
   return closedColumns<PackageRow>("final", [
-    {
-      key: "name",
-      label: term("package"),
-      isAlwaysVisible: true,
-      readOnly: "page",
-      render: (row) =>
-        nameLink(row.name, () =>
-          navigation.navigate({ view: "package", id: row.id })
-        ),
-    },
     ...(isOfClient
       ? []
       : [
@@ -120,6 +124,7 @@ const usePackageColumns = (
             ),
           },
         ]),
+    name,
     {
       key: "left",
       label: "Kalan seans",
@@ -130,10 +135,22 @@ const usePackageColumns = (
           : String(row.sessions),
     },
     {
-      key: "until",
-      label: "Son kullanma",
-      render: (row) =>
-        row.expires_on === null ? "Süresiz" : formatDay(row.expires_on),
+      key: "amount",
+      label: "Tutar",
+      isMoney: true,
+      render: (row) => moneyText(row.amount),
+    },
+    {
+      key: "paid",
+      label: "Ödenen",
+      isMoney: true,
+      render: (row) => moneyText(row.paid),
+    },
+    {
+      key: "open",
+      label: "Kalan borç",
+      isMoney: true,
+      render: (row) => owedText(row.open),
     },
     {
       key: "status",
@@ -143,6 +160,27 @@ const usePackageColumns = (
         return <StatusBadge tone={tone}>{label}</StatusBadge>;
       },
     },
+    {
+      key: "sold",
+      label: "Satış günü",
+      render: (row) => formatDay(row.sold_on),
+    },
+    {
+      key: "until",
+      label: "Son kullanma",
+      render: (row) =>
+        row.expires_on === null ? "Süresiz" : formatDay(row.expires_on),
+    },
+    ...(isOfClient
+      ? []
+      : [
+          {
+            key: "phone",
+            label: "Telefon",
+            render: (row: PackageRow) =>
+              row.phone === null ? "" : formatPhone(row.phone),
+          },
+        ]),
   ]);
 };
 
@@ -374,13 +412,6 @@ const PackagesPage = ({
             }
             columns={[
               {
-                key: "day",
-                label: "Gün",
-                isAlwaysVisible: true,
-                ...eventCells("event_on"),
-                render: (row) => formatDay(row.event_on),
-              },
-              {
                 key: "client",
                 label: term("client"),
                 isAlwaysVisible: true,
@@ -395,13 +426,41 @@ const PackagesPage = ({
                 ),
               },
               {
+                key: "day",
+                label: "Gün",
+                isAlwaysVisible: true,
+                ...eventCells("event_on"),
+                render: (row) => formatDay(row.event_on),
+              },
+              {
                 key: "next",
                 label: "Sıradaki iş",
                 readOnly: "computed",
                 render: (row) =>
                   row.next_step === null
-                    ? "–"
+                    ? ""
                     : `${row.next_step}${row.next_step_on === null ? "" : ` · ${formatDay(row.next_step_on)}`}`,
+              },
+              {
+                key: "amount",
+                label: "Tutar",
+                isMoney: true,
+                readOnly: "computed",
+                render: (row) => moneyText(row.amount),
+              },
+              {
+                key: "paid",
+                label: "Ödenen",
+                isMoney: true,
+                readOnly: "computed",
+                render: (row) => moneyText(row.paid),
+              },
+              {
+                key: "remaining",
+                label: "Kalan",
+                isMoney: true,
+                readOnly: "computed",
+                render: (row) => owedText(row.remaining),
               },
               {
                 key: "status",
@@ -413,11 +472,17 @@ const PackagesPage = ({
                 },
               },
               {
-                key: "remaining",
-                label: "Kalan",
-                isMoney: true,
+                key: "venue",
+                label: "Yer",
                 readOnly: "computed",
-                render: (row) => formatMoney(row.remaining),
+                render: (row) => row.venue ?? "",
+              },
+              {
+                key: "phone",
+                label: "Telefon",
+                readOnly: "computed",
+                render: (row) =>
+                  row.phone === null ? "" : formatPhone(row.phone),
               },
             ]}
           />
@@ -448,6 +513,24 @@ const PackagesPage = ({
                   `${row.packageName} · ${String(row.seq)}. taksit`,
               },
               {
+                key: "amount",
+                label: "Taksit tutarı",
+                isMoney: true,
+                render: (row) => moneyText(row.amount),
+              },
+              {
+                key: "paid",
+                label: "Ödenen",
+                isMoney: true,
+                render: (row) => moneyText(row.amount - row.open),
+              },
+              {
+                key: "open",
+                label: "Kalan",
+                isMoney: true,
+                render: (row) => owedText(row.open),
+              },
+              {
                 key: "due",
                 label: "Ödeme tarihi",
                 render: (row) => formatDay(row.dueOn),
@@ -467,10 +550,10 @@ const PackagesPage = ({
                 },
               },
               {
-                key: "open",
-                label: "Kalan",
-                isMoney: true,
-                render: (row) => formatMoney(row.open),
+                key: "phone",
+                label: "Telefon",
+                render: (row) =>
+                  row.phone === null ? "" : formatPhone(row.phone),
               },
               {
                 key: "actions",

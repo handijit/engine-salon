@@ -9,6 +9,8 @@ const RECEIPT_STATUSES = Object.freeze([
   { value: "credit", label: "Veresiye" },
   { value: "overdue", label: "Vadesi geçti" },
   { value: "paid", label: "Ödendi" },
+  { value: "partly_returned", label: "Kısmen iade edildi" },
+  { value: "returned", label: "İade edildi" },
   { value: "refund", label: "İade" },
 ] as const);
 
@@ -67,18 +69,21 @@ const RECEIPT = defineRecord({
       options: RECEIPT_STATUSES,
     },
     total: { kind: "number", label: "Tutar", scale: "kurus", readOnly: true },
-    open_debt: {
-      kind: "number",
     discount: {
       kind: "number",
       label: "İskonto",
       scale: "kurus",
       readOnly: true,
     },
+    open_debt: {
+      kind: "number",
       label: "Kalan borç",
       scale: "kurus",
       readOnly: true,
     },
+    paid: { kind: "number", label: "Ödenen", scale: "kurus", readOnly: true },
+    work: { kind: "text", label: "Yapılanlar", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
   },
   // Its number is given at the close: until then it is known by whose it is.
   title: "client_name",
@@ -111,14 +116,17 @@ const RECEIPT = defineRecord({
   import: false,
   export: {
     columns: [
-      "number",
-      "date",
-      "time",
       "client_name",
       "work",
       "discount",
       "total",
+      "paid",
       "open_debt",
+      "status",
+      "number",
+      "date",
+      "time",
+      "phone",
     ],
   },
   print: false,
@@ -144,6 +152,8 @@ const INVOICE = defineRecord({
       readOnly: true,
     },
     receipt: { kind: "text", label: { term: "receipt" }, readOnly: true },
+    work: { kind: "text", label: "Yapılanlar", readOnly: true },
+    phone: { kind: "phone", label: "Telefon", readOnly: true },
     lacks_e_document: {
       kind: "boolean",
       label: "e-Belgesi girilmemiş",
@@ -179,6 +189,8 @@ const INVOICE = defineRecord({
       "number",
       "date",
       "party_name",
+      "phone",
+      "work",
       "status",
       "subtotal",
       "vat_total",

@@ -32,7 +32,6 @@ import { nameLink, useActiveCell } from "../cells";
 import { MORE_FIELDS } from "../product";
 import { IntervalRuleList, ServiceSetList, ValueList } from "../lists";
 import type { Route, ServicesTab } from "../routes";
-import { DISCOUNT, useNumberSettings } from "../rules/values";
 
 type ServiceRow = {
   readonly id: string;
@@ -222,13 +221,6 @@ const ServicesPage = ({
               render: (row) => nameLink(row.name, () => void open(row, "card")),
             },
             {
-              key: "duration",
-              label: "Süre",
-              isNumeric: true,
-              ...cells("duration"),
-              render: (row) => `${String(row.duration ?? 0)} dk`,
-            },
-            {
               key: "price",
               label: "Fiyat",
               isMoney: true,
@@ -237,6 +229,13 @@ const ServicesPage = ({
                 row.sale_price === null
                   ? ""
                   : formatMoney(Math.round(row.sale_price / 100)),
+            },
+            {
+              key: "duration",
+              label: "Süre",
+              isNumeric: true,
+              ...cells("duration"),
+              render: (row) => `${String(row.duration ?? 0)} dk`,
             },
             {
               key: "state",

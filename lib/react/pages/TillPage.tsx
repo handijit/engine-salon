@@ -16,10 +16,10 @@ import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import {
   DataTable,
-  formatMoney,
   StatusBadge,
   UISize,
   UIVariant,
+  formatPhone,
 } from "@handijitcom/ui";
 import type { DataTableColumn } from "@handijitcom/ui";
 import type { ReactElement } from "react";
@@ -41,7 +41,11 @@ import type { Route, TillTab } from "../routes";
 import { useSalon } from "../context";
 import { whenText } from "../visit";
 
-type InvoiceRow = SalesInvoiceRow & { readonly client: string };
+type InvoiceRow = SalesInvoiceRow & {
+  readonly client: string;
+  readonly work: string;
+  readonly phone: string | null;
+};
 
 /** A visit that is done and waits for its receipt (`billing.pending`). */
 type Waiting = {
@@ -54,12 +58,34 @@ type Waiting = {
 
 /** The columns of a list of receipts; a client's own visits leave their name out. */
 const useReceiptColumns = (
+  onChanged: () => void,
   isOfClient = false
 ): DataTableColumn<ReceiptListRow>[] => {
-  const { term } = useEngine();
+  const { call, term } = useEngine();
+  const canWrite = useCanWrite();
   const navigation = useNavigation<Route>();
   const open = useOpen();
+  const number: DataTableColumn<ReceiptListRow> = {
+    key: "number",
+    label: "Fiş no",
+    isAlwaysVisible: true,
+    readOnly: "page",
+    render: (row) =>
+      nameLink(row.number === "" ? "Açık fiş" : row.number, () =>
+        navigation.navigate({ view: "receipt", id: row.id })
+      ),
+  };
+  const client: DataTableColumn<ReceiptListRow> = {
+    key: "client",
+    label: term("client"),
+    isAlwaysVisible: true,
+    render: (row) => (
+      <Reference text={row.client_name} onOpen={open("client", row.client)} />
+    ),
+  };
   return closedColumns<ReceiptListRow>("final", [
+    ...(isOfClient ? [number] : [client]),
+    { key: "work", label: "Yapılanlar", render: (row) => row.work },
     {
       key: "discount",
       label: "İskonto",
@@ -81,25 +107,24 @@ const useReceiptColumns = (
       render: (row) => discountSaid(row.discount, row),
     },
     {
-      key: "date",
-      label: "Tarih",
-      render: (row) => `${formatDay(row.date)} ${row.time}`,
+      key: "total",
+      label: "Tutar",
+      isMoney: true,
+      render: (row) => moneyText(row.total),
     },
-    ...(isOfClient
-      ? []
-      : [
-          {
-            key: "client",
-            label: term("client"),
-            isAlwaysVisible: true,
-            render: (row: ReceiptListRow) => (
-              <Reference
-                text={row.client_name}
-                onOpen={open("client", row.client)}
-              />
-            ),
-          },
-        ]),
+    {
+      key: "paid",
+      label: "Ödenen",
+      isMoney: true,
+      render: (row) => moneyText(row.paid),
+    },
+    {
+      key: "open",
+      label: "Kalan borç",
+      isMoney: true,
+      // Nothing is owed yet on one that is still being written.
+      render: (row) => (row.status === "open" ? "" : owedText(row.open_debt)),
+    },
     {
       key: "status",
       label: "Durum",
@@ -109,19 +134,21 @@ const useReceiptColumns = (
       },
     },
     {
-      key: "total",
-      label: "Tutar",
-      isMoney: true,
-      render: (row) => formatMoney(row.total),
+      key: "date",
+      label: "Tarih",
+      render: (row) => `${formatDay(row.date)} ${row.time}`,
     },
-    {
-      key: "open",
-      label: "Kalan borç",
-      isMoney: true,
-      // Nothing is owed yet on one that is still being written.
-      render: (row) =>
-        row.status === "open" ? "–" : formatMoney(row.open_debt),
-    },
+    ...(isOfClient
+      ? []
+      : [
+          number,
+          {
+            key: "phone",
+            label: "Telefon",
+            render: (row: ReceiptListRow) =>
+              row.phone === null ? "" : formatPhone(row.phone),
+          },
+        ]),
   ]);
 };
 
@@ -150,7 +177,7 @@ const NewReceipt = ({
   );
 };
 
-/** Kasa: what waits to be paid, the day's receipts, the invoices and the way to the day end. */
+/** Kasa: what waits to be paid, the day's receipts, every receipt, the invoices and the way to the day end. */
 const TillPage = ({
   tab = "pending",
 }: {
@@ -162,21 +189,22 @@ const TillPage = ({
   const open = useOpen();
   const [search, setSearch] = useState("");
   const [isAdding, setAdding] = useState(false);
-  const receiptColumns = useReceiptColumns();
   const today = todayIso();
   const receipts = (
     filters: Readonly<Record<string, unknown>>
   ): Promise<Page<unknown>> =>
     call("billing.receipt:list", { filters, limit: 1 });
   const counts = useLoad(async () => {
-    const [pending, day, invoices] = await Promise.all([
+    const [pending, day, all, invoices] = await Promise.all([
       receipts({ status: ["open"] }),
       receipts({ date: { from: today, to: today } }),
+      receipts({}),
       call<Page<unknown>>("billing.invoice:list", { limit: 1 }),
     ]);
     return {
       pending: pending.total,
       today: day.total,
+      all: all.total,
       invoices: invoices.total,
     };
   }, []);
@@ -187,13 +215,14 @@ const TillPage = ({
         tab === "pending"
           ? { status: ["open"] }
           : // A search looks at every day: an old receipt is found here too.
-            search === ""
+            search === "" && tab === "today"
             ? { date: { from: today, to: today } }
             : {},
       ...searched(search),
     },
     [revision]
   );
+  const receiptColumns = useReceiptColumns(list.reload);
   // The visits that are done and have no receipt yet.
   const done = useLoad(
     () => call<readonly Waiting[]>("billing.pending"),
@@ -241,6 +270,11 @@ const TillPage = ({
               id: "today",
               label: "Bugünkü fişler",
               count: counts.data?.today ?? null,
+            },
+            {
+              id: "all",
+              label: "Bütün fişler",
+              count: counts.data?.all ?? null,
             },
             {
               id: "invoices",
@@ -292,7 +326,9 @@ const TillPage = ({
                 title:
                   tab === "pending"
                     ? "Bekleyen fiş yok."
-                    : "Bugün henüz fiş yok.",
+                    : tab === "today"
+                      ? "Bugün henüz fiş yok."
+                      : "Henüz fiş yok.",
                 description: "Yeni fiş açıp hizmetleri ve ürünleri ekleyin.",
                 action: newReceipt,
               }
@@ -307,7 +343,7 @@ const TillPage = ({
             onRowActivate={(row) =>
               navigation.navigate({ view: "invoice", id: row.id })
             }
-            columns={invoiceTable(open)}
+            columns={invoiceTable(open, invoices.data?.rows ?? [])}
           />
         ) : (
           <div className="salon-stack">
@@ -387,22 +423,41 @@ const TillPage = ({
 
 /** The package's columns; the client's link is the client's page, not the ledger account's. */
 const invoiceTable = (
-  open: ReturnType<typeof useOpen>
-): DataTableColumn<InvoiceRow>[] =>
-  closedColumns("final", invoiceColumns<InvoiceRow>()).map((column) => ({
-    ...column,
+  open: ReturnType<typeof useOpen>,
+  rows: readonly InvoiceRow[]
+): DataTableColumn<InvoiceRow>[] => {
+  const own = new Map(
+    invoiceColumns<InvoiceRow>().map((column) => [column.key, column])
+  );
+  const of = (key: string): DataTableColumn<InvoiceRow> =>
+    own.get(key) as DataTableColumn<InvoiceRow>;
+  return closedColumns<InvoiceRow>("final", [
+    {
+      ...of("party_name"),
+      render: (row) => (
+        <Reference text={row.party_name} onOpen={open("client", row.client)} />
+      ),
+    },
+    { key: "work", label: "Yapılanlar", render: (row) => row.work },
+    of("payable"),
+    {
+      ...of("open_amount"),
+      render: (row) => owedText(row.open_amount),
+    },
+    of("status"),
+    of("number"),
+    of("date"),
+    {
+      key: "phone",
+      label: "Telefon",
+      render: (row) => (row.phone === null ? "" : formatPhone(row.phone)),
+    },
+    // Only of whoever writes it down: an empty column says nothing.
+    ...(rows.some(({ e_document_number: number }) => number)
+      ? [of("e_document_number")]
+      : []),
     // The list comes in its own order; no heading sorts it.
-    isSortable: false,
-    ...(column.key === "party_name"
-      ? {
-          render: (row: InvoiceRow) => (
-            <Reference
-              text={row.party_name}
-              onOpen={open("client", row.client)}
-            />
-          ),
-        }
-      : {}),
-  }));
+  ]).map((column) => ({ ...column, isSortable: false }));
+};
 
 export { NewReceipt, TillPage, useReceiptColumns };

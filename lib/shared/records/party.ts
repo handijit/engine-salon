@@ -34,7 +34,6 @@ const card = omit(
 
 const CLIENT_FIELDS: FieldMap = {
   ...card,
-  phone: { ...card.phone, required: true } as FieldMap[string],
   // Beside "Geliş kanalı", domain-party's "Tercih kanalı" does not say of what.
   preferred_channel: {
     ...card.preferred_channel,
@@ -95,6 +94,14 @@ const CLIENT_FIELDS: FieldMap = {
   },
   last_visit: { kind: "date", label: "Son ziyaret", readOnly: true },
   visit_count: { kind: "integer", label: "Ziyaret", readOnly: true },
+  last_work: { kind: "text", label: "Son yapılan", readOnly: true },
+  last_total: {
+    kind: "number",
+    label: "Son tutar",
+    scale: "kurus",
+    readOnly: true,
+  },
+  next_visit: { kind: "text", label: "Gelecek randevu", readOnly: true },
 };
 
 /**
@@ -164,6 +171,9 @@ const CLIENT = defineRecord({
       "client_status",
       "warning_note",
       "balance",
+      "last_visit",
+      "last_work",
+      "last_total",
       "tax_number",
       "tax_office",
       "address",

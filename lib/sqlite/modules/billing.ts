@@ -32,6 +32,11 @@ import type { OperationTable } from "@handijitcom/engine-kit/sqlite";
 import { z } from "zod";
 import { needClient } from "../client-row";
 
+import {
+  columnReader,
+  withColumns,
+  workText,
+} from "@handijitcom/engine-kit/sqlite";
 import type { ClientAccount } from "../account";
 import type { SessionBlocker } from "../hooks";
 import { throughDayLock } from "../day-lock";
@@ -135,6 +140,28 @@ const receiptRecord = (
     WHEN t.status = 'open' THEN 'open'
     WHEN t.kind = 'refund' THEN 'refund'
     WHEN ${OPEN_DEBT} = 0 THEN 'paid'
+/** What was done, what was paid of it and whom to call, of the receipts a page lists. */
+const RECEIPT_MORE = `SELECT t.id AS id, c.phone_e164 AS phone,
+    (SELECT json_group_array(n.description) FROM salon_receipt_line l
+      JOIN commercialdocument_line n ON n.id = l.document_line_id
+      WHERE l.receipt_id = t.id AND l.deleted_at IS NULL) AS names,
+    CASE WHEN t.status = 'closed' AND t.kind = 'sale'
+      THEN MAX(0, d.payable_amount - ${OPEN_DEBT} - ${GIVEN_BACK}) END AS paid
+  FROM json_each(?1) j CROSS JOIN salon_receipt t ON t.id = j.value
+  CROSS JOIN commercialdocument_document d ON d.id = t.document_id
+  LEFT JOIN salon_client s ON s.id = t.client_id
+  LEFT JOIN party_contact c ON c.id = s.contact_id`;
+/** The same of the invoices: their lines, and the phone of whom they are made out to. */
+const INVOICE_MORE = `SELECT d.id AS id, c.phone_e164 AS phone,
+    (SELECT json_group_array(n.description) FROM commercialdocument_line n
+      WHERE n.document_id = d.id) AS names
+  FROM json_each(?1) j CROSS JOIN commercialdocument_document d ON d.id = j.value
+  LEFT JOIN party_account a ON a.id = d.account_id
+  LEFT JOIN party_contact c ON c.id = a.contact_id`;
+const workOf = ({ names }: Readonly<Record<string, unknown>>) => ({
+  work: workText(names as string | null),
+});
+
     WHEN ${lateSql(clock.today())} THEN 'overdue'
     ELSE 'credit' END`;
   const record = tableRecord(data, {
@@ -179,7 +206,10 @@ const receiptRecord = (
     },
   });
   return {
-    ...record,
+    ...withColumns(record, {
+      columns: ["phone", "work", "paid"],
+      read: columnReader(data, RECEIPT_MORE, workOf),
+    }),
     remove: (item) => {
       const receipt = receipts.needOpen(item.id);
       if (receipts.packageOf(receipt.id) !== null)
@@ -626,7 +656,13 @@ const billingModule = (
 
   return {
     ...bridge(RECEIPT, receiptRecord(world, receipts)),
-    ...bridge(INVOICE, invoiceRecord as unknown as RecordService),
+    ...bridge(
+      INVOICE,
+      withColumns(invoiceRecord as unknown as RecordService, {
+        columns: ["phone", "work"],
+        read: columnReader(data, INVOICE_MORE, workOf),
+      })
+    ),
     ...operationTable(operations, "billing", {
       "billing.pending": operation({
         input: nothing,

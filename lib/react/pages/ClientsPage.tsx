@@ -19,7 +19,7 @@ import type { ReactElement, ReactNode } from "react";
 import { useState } from "react";
 
 import type { SalonModule } from "@handijitcom/engine-salon";
-import { nameLink } from "../cells";
+import { nameLink, moneyText } from "../cells";
 import { NewClientDialog } from "../dialogs/client";
 import { useSalon } from "../context";
 import { searched } from "../kit";
@@ -27,6 +27,7 @@ import type { ClientRow, Page } from "../kit";
 import { CardTemplateList, FormTemplateList, ValueList } from "../lists";
 import type { ClientsTab, Route } from "../routes";
 import { usePublishPlace } from "../rules/values";
+import { whenText } from "../visit";
 
 type Debtor = Omit<DebtorRow, "account"> & { readonly client: string };
 
@@ -197,25 +198,29 @@ const ClientsPage = ({
                 render: (row) => nameLink(row.name, () => openClient(row)),
               },
               {
-                key: "phone",
-                label: "Telefon",
-                ...cells("phone"),
-                render: (row) =>
-                  row.phone === null ? "–" : formatPhone(row.phone),
-              },
-              {
-                key: "last",
-                label: "Son ziyaret",
+                key: "work",
+                label: "Son yapılan",
                 readOnly: "computed",
-                render: (row) =>
-                  row.last_visit === null ? "–" : formatDay(row.last_visit),
+                render: (row) => row.last_work,
               },
               {
-                key: "visits",
-                label: "Ziyaret",
+                key: "total",
+                label: "Son tutar",
+                isMoney: true,
+                readOnly: "computed",
+                render: (row) => moneyText(row.last_total),
+              },
+              {
+                key: "balance",
+                label: "Hesap",
                 isNumeric: true,
                 readOnly: "computed",
-                render: (row) => row.visit_count ?? 0,
+                render: (row) =>
+                  (row.balance ?? 0) === 0 ? (
+                    ""
+                  ) : (
+                    <strong>{formatBalance(row.balance ?? 0)}</strong>
+                  ),
               },
               {
                 key: "status",
@@ -231,11 +236,32 @@ const ClientsPage = ({
                   ),
               },
               {
-                key: "balance",
-                label: "Hesap",
+                key: "last",
+                label: "Son ziyaret",
+                readOnly: "computed",
+                render: (row) =>
+                  row.last_visit === null ? "" : formatDay(row.last_visit),
+              },
+              {
+                key: "next",
+                label: "Sıradaki randevu",
+                readOnly: "computed",
+                render: (row) =>
+                  row.next_visit === null ? "" : whenText(row.next_visit),
+              },
+              {
+                key: "phone",
+                label: "Telefon",
+                ...cells("phone"),
+                render: (row) =>
+                  row.phone === null ? "" : formatPhone(row.phone),
+              },
+              {
+                key: "visits",
+                label: "Ziyaret",
                 isNumeric: true,
                 readOnly: "computed",
-                render: (row) => formatBalance(row.balance ?? 0),
+                render: (row) => row.visit_count ?? 0,
               },
             ]}
           />

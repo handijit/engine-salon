@@ -273,7 +273,7 @@ const useCalendarTabs = (
     items: [
       { id: "calendar", label: "Randevular" },
       ...(program.isModuleOn("resources") && !program.menu.includes("places")
-        ? [{ id: "places", label: term("resource.plural") }]
+        ? [{ id: "places", label: `${term("resource")} listesi` }]
         : []),
       { id: "reasons", label: "İptal ve erteleme nedenleri" },
       { id: "rules", label: "Kurallar" },

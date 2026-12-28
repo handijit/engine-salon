@@ -34,7 +34,7 @@ import {
 import type { DataTableColumn } from "@handijitcom/ui";
 import { moneyCell, numberCell, selectCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import {
   closedColumns,
@@ -175,7 +175,8 @@ type Dialog =
         | "collect"
         | "who"
         | "invoice"
-        | "remove";
+        | "remove"
+        | "unpaid-package";
     }
   | { readonly kind: "line"; readonly line: ReceiptLine }
   | { readonly kind: "payment"; readonly movement: string };
@@ -186,6 +187,7 @@ type LineCell = Pick<DataTableColumn<ReceiptLine>, "edit" | "readOnly">;
 const useLineCells = (
   receipt: string,
   isEditable: boolean,
+  isSale: boolean,
   onSaved: () => void
 ): Readonly<Record<"discount" | "person" | "price" | "quantity", LineCell>> => {
   const { call } = useEngine();
@@ -207,8 +209,6 @@ const useLineCells = (
   // What a package covers has no amount of its own to change.
   const canEdit = (line: ReceiptLine): boolean =>
     canWrite && line.coverage !== "package";
-  return {
-    person: {
   // Closed, what was sold and paid stays; who did it is still put right.
   const person: LineCell = {
     edit: selectCell<ReceiptLine, string>({
@@ -230,18 +230,8 @@ const useLineCells = (
       price: closed,
       quantity: closed,
     };
-      edit: selectCell<ReceiptLine, string>({
-        canEdit: () => canWrite,
-        options: peopleOptions(people),
-        // A service has who did it, a product who sold it.
-        value: ({ kind, performer, seller }) =>
-          (kind === "service" ? performer : seller) ?? NOBODY,
-        onSave: (line, person) =>
-          save(line, {
-            [line.kind === "service" ? "performer" : "seller"]: person || null,
-          }),
-      }),
-    },
+  return {
+    person,
     quantity: {
       edit: numberCell<ReceiptLine>({
         canEdit,
@@ -299,12 +289,6 @@ const ReceiptPage = ({
   );
   const detail = load.data;
   const receipt = detail?.receipt ?? null;
-  // After the payment's window is there, so the contract stands over it.
-  const isRead = detail !== null;
-  useEffect(() => {
-    if (isRead && contractOf !== undefined)
-      void print({ output: "package-contract", record: contractOf });
-  }, [contractOf, isRead, print]);
   const isOpen = receipt?.status === "open";
   const isSale = receipt?.kind === "sale";
   // A package's own receipt is changed on the package.
@@ -381,7 +365,7 @@ const ReceiptPage = ({
       toast.success(`${line.name} fişten çıkarıldı.`);
     });
 
-  const lineCells = useLineCells(id, isEditable, load.reload);
+  const lineCells = useLineCells(id, isEditable, isSale, load.reload);
 
   const nextStep = (): RecordNextStep | null => {
     if (detail === null || receipt === null) return null;
@@ -403,7 +387,7 @@ const ReceiptPage = ({
         isWrite: true,
         onClick: () => setDialog({ kind: "collect" }),
       };
-    return detail.invoice === null && client !== null
+    return detail.invoice === null && client !== null && receipt.total > 0
       ? {
           label: isSale ? "Fatura kes" : "İade faturası kes",
           isWrite: true,
@@ -467,7 +451,10 @@ const ReceiptPage = ({
                         }),
                     },
                   ]),
-              ...(isSale && detail.invoice === null && client !== null
+              ...(isSale &&
+              detail.invoice === null &&
+              client !== null &&
+              receipt.total > 0
                 ? [
                     {
                       id: "invoice-other",
@@ -477,16 +464,28 @@ const ReceiptPage = ({
                     },
                   ]
                 : []),
-              ...(isSale && detail.lines.some((line) => line.left > 0)
+              ...(detail.package !== null
                 ? [
                     {
-                      id: "refund",
-                      label: "Fişi iade et",
-                      isWrite: true,
-                      onSelect: () => setDialog({ kind: "refund" }),
+                      id: "package",
+                      label: "İade için paketi aç",
+                      onSelect: () =>
+                        navigation.navigate({
+                          view: "package",
+                          id: (detail.package as { id: string }).id,
+                        }),
                     },
                   ]
-                : []),
+                : isSale && detail.lines.some((line) => line.left > 0)
+                  ? [
+                      {
+                        id: "refund",
+                        label: "Fişi iade et",
+                        isWrite: true,
+                        onSelect: () => setDialog({ kind: "refund" }),
+                      },
+                    ]
+                  : []),
             ];
 
   return (
@@ -601,7 +600,7 @@ const ReceiptPage = ({
                           ...lineCells.person,
                           // A cell that is written in has no link in it.
                           render: (line) =>
-                            isEditable ? (
+                            isEditable || isSale ? (
                               (line.performerName ?? line.sellerName)
                             ) : (
                               <Reference
@@ -638,7 +637,7 @@ const ReceiptPage = ({
                                 ...lineCells.discount,
                                 render: (line: ReceiptLine) =>
                                   line.discountRate === 0
-                                    ? "–"
+                                    ? ""
                                     : formatPct(line.discountRate as never),
                               },
                             ]
@@ -715,9 +714,16 @@ const ReceiptPage = ({
         detail.lines.length > 0 && (
           <PayDialog
             detail={detail}
-            onClose={close}
+            onClose={() =>
+              detail.package === null
+                ? close()
+                : setDialog({ kind: "unpaid-package" })
+            }
             onPaid={() => {
               changed();
+              // Printed once it is known what was paid.
+              if (contractOf !== undefined)
+                void print({ output: "package-contract", record: contractOf });
               toast.success("Fiş kapandı.", {
                 action: {
                   label: "Fişi yazdır",
@@ -727,6 +733,27 @@ const ReceiptPage = ({
             }}
           />
         )
+      ) : dialog.kind === "unpaid-package" ? (
+        <ConfirmDialog
+          isOpen
+          title="Paketin parası alınmadı"
+          description={`${formatMoney(detail.totals.payable)} ${lower("client")} borcuna yazılsın mı? Satıştan vazgeçtiyseniz paketin sayfasından iptal edin.`}
+          confirmLabel="Borcuna yaz"
+          cancelLabel="Ödemeye dön"
+          onClose={() => setDialog({ kind: "pay" })}
+          onConfirm={async () => {
+            await act(async () => {
+              await call("billing.receipt.pay", { receipt: id, payments: [] });
+              changed();
+              toast.success("Paketin tutarı borca yazıldı.");
+              if (contractOf !== undefined)
+                await print({
+                  output: "package-contract",
+                  record: contractOf,
+                });
+            });
+          }}
+        />
       ) : dialog.kind === "line" ? (
         <LineDialog
           receipt={id}
@@ -779,7 +806,7 @@ const ReceiptPage = ({
           record="receipt"
           row={detail.receipt}
           fields={["client", "walk_in_name"]}
-          title={`Fişin ${lower("client.plural")}`}
+          title={`Fişin ${lower("client")} bilgisi`}
           onClose={close}
           onSaved={changed}
         />
@@ -822,18 +849,16 @@ const ReceiptPage = ({
 
 /** The receipt's money, from the lines down to what is owed. */
 const Totals = ({
-  detail: { receipt, totals, lines },
+  detail: { receipt, totals },
 }: {
   readonly detail: ReceiptDetail;
 }): ReactElement => {
-  const lineTotal = lines.reduce((sum, line) => sum + line.total, 0);
   return (
     <TotalsList
       items={[
         ...(totals.discount === 0
           ? []
           : [
-              { term: "Ara toplam", description: formatMoney(lineTotal) },
               {
                 term: "Ara toplam",
                 description: formatMoney(totals.payable + totals.discount),
@@ -913,7 +938,11 @@ const Payments = ({
         label="Ödemeler"
         rows={rows}
         getRowKey={(row) => row.id}
-        emptyMessage="Bu fişte para alınmadı; tamamı veresiye."
+        emptyMessage={
+          detail.totals.payable === 0
+            ? "Bu fişte ödenecek tutar yok."
+            : "Bu fişte para alınmadı; tamamı veresiye."
+        }
         onRowActivate={(row) => {
           if (row.movement !== null) onOpen(row.movement);
         }}
@@ -925,7 +954,7 @@ const Payments = ({
             render: (row) => row.what,
           },
           { key: "day", label: "Tarih", render: (row) => row.day },
-          { key: "state", label: "Durum", render: (row) => row.state ?? "–" },
+          { key: "state", label: "Durum", render: (row) => row.state ?? "" },
           {
             key: "amount",
             label: "Tutar",

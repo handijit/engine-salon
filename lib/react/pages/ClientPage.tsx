@@ -48,7 +48,7 @@ import type { StatusTone } from "@handijitcom/ui";
 import type { ReactElement } from "react";
 import { useState } from "react";
 
-import { closedColumns, saveCell, useCanWrite } from "../cells";
+import { closedColumns, saveCell, useCanWrite, moneyText } from "../cells";
 import { ClientCards } from "../cards";
 import { MergeDialog, useMergeBack } from "../dialogs/client";
 import { CollectFor } from "../dialogs/collect";
@@ -65,7 +65,7 @@ import { useSalon } from "../context";
 import { visitBadge, whenText } from "../visit";
 import { AddFollowup } from "./FollowupsPage";
 import { usePackageColumns } from "./PackagesPage";
-import { NewReceipt, useReceiptColumns } from "./TillPage";
+import { useReceiptColumns } from "./TillPage";
 
 type AlertRow = {
   readonly id: string;
@@ -78,6 +78,9 @@ type Debt = {
   readonly movement: string;
   readonly receipt: string | null;
   readonly label: string;
+  /** What its receipt was cut for, and what it came to. */
+  readonly work: string;
+  readonly total: number;
   readonly date: string;
   readonly open: number;
   readonly dueOn: string | null;
@@ -130,8 +133,6 @@ const CARD_FIELDS = [
   "gender",
   "birth_date",
   "source_channel",
-  "campaign_code",
-  "preferred_channel",
   "preferred_staff",
   "skin_type",
   "client_status",
@@ -157,15 +158,8 @@ const DEPOSIT_TONES: Readonly<Record<string, StatusTone>> = {
   forfeited: "neutral",
 };
 
-/** The statement's first range: from the first day of last month up to today. */
-const firstRange = (): StatementRange => {
-  const today = todayIso();
-  const [year, month] = today.split("-").map(Number) as [number, number];
-  return {
-    from: new Date(Date.UTC(year, month - 2, 1)).toISOString().slice(0, 10),
-    to: today,
-  };
-};
+/** The statement opens on every movement; a period is chosen by whoever wants one. */
+const EVERY_DAY: StatementRange = { from: "", to: "" };
 
 type Dialog =
   | {
@@ -175,14 +169,13 @@ type Dialog =
         | "collect"
         | "deposit"
         | "merge"
-        | "receipt"
         | "alert"
         | "advise"
         | "followup"
         | "remove";
     }
   | { readonly kind: "close-alert"; readonly alert: AlertRow }
-  | { readonly kind: "forfeit"; readonly deposit: Deposit }
+  | { readonly kind: "forfeit" | "return-deposit"; readonly deposit: Deposit }
   | { readonly kind: "payment"; readonly movement: string };
 
 /** Müşteri: the card, the visits and the account; what must be known stands on top. */
@@ -226,7 +219,13 @@ const ClientPage = ({
   );
   const newReceipt = {
     label: "Yeni fiş",
-    onClick: () => setDialog({ kind: "receipt" }),
+    onClick: () =>
+      act(async () => {
+        const made = await call<{ id: string }>("billing.receipt:save", {
+          client: id,
+        });
+        navigation.navigate({ view: "receipt", id: made.id });
+      }).then(() => undefined),
   };
   const owes = balance.balance > 0;
   const collect = {
@@ -435,6 +434,9 @@ const ClientPage = ({
                 }
                 onDue={load.reload}
                 onForfeit={(deposit) => setDialog({ kind: "forfeit", deposit })}
+                onReturn={(deposit) =>
+                  setDialog({ kind: "return-deposit", deposit })
+                }
               />
             ),
           },
@@ -480,8 +482,6 @@ const ClientPage = ({
           onClose={close}
           onMerged={changed}
         />
-      ) : dialog.kind === "receipt" ? (
-        <NewReceipt client={id} onClose={close} />
       ) : dialog.kind === "alert" ? (
         <ProgramRecordDialog
           record="client_alert"
@@ -514,6 +514,24 @@ const ClientPage = ({
             });
             toast.success("Uyarı kapatıldı.");
             changed();
+          }}
+        />
+      ) : dialog.kind === "return-deposit" ? (
+        <ConfirmDialog
+          isOpen
+          title={`${formatMoney(dialog.deposit.amount)} kapora geri verilsin mi?`}
+          description="Para bugün, alındığı kasadan çıkar."
+          confirmLabel="Geri ver"
+          onClose={close}
+          onConfirm={async () => {
+            await act(async () => {
+              await call("billing.collect.reverse", {
+                movement: dialog.deposit.movement,
+                reason: "Kapora geri verildi",
+              });
+              toast.success("Kapora geri verildi.");
+              changed();
+            });
           }}
         />
       ) : dialog.kind === "forfeit" ? (
@@ -664,7 +682,7 @@ const SummaryTab = ({
               {
                 key: "staff",
                 label: term("staff"),
-                render: (row) => row.staff ?? "–",
+                render: (row) => row.staff ?? "",
               },
               {
                 key: "status",
@@ -771,12 +789,15 @@ const SummaryTab = ({
               }
             />
           </FormGridItem>
-          <FormGridItem span={4}>
-            <ReadOnlyValue
-              label="İletişim tercihi"
-              value={channelLabel(client.preferred_channel)}
-            />
-          </FormGridItem>
+          {/* No form asks for it any more; what an older card says is still read. */}
+          {client.preferred_channel !== null && (
+            <FormGridItem span={4}>
+              <ReadOnlyValue
+                label="İletişim tercihi"
+                value={channelLabel(client.preferred_channel)}
+              />
+            </FormGridItem>
+          )}
           {program.shows("skinTypes") && (
             <FormGridItem span={4}>
               <ReadOnlyValue
@@ -920,6 +941,7 @@ type VisitDay = {
   readonly services: string;
   readonly staff: string;
   readonly appointment: string | null;
+  readonly total: number;
   readonly receipts: readonly {
     readonly id: string;
     readonly number: string;
@@ -931,7 +953,6 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
   const { call, term } = useEngine();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const columns = useReceiptColumns(true);
   const visits = useLoad(
     () => call<readonly VisitDay[]>("calendar.visits", { client }),
     [client]
@@ -939,6 +960,7 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
   const receipts = useMoreList<ReceiptListRow>("billing.receipt:list", {
     filters: { client: [client] },
   });
+  const columns = useReceiptColumns(receipts.reload, true);
   return (
     <>
       <TableCard title={term("visit.plural")}>
@@ -974,7 +996,13 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
             {
               key: "staff",
               label: term("staff"),
-              render: (row) => row.staff || "–",
+              render: (row) => row.staff || "",
+            },
+            {
+              key: "total",
+              label: "Tutar",
+              isMoney: true,
+              render: (row) => moneyText(row.total),
             },
             {
               key: "receipt",
@@ -1013,16 +1041,22 @@ const AccountTab = ({
   onPayment,
   onDue,
   onForfeit,
+  onReturn,
 }: {
   readonly client: string;
   readonly onPayment: (movement: string) => void;
   /** The day of a debt changed: what is late may read otherwise. */
   readonly onDue: () => void;
   readonly onForfeit: (deposit: Deposit) => void;
+  readonly onReturn: (deposit: Deposit) => void;
 }): ReactElement => {
   const { call, print, excel } = useEngine();
   const open = useOpen();
-  const [range, setRange] = useState<StatementRange>(firstRange);
+  const [range, setRange] = useState<StatementRange>(EVERY_DAY);
+  const period = {
+    ...(range.from === "" ? {} : { from: range.from }),
+    ...(range.to === "" ? {} : { to: range.to }),
+  };
   const state = useLoad(
     () => call<{ debts: readonly Debt[] }>("party.account.state", { client }),
     [client]
@@ -1037,7 +1071,7 @@ const AccountTab = ({
         "party.account.statement",
         {
           client,
-          ...range,
+          ...period,
         }
       ),
     [client, range.from, range.to]
@@ -1052,7 +1086,7 @@ const AccountTab = ({
   const statementItem = {
     output: "account-statement",
     record: client,
-    params: { from: range.from, to: range.to },
+    params: period,
   };
   const debts = state.data?.debts ?? [];
   const canWrite = useCanWrite();
@@ -1088,6 +1122,42 @@ const AccountTab = ({
                   />
                 ),
               },
+              ...(debts.some(({ work }) => work !== "")
+                ? [
+                    {
+                      key: "work",
+                      label: "Yapılanlar",
+                      readOnly: "final" as const,
+                      render: (row: Debt) => row.work,
+                    },
+                  ]
+                : []),
+              {
+                key: "total",
+                label: "Tutar",
+                isMoney: true,
+                readOnly: "final",
+                render: (row) => formatMoney(row.total),
+              },
+              ...(debts.some(({ open: left, total }) => total > left)
+                ? [
+                    {
+                      key: "paid",
+                      label: "Ödenen",
+                      isMoney: true,
+                      readOnly: "computed" as const,
+                      render: ({ open: left, total }: Debt) =>
+                        total > left ? formatMoney(total - left) : "",
+                    },
+                  ]
+                : []),
+              {
+                key: "open",
+                label: "Kalan",
+                isMoney: true,
+                readOnly: "computed",
+                render: (row) => <strong>{formatMoney(row.open)}</strong>,
+              },
               {
                 key: "date",
                 label: "Tarih",
@@ -1106,7 +1176,7 @@ const AccountTab = ({
                 }),
                 render: (row) =>
                   row.dueOn === null ? (
-                    "–"
+                    ""
                   ) : row.isOverdue ? (
                     <StatusBadge tone="danger">
                       {formatDay(row.dueOn)}
@@ -1114,13 +1184,6 @@ const AccountTab = ({
                   ) : (
                     formatDay(row.dueOn)
                   ),
-              },
-              {
-                key: "open",
-                label: "Kalan",
-                isMoney: true,
-                readOnly: "computed",
-                render: (row) => formatMoney(row.open),
               },
             ]}
           />
@@ -1161,17 +1224,30 @@ const AccountTab = ({
                 isPrintHidden: true,
                 render: (row) =>
                   row.status === "held" ? (
-                    <WriteButton
-                      type="button"
-                      variant={UIVariant.SECONDARY}
-                      size={UISize.XSMALL}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onForfeit(row);
-                      }}
-                    >
-                      Kaporayı yak
-                    </WriteButton>
+                    <span className="salon-actions salon-actions--row">
+                      <WriteButton
+                        type="button"
+                        variant={UIVariant.SECONDARY}
+                        size={UISize.XSMALL}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onReturn(row);
+                        }}
+                      >
+                        Geri ver
+                      </WriteButton>
+                      <WriteButton
+                        type="button"
+                        variant={UIVariant.GHOST}
+                        size={UISize.XSMALL}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          onForfeit(row);
+                        }}
+                      >
+                        Kaporayı yak
+                      </WriteButton>
+                    </span>
                   ) : null,
               },
             ])}
@@ -1197,7 +1273,11 @@ const AccountTab = ({
         isLoading={statement.isLoading && statement.data === null}
         error={statement.error}
         onRetry={statement.reload}
-        emptyText="Bu tarihler arasında hareket yok."
+        emptyText={
+          range.from === "" && range.to === ""
+            ? "Henüz hareket yok."
+            : "Bu tarihler arasında hareket yok."
+        }
       />
     </>
   );

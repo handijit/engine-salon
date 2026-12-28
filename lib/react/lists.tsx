@@ -143,7 +143,7 @@ const PlaceList = (): ReactElement => {
           }),
           render: (row) =>
             row.counter === null ? (
-              "–"
+              ""
             ) : row.counter_limit !== null &&
               row.counter >= row.counter_limit * COUNTER_WARNING ? (
               <StatusBadge tone="warning">
