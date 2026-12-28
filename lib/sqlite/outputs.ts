@@ -1,6 +1,5 @@
 import { formatDay } from "@handijitcom/app-kit";
 import { toDecimalText } from "@handijitcom/decimal";
-import type { Kurus } from "@handijitcom/decimal";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import {
   commercialDocumentLiveData,
@@ -9,13 +8,10 @@ import {
 } from "@handijitcom/domain-commercial-document";
 import type { CommercialDocument } from "@handijitcom/domain-commercial-document";
 import {
-  ACCOUNT_LINE_PARTIAL,
-  accountLine,
   accountStatementData,
   accountStatementFile,
   accountStatementTemplate,
 } from "@handijitcom/domain-party";
-import type { AccountLine } from "@handijitcom/domain-party";
 import { mergePosTexts, saleSlipTemplate } from "@handijitcom/domain-pos";
 import type { SaleSlipData } from "@handijitcom/domain-pos";
 import {
@@ -28,12 +24,14 @@ import {
 import {
   CLIENT,
   OUTPUT_NAMES,
-import { discountName } from "@handijitcom/engine-salon";
+  OWN_MONEY,
   SALON_RECORD_TYPES,
 } from "@handijitcom/engine-salon";
 
+import { discountName } from "@handijitcom/engine-salon";
 import type { ClientAccount } from "./account";
 import type { Receipts } from "./receipts";
+import { daysOf } from "./file-names";
 import type { SalonWorld } from "./world";
 
 /** What a deposit is by law (metinler/ortak.md section 3): said on its receipt. */
@@ -48,36 +46,6 @@ const registerOutputs = (
   const { clock, data, outputs, program, services } = world;
   const { documents, treasury } = services;
 
-  /**
-   * A document's account line ("Önceki borcunuz + Bu belge − Ödenen = Toplam borcunuz"): the
-   * ledger holds only what was left of the document, the paper says the whole.
-   */
-  const lineOf = (
-    accountId: string,
-    whole: number,
-    left: number
-  ): AccountLine => {
-    const { balance } = account.state(accountId);
-    const paid = whole - left;
-    const row = { documentId: "own", credit: 0 as Kurus };
-    return accountLine(
-      {
-        currency: "TRY",
-        closing: balance as Kurus,
-        rows: [
-          { ...row, debit: whole as Kurus, balance: (balance + paid) as Kurus },
-          {
-            documentId: "paid",
-            debit: 0 as Kurus,
-            credit: paid as Kurus,
-            balance: balance as Kurus,
-          },
-        ] as never,
-      },
-      { document: whole as Kurus, own: ["own"] }
-    );
-  };
-
   // --- The slip --------------------------------------------------------------------------------
   const slip = saleSlipTemplate({
     texts: mergePosTexts({
@@ -86,7 +54,6 @@ const registerOutputs = (
         returnOf: `İade edilen ${program.term("receipt").toLocaleLowerCase("tr")}`,
       },
     }),
-    beforeFooter: ACCOUNT_LINE_PARTIAL,
   });
   const slipOn = (paper: TemplateDefinition["paper"]): TemplateDefinition => ({
     ...slip,
@@ -101,13 +68,14 @@ const registerOutputs = (
     const document = receipts.documentOf(receipt);
     const { payable, documentDiscount } = document.totals;
     const isRefund = receipt.kind === "refund";
-    const performers = new Map(
-      receipts
-        .linesOf(receiptId)
-        .map((line) => [
-          line.document_line_id,
-          staffName(line.performer_staff_id),
-        ])
+    const own = new Map(
+      receipts.linesOf(receiptId).map((line) => [
+        line.document_line_id,
+        {
+          performer: staffName(line.performer_staff_id),
+          isFromPackage: line.coverage === "package",
+        },
+      ])
     );
     const paid = receipts.paymentsOf(receiptId).map(({ method, amount }) => ({
       label: TREASURY_TEXTS.methods[method as "cash"],
@@ -117,7 +85,6 @@ const registerOutputs = (
       payable -
       receipt.credit_amount -
       paid.reduce((sum, row) => sum + row.amount, 0);
-    const accountId = receipts.accountOf(receipt);
     return {
       document: {
         title: isRefund ? "İade fişi" : program.term("receipt"),
@@ -134,12 +101,15 @@ const registerOutputs = (
           : (receipts.documentOf(receipts.need(receipt.refund_of_id))
               .number as string),
       lines: document.lines.map((line) => {
-        const performer = performers.get(line.id) as string;
+        const { isFromPackage, performer } = own.get(line.id) as {
+          performer: string;
+          isFromPackage: boolean;
+        };
         return {
-          name:
-            performer === ""
-              ? line.description
-              : `${line.description} · ${performer}`,
+          // A session of a package has no price here: the paper says why.
+          name: [line.description, performer, isFromPackage ? "paketinden" : ""]
+            .filter(Boolean)
+            .join(" · "),
           quantity: line.quantity,
           decimals: 4,
           unit: "",
@@ -168,7 +138,14 @@ const registerOutputs = (
       outsideVatBase: 0,
       payments: [
         ...paid,
-        ...(deposit > 0 ? [{ label: "Kapora", amount: deposit }] : []),
+        ...(deposit > 0
+          ? [
+              {
+                label: isRefund ? "Hesabına yazılan" : "Kapora",
+                amount: deposit,
+              },
+            ]
+          : []),
         ...(receipt.credit_amount > 0
           ? [
               {
@@ -186,14 +163,21 @@ const registerOutputs = (
         amountBase: row.amount,
       })),
       change: 0,
-      account:
-        accountId === null || isRefund || receipt.status === "open"
-          ? null
-          : lineOf(accountId, payable, receipt.credit_amount),
+      account: null,
     };
   };
   outputs.register({
     code: "receipt",
+    fileName: (receiptId) => {
+      const receipt = receipts.need(receiptId);
+      const { number, party } = receipts.documentOf(receipt);
+      return {
+        of: party?.name ?? null,
+        document:
+          receipt.kind === "refund" ? "İade fişi" : program.term("receipt"),
+        detail: number,
+      };
+    },
     layouts: { "receipt-80": slipOn("receipt-80"), A5: slipOn("A5") },
     title: (receiptId) => {
       const receipt = receipts.need(receiptId);
@@ -231,6 +215,14 @@ const registerOutputs = (
   const templates = treasuryTemplates();
   outputs.register({
     code: "payment",
+    fileName: (movementId) => {
+      const { number, partyName } = treasury.receiptData(movementId as never);
+      return {
+        of: partyName,
+        document: OUTPUT_NAMES["payment"] as string,
+        detail: number,
+      };
+    },
     layouts: {
       "receipt-80": templates.receiptRoll,
       "A5-landscape": templates.receipt,
@@ -261,6 +253,12 @@ const registerOutputs = (
   });
   outputs.register({
     code: "cash-close",
+    fileName: (sessionId) => ({
+      document: OUTPUT_NAMES["cash-close"] as string,
+      detail: treasury.sessionSummary(sessionId as never).session.openingDate,
+    }),
+    title: (sessionId) =>
+      `${OUTPUT_NAMES["cash-close"] as string} ${formatDay(treasury.sessionSummary(sessionId as never).session.openingDate)}`,
     layouts: { A4: templates.closing, "receipt-80": templates.closingRoll },
     data: (sessionId, company) =>
       sessionPrintData(treasury.sessionSummary(sessionId as never), {
@@ -282,16 +280,38 @@ const registerOutputs = (
           },
         ],
       }),
-    frozen: (sessionId) =>
-      treasury.sessionSummary(sessionId as never).session.status === "closed",
+    frozen: (sessionId) => {
+      const { closedAt } = treasury.sessionSummary(sessionId as never).session;
+      if (closedAt === null) return false;
+      // Closed again after it was opened again: the count of then has a paper of its own.
+      const isLater =
+        data.db
+          .prepare(
+            `SELECT 1 FROM doctemplate_print WHERE output = 'cash-close'
+               AND record_id = ? AND document = '' AND created_at < ?`
+          )
+          .get(sessionId, closedAt) !== undefined;
+      return isLater ? closedAt : true;
+    },
   });
 
   // --- The invoice and the account -------------------------------------------------------------
   outputs.register({
     code: "invoice",
+    fileName: (documentId) => {
+      const { number, party, type } = documents.get(
+        documentId
+      ) as CommercialDocument;
+      return {
+        of: party?.name ?? null,
+        document:
+          type === "sales_invoice" ? program.term("invoice") : "İade faturası",
+        detail: number,
+      };
+    },
     layouts: {
       A4: commercialDocumentTemplates(undefined, {
-        beforeFooter: ACCOUNT_LINE_PARTIAL,
+        beforeFooter: OWN_MONEY,
       }).invoice,
     },
     title: (documentId) => {
@@ -306,16 +326,16 @@ const registerOutputs = (
     data: (documentId, company) => {
       const document = documents.get(documentId) as CommercialDocument;
       const receipt = receipts.ofInvoice(documentId);
+      const left = Math.min(
+        receipts.debtOf(receipt).open,
+        document.totals.payable
+      );
       return {
         ...commercialDocumentPrintData(document, { company }),
-        account:
+        money:
           receipt.kind === "refund"
             ? null
-            : lineOf(
-                document.accountId as string,
-                document.totals.payable,
-                Math.min(receipts.debtOf(receipt).open, document.totals.payable)
-              ),
+            : { paid: document.totals.payable - left, left },
       };
     },
     frozen: (documentId) =>
@@ -344,8 +364,19 @@ const registerOutputs = (
       today: clock.today(),
     };
   };
+  const nameOf = (clientId: string): string =>
+    (world.record(CLIENT.id).get(clientId) as Readonly<Record<string, string>>)[
+      "name"
+    ] as string;
   outputs.register({
     code: "account-statement",
+    fileName: (clientId, params) => ({
+      of: nameOf(clientId),
+      document: OUTPUT_NAMES["account-statement"] as string,
+      detail: daysOf(params, clock.today()),
+    }),
+    title: (clientId) =>
+      `${OUTPUT_NAMES["account-statement"] as string} · ${nameOf(clientId)}`,
     layouts: {
       A4: accountStatementTemplate({ partyLabel: program.term("client") }),
     },

@@ -155,6 +155,7 @@ const followupsModule = (
 
   outputs.register({
     code: "call-list",
+    fileName: () => ({ document: "Arama listesi", detail: clock.today() }),
     layouts: { A4: CALL_LIST },
     title: (kind) =>
       `Arama listesi · ${kind === "all" ? "Hepsi" : followupKindLabel(kind)}`,

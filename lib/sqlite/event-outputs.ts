@@ -52,6 +52,10 @@ const registerEventOutputs = (world: SalonWorld): void => {
 
   outputs.register({
     code: "event-contract",
+    fileName: (eventId) => {
+      const { client_name: of, event_on: detail } = viewOf(eventId);
+      return { of, document: "Organizasyon sözleşmesi", detail };
+    },
     layouts: { A4: EVENT_CONTRACT },
     title: (eventId) =>
       `Organizasyon sözleşmesi · ${viewOf(eventId).client_name}`,
@@ -94,6 +98,10 @@ const registerEventOutputs = (world: SalonWorld): void => {
 
   outputs.register({
     code: "event-plan",
+    fileName: (eventId) => {
+      const { client_name: of, event_on: detail } = viewOf(eventId);
+      return { of, document: "Organizasyon planı", detail };
+    },
     layouts: { A4: EVENT_PLAN },
     title: (eventId) => `Organizasyon planı · ${viewOf(eventId).client_name}`,
     data: (eventId, company) => {

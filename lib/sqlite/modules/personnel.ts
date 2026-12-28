@@ -15,6 +15,11 @@ const personnelModule = (
 ): OperationTable => {
   outputs.register({
     code: "staff-statement",
+    fileName: (staffId, { month }) => ({
+      of: (employee.staff.get(staffId as never) as { name: string }).name,
+      document: OUTPUT_NAMES["staff-statement"] as string,
+      detail: typeof month === "string" ? month : null,
+    }),
     layouts: { A4: staffStatementTemplate({ key: "salon.staff-statement" }) },
     title: (staffId) =>
       `${OUTPUT_NAMES["staff-statement"] as string} ${(employee.staff.get(staffId as never) as { name: string }).name}`,

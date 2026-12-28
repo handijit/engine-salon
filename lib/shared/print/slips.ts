@@ -2,6 +2,17 @@ import type { TemplateDefinition } from "@handijitcom/doc-template";
 
 import { box, page, SECTIONS } from "./parts";
 
+/**
+ * What was paid for the paper's own work and what is left of it. The client's other debts are on
+ * the account statement only.
+ */
+const OWN_MONEY = `{{#if money}}
+<table class="hd-totals">
+{{#if money.paid}}<tr><td>Ödenen</td><td class="num">{{money.paid | money}}</td></tr>{{/if}}
+{{#if money.left}}<tr><td>Kalan</td><td class="num">{{money.left | money}}</td></tr>{{/if}}
+</table>
+{{/if}}`;
+
 const LEFT = `<p><strong>{{client}}</strong><br>{{name}}</p>
 <table class="hd-table">
 <thead><tr><th>Hizmet</th><th class="num">Kalan</th></tr></thead>
@@ -10,7 +21,8 @@ const LEFT = `<p><strong>{{client}}</strong><br>{{name}}</p>
 {{#if frozenUntil}}<p>Paket {{frozenUntil | day}} gününe kadar donduruldu.</p>{{/if}}
 {{#if expiresOn}}<p>Son kullanma: {{expiresOn | day}}</p>{{/if}}
 {{#if nextOn}}<p>Sıradaki randevunuz: {{nextOn}}</p>{{/if}}
-{{#if balance}}<p>Toplam borcunuz: {{balance | money}}</p>{{/if}}`;
+{{#if owed}}<p>Bu paketten kalan borç: {{owed | money}}</p>
+{{> payment}}{{/if}}`;
 
 /** What is left of a package (Kalan seans fişi). */
 const SESSIONS_LEFT: Readonly<Record<string, TemplateDefinition>> = {
@@ -27,7 +39,7 @@ const COLOR_CARD = page(
   `<div class="hd-boxes">
 ${box("{{clientLabel}}", "{{client}}", 2)}
 ${box("TARİH", "{{on | day}}")}
-${box("YAPAN", '{{staff | default:"–"}}')}
+{{#if staff}}${box("YAPAN", "{{staff}}")}{{/if}}
 </div>
 {{#if materials}}<table class="hd-table">
 <thead><tr><th>Ürün</th><th class="num">Miktar</th></tr></thead>
@@ -61,7 +73,7 @@ const EVENT_PLAN = page(
   `<div class="hd-boxes">
 ${box("{{clientLabel}}", "{{client}}", 2)}
 ${box("GÜN VE SAAT", "{{eventOn | day}}{{#if eventTime}}, {{eventTime}}{{/if}}")}
-${box("YER", '{{venue | default:"–"}}')}
+{{#if venue}}${box("YER", "{{venue}}")}{{/if}}
 </div>
 ${SECTIONS}
 {{#if note}}<p class="hd-text">{{note}}</p>{{/if}}`,
@@ -74,5 +86,6 @@ export {
   DAY_SCHEDULE,
   EVENT_PLAN,
   INFO_NOTE,
+  OWN_MONEY,
   SESSIONS_LEFT,
 };

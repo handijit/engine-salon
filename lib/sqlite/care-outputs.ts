@@ -19,7 +19,6 @@ import type { FormKind } from "@handijitcom/engine-salon";
 import { SCHEDULING_RECORD_TYPES } from "@handijitcom/domain-scheduling";
 import { needClient } from "./client-row";
 
-import type { ClientAccount } from "./account";
 import type { Cards } from "./cards";
 import { yearlyRate } from "./charge";
 import type { FormKeeper } from "./form-keeper";
@@ -87,7 +86,6 @@ const contractClient = (
 const registerCareOutputs = (
   world: SalonWorld,
   parts: {
-    readonly account: ClientAccount;
     readonly cards: Cards;
     readonly keeper: FormKeeper;
     readonly packages: Packages;
@@ -95,14 +93,12 @@ const registerCareOutputs = (
   }
 ): void => {
   const { clock, data, lists, outputs, settings } = world;
-  const { account, cards, keeper, packages, receipts } = parts;
+  const { cards, keeper, packages, receipts } = parts;
   const { db } = data;
   const one = (sql: string, ...params: string[]): Data =>
     db.prepare(sql).get(...params) as Data;
   const clientName = (clientId: string): string =>
     needClient(world, clientId)["name"] as string;
-  const accountOf = (clientId: string): string =>
-    needClient(world, clientId)["account_id"] as string;
   const regionOf = (code: string): string | null =>
     lists.labelOf("attribute", code);
 
@@ -146,6 +142,13 @@ const registerCareOutputs = (
     );
   outputs.register({
     code: "consent",
+    fileName: (signingId) => {
+      const row = signingOf(signingId);
+      return {
+        of: clientName(row["client_id"] as string),
+        document: row["form"] as string,
+      };
+    },
     layouts: { A4: CONSENT },
     title: (signingId) => {
       const row = signingOf(signingId);
@@ -243,6 +246,15 @@ const registerCareOutputs = (
   };
   outputs.register({
     code: "package-contract",
+    fileName: (packageId) => {
+      const { client_id: client, package_no: detail } =
+        packages.need(packageId);
+      return {
+        of: clientName(client),
+        document: "Hizmet paketi sözleşmesi",
+        detail,
+      };
+    },
     layouts: { A4: PACKAGE_CONTRACT },
     title: (packageId) =>
       `Hizmet paketi sözleşmesi ${packages.need(packageId).package_no}`,
@@ -310,7 +322,6 @@ const registerCareOutputs = (
         amount: row.amount,
         isInstalment,
         plan,
-        balance: account.state(accountOf(row.client_id)).balance,
         cancelHours: settings.read("calendar.cancelHours"),
         refundDays: settings.read("packages.refundDays"),
         // The late interest is at most 30 % over the contract's own rate; without a charge the
@@ -327,6 +338,11 @@ const registerCareOutputs = (
   });
   outputs.register({
     code: "sessions-left",
+    fileName: (packageId) => ({
+      of: clientName(packages.need(packageId).client_id),
+      document: "Kalan seans",
+      detail: clock.today(),
+    }),
     layouts: SESSIONS_LEFT,
     title: (packageId) => `Kalan seans · ${packages.need(packageId).name}`,
     data: (packageId, company) => {
@@ -344,6 +360,10 @@ const registerCareOutputs = (
         row.client_id,
         today
       );
+      const receiptId = packages.receiptOf(packageId);
+      // Only this package's own debt: the client's others are on the statement.
+      const owed =
+        receiptId === null ? 0 : receipts.debtOf(receipts.need(receiptId)).open;
       return {
         company,
         document: { title: "Kalan seans", subtitle: formatDay(today) },
@@ -360,7 +380,7 @@ const registerCareOutputs = (
           typeof nextOn === "string"
             ? `${formatDay(nextOn.slice(0, 10))} ${nextOn.slice(11, 16)}`
             : null,
-        balance: account.state(accountOf(row.client_id)).balance,
+        owed,
       };
     },
   });
@@ -368,6 +388,14 @@ const registerCareOutputs = (
   // --- The card and the notes --------------------------------------------------------------------
   outputs.register({
     code: "color-card",
+    fileName: (cardId, _params, printed) => {
+      const card = cards.need(cardId);
+      return {
+        of: clientName(card.client_id),
+        document: cards.template(card.template_id).name,
+        detail: printed["on"] as string,
+      };
+    },
     layouts: { A5: COLOR_CARD },
     title: (cardId) => {
       const card = cards.need(cardId);
@@ -384,11 +412,22 @@ const registerCareOutputs = (
         clientLabel: toUpperTr(world.program.term("client")),
         client: clientName(client),
         ...card,
+        // What was left empty ("–") has no row.
+        answers: (card["answers"] as { value: string }[]).filter(
+          ({ value }) => value !== "–"
+        ),
       };
     },
   });
   outputs.register({
     code: "info-note",
+    title: (_id, _params, printed) =>
+      `Bilgi notu · ${printed["client"] as string}`,
+    fileName: (_id, _params, printed) => ({
+      of: printed["client"] as string,
+      document: "Bilgi notu",
+      detail: printed["on"] as string | null,
+    }),
     layouts: { A5: INFO_NOTE },
     data: (appointmentId, company) => {
       const row = one(
@@ -427,6 +466,7 @@ const registerCareOutputs = (
   // --- The day -----------------------------------------------------------------------------------
   outputs.register({
     code: "day-schedule",
+    fileName: (day) => ({ document: "Günlük çizelge", detail: day }),
     layouts: { A4: DAY_SCHEDULE },
     title: (day) => `Günlük çizelge · ${formatDay(day)}`,
     data: (day, company, { by }) => {

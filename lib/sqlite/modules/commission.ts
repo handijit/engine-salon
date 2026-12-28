@@ -59,6 +59,10 @@ const commissionModule = (
 
   outputs.register({
     code: "commission-statement",
+    fileName: (periodId) => ({
+      document: "Prim dökümü",
+      detail: periods.statement(periodId).period.label,
+    }),
     layouts: { A4: statementTemplate() },
     title: (periodId) =>
       `Prim dökümü ${periods.statement(periodId).period.label}`,

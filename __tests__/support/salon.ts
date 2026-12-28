@@ -144,7 +144,15 @@ const openSalon = (options: TestWorldOptions = {}) => {
       client: who.id,
     });
   const print = (output: string, record: string, layout?: string) =>
-    call<{ html: string; title?: string }>("outputs.render", {
+    call<{
+      html: string;
+      title?: string;
+      fileName?: {
+        of?: string | null;
+        document: string;
+        detail?: string | null;
+      };
+    }>("outputs.render", {
       output,
       record,
       ...(layout === undefined ? {} : { layout }),

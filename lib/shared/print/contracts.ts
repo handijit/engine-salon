@@ -35,7 +35,6 @@ const PACKAGE_CONTRACT = page(
 <thead><tr><th>Sıra</th><th>Vade</th><th class="num">Anapara</th><th class="num">Vade farkı</th><th class="num">Vergi</th><th class="num">Taksit</th></tr></thead>
 <tbody>{{#each plan as row}}<tr><td>{{row.seq}}</td><td>{{row.dueOn | day}}</td><td class="num">{{row.principal | money}}</td><td class="num">{{row.charge | money}}</td><td class="num">{{row.vat | money}}</td><td class="num">{{row.amount | money}}</td></tr>{{/each}}</tbody>
 </table>{{/if}}
-{{#if balance}}<p>Toplam borcunuz: {{balance | money}}</p>{{/if}}
 <ol>
 <li><strong>Hizmet.</strong> Salon yukarıdaki hizmetleri randevuyla, yetkili çalışanlarıyla verir. Bedel artırılmaz, yazılı olmayan ücret istenmez.</li>
 <li><strong>Randevu.</strong> Randevunuzu değiştirmek için en az {{cancelHours}} saat önce haber veriniz. Salon randevuyu değiştirirse seans hakkınız eksilmez.</li>
@@ -49,6 +48,7 @@ const PACKAGE_CONTRACT = page(
 <li><strong>Eksik hizmet.</strong> Hizmet gereği gibi verilmezse yeniden yapılmasını, bedelden indirimi ya da sözleşmeden dönmeyi isteyebilirsiniz.</li>
 <li><strong>Uyuşmazlık.</strong> ${DISPUTE}</li>
 </ol>
+{{> payment}}
 ${SIGNATURES}`)
 );
 
@@ -69,6 +69,7 @@ const EVENT_CONTRACT = page(
 <li><strong>Eksik hizmet.</strong> Hizmet gereği gibi verilmezse yeniden yapılmasını, bedelden indirimi ya da sözleşmeden dönmeyi isteyebilirsiniz.</li>
 <li><strong>Uyuşmazlık.</strong> ${DISPUTE}</li>
 </ol>
+{{> payment}}
 ${SIGNATURES}`)
 );
 
