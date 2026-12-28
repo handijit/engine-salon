@@ -46,7 +46,7 @@ export default mergeConfig(
       ...(process.env.CI ? {} : { maxWorkers: 3 }),
       // The house packages that import Electron go through Vite, so the alias above reaches them.
       server: {
-        deps: { inline: [/@handijitcom\/(electron|license|app-kit)/] },
+        deps: { inline: [/@handijitcom\/(electron|license|app-kit|domain-)/] },
       },
     },
     resolve: {
