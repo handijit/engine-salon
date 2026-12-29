@@ -4,7 +4,7 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { menu, openRow } from "./drive";
+import { menu, openNamed, openRow } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 const button = (page: Page | Locator, name: string | RegExp) =>
@@ -123,10 +123,8 @@ test("a salon's day from the first start to the day end", async () => {
       page.getByText("Borç yok").filter({ visible: true }).first()
     ).toBeVisible();
     await tab(page, /^Hesap/);
-    await page
-      .getByRole("button", { name: /^Tahsilat/ })
-      .last()
-      .click();
+    // The newest is the first line; it opens by its number.
+    await openNamed(page, /TH-/);
     await button(dialog(page), "Geri al").click();
     await dialog(page).getByLabel(/Neden/).fill("Yanlış müşteri");
     await button(dialog(page), "Geri al").click();
@@ -348,13 +346,13 @@ test("what a card keeps is asked for and read again", async () => {
     await openRow(page, /Merve Kılıç/);
     const said = page.getByRole("row", { name: /Fiyat/ }).first();
     // By its day: every other cell of the row is written in where it is.
-    await openRow(page, /Fiyat/);
+    await openNamed(page, /Düşünüyor/);
     await type(/^Not/, "Maaşından sonra arayacak");
     await type(/^Verilen fiyat/, "5300");
     await save();
     // The list is read again: a row clicked before that is the old one.
     await expect(said).toContainText("5.300,00 TL");
-    await openRow(page, /Fiyat/);
+    await openNamed(page, /Düşünüyor/);
     await expect(dialog(page).getByLabel(/^Not/)).toHaveValue(
       "Maaşından sonra arayacak"
     );

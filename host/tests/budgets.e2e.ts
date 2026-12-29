@@ -22,8 +22,8 @@ import {
   openRow,
   pickHour,
   said,
-  sellerUnknown,
   tab,
+  unknown,
   written,
 } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
@@ -182,6 +182,7 @@ task("U4: a part in cash, the rest by card and a tip", 5, async (page) => {
   await box.getByRole("textbox", { name: "1. ödemenin tutarı" }).fill("500");
   await button(box, "Ödeme ekle").click();
   await box.getByLabel("Bahşiş", { exact: true }).fill("50");
+  await unknown(page, /^Kim yaptı/);
   await button(box, "Ödemeyi al").click();
   await said(page, "Ödendi");
 });
@@ -267,6 +268,7 @@ task(
     const box = dialog(page);
     await box.getByRole("textbox", { name: "1. ödemenin tutarı" }).fill("875");
     await box.getByLabel(/Kalanın ödeme tarihi/).fill(inDays(19));
+    await unknown(page, /^Kim yaptı/);
     await button(box, "Veresiye kapat").click();
     await said(page, "575,00 TL borçlu");
   }
@@ -317,7 +319,7 @@ task(
       .filter({ visible: true })
       .click();
     await field(page, /Peşinat/).fill("1800");
-    await sellerUnknown(page);
+    await unknown(page, /^Satan/);
     // The contract carries them; both copies are printed and signed by hand.
     await field(page, /adresi/).fill("Karşıyaka, İzmir");
     await field(page, /TC kimlik/).fill("10000000146");
@@ -454,6 +456,7 @@ task(
     await page.keyboard.press("F4");
     await openRow(page, /Selin Arslan.*Açık/);
     await button(page, "Ödemeyi al").click();
+    await unknown(page, /^Kim yaptı/);
     await button(dialog(page), "Ödemeyi al").click();
     await said(page, "Ödendi");
   }

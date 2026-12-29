@@ -3,7 +3,7 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { button, dialog, menu, openRow, tab } from "./drive";
+import { button, dialog, menu, openNamed, openRow, tab } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 /** A cell a value is written in is not narrower than this, but for a tick, a count or an hour. */
@@ -133,7 +133,7 @@ test("nothing written is cut", async () => {
     for (const [item, listTab, row] of lists) {
       await menu(page, item);
       await tab(page, listTab);
-      await openRow(page, row);
+      await openNamed(page, row);
       await expectWhole(page, String(row));
       await close(page);
     }

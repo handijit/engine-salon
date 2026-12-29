@@ -60,7 +60,7 @@ type Route =
       readonly id: string;
       /** Opened to be paid: the payment's window comes with it. */
       readonly isPaying?: boolean;
-      /** The package just sold on it: its contract is shown over the payment, to be signed first. */
+      /** The package just sold on it: its contract is printed once it is paid. */
       readonly contractOf?: string;
     }
   | { readonly view: "invoice"; readonly id: string }

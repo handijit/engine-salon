@@ -186,7 +186,11 @@ test("what is typed on a page is there when it is seen again", async () => {
   await menu(page, "Kasa");
   // The page stays as it was behind the other: nothing is asked, nothing is lost.
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await menu(page, "Ürün ve stok");
+  // It waits in a tab of its own.
+  await page
+    .locator(".hd-tab-strip__tab")
+    .filter({ hasText: "Mal kabul yap" })
+    .click();
   // Once written, its page opens and nothing is asked.
   await page.getByRole("button", { name: "Stoğa al" }).click();
   await expect(

@@ -40,6 +40,15 @@ export const openRow = (page: Page, text: RegExp): Promise<void> =>
     .first()
     .click();
 
+/** Opens the record of the row with `text` by its name, where the cells beside it are written in. */
+export const openNamed = async (page: Page, text: RegExp): Promise<void> => {
+  const line = page.getByRole("row", { name: text }).first();
+  await line.waitFor();
+  const name = line.getByRole("link").or(line.getByRole("button"));
+  if ((await name.count()) > 0) await name.first().click();
+  else await openRow(page, text);
+};
+
 export const button = (page: Page | Locator, name: string | RegExp) =>
   page.getByRole("button", { name, exact: typeof name === "string" }).first();
 export const dialog = (page: Page) => page.getByRole("dialog").last();
@@ -114,12 +123,14 @@ export const written = (iso: string): string =>
   iso.split("-").reverse().join(".");
 
 /** Says at a package's sale that it is not known who sold it; from the keyboard. */
-export const sellerUnknown = async (page: Page): Promise<void> => {
-  const seller = page.getByRole("combobox", { name: /^Satan/ });
-  await seller.focus();
+export const unknown = async (page: Page, asked: RegExp): Promise<void> => {
+  const who = page
+    .getByRole("combobox", { name: asked })
+    .filter({ visible: true });
+  await who.focus();
   await page.keyboard.press("Enter");
   await page.keyboard.type("Belli");
   await page.getByRole("option", { name: "Belli değil" }).waitFor();
   await page.keyboard.press("Enter");
-  await expect(seller).toHaveValue("Belli değil");
+  await expect(who).toHaveText("Belli değil");
 };

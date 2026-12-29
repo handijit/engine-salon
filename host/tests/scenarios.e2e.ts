@@ -22,9 +22,9 @@ import {
   more,
   openRow,
   said,
-  sellerUnknown,
   settings,
   tab,
+  unknown,
 } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
@@ -68,13 +68,13 @@ scenario(
     await openRow(page, /Derya Öztürk/);
     await more(page, "Paketi iade et");
     const box = dialog(page);
-    await box.getByRole("radio", { name: "Kart" }).click();
+    await box.getByRole("radio", { name: "Geri verdim" }).click();
     await field(box, /Neden/).fill("Taşınıyor");
     await button(box, "İade et").click();
     await closed(page);
     await menu(page, "Müşteriler");
     await openRow(page, /Derya Öztürk/);
-    // Of the 5.400 the 3.600 owed fall away, the 1.800 paid go back to the card.
+    // Of the 5.400 the 3.600 owed fall away, the 1.800 paid go back the way they came.
     await said(page, "Borç yok");
     await tab(page, /^Ziyaretler/);
     await page
@@ -172,11 +172,11 @@ scenario(
     await button(page, "Dosya seç").click();
     await button(page, "İleri").click();
     await button(page, "İleri").click();
-    await said(page, "17 yeni kayıt eklenecek");
+    await said(page, "Dosyada 3 hatalı satır var");
     await said(page, "3 satırda sorun var");
     await button(page, "İçe aktar").click();
     // Nothing is half written: the file is put right and taken again.
-    await said(page, /hiçbir kayıt yazılmadı/);
+    await said(page, /hiçbir satır eklenmez/);
     writeFileSync(file, rows.slice(0, 18).join("\n"));
     const back = page.getByRole("button", { name: "Geri", exact: true }).last();
     await back.click();
@@ -198,11 +198,12 @@ scenario(
     await button(page, "Paket sat").click();
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
-    await sellerUnknown(page);
+    await unknown(page, /^Satan/);
     await button(page, "Sat ve ödemeyi al").click();
+    // The contract is printed once it is known what was paid.
+    await button(dialog(page), "Ödemeyi al").click();
     await said(page, "Hizmet paketi sözleşmesi");
     await button(dialog(page), "Kapat").click();
-    await button(dialog(page), "Ödemeyi al").click();
     await said(page, "Ödendi");
     await menu(page, "Raporlar");
     await button(page, /^Başvuru/).click();
@@ -224,6 +225,7 @@ scenario(
     const box = dialog(page);
     await box.getByRole("textbox", { name: "1. ödemenin tutarı" }).fill("700");
     await box.getByLabel(/Kalanın ödeme tarihi/).fill(inDays(10));
+    await unknown(page, /^Kim yaptı/);
     await button(box, "Veresiye kapat").click();
     // 1.100 of before and the 500 left; the invoice owes nothing more.
     await said(page, "1.600,00 TL borç");
@@ -262,6 +264,10 @@ scenario(
     await menu(page, "Kasa");
     await tab(page, /^Faturalar/);
     await openRow(page, /Derya Öztürk/);
+    await page
+      .getByText("e-Belge", { exact: true })
+      .filter({ visible: true })
+      .click();
     await button(page, "e-Arşiv portalına aktar").click();
     await button(dialog(page), "Numarayı yaz").click();
     await field(dialog(page), /no/).fill("GIB2026000000001");
@@ -286,8 +292,11 @@ scenario(
     };
     await invoiceData("");
     await page.keyboard.press("F4");
+    // Kasa is as it was left, on its invoices.
+    await tab(page, /^Bekleyen/);
     await openRow(page, /Selin Arslan.*Açık/);
     await button(page, "Ödemeyi al").click();
+    await unknown(page, /^Kim yaptı/);
     await button(dialog(page), "Ödemeyi al").click();
     await button(page, "Fatura kes").click();
     await said(page, "Fatura kesildi.");
@@ -343,7 +352,7 @@ scenario(
     await client(page, page, "Fatma");
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
-    await sellerUnknown(page);
+    await unknown(page, /^Satan/);
     expect(await slowDown(app)).toBeGreaterThan(0);
     await button(page, "Sat ve ödemeyi al").click();
     await goesOn(page, /satıldı\.$/);
