@@ -22,6 +22,7 @@ import {
   more,
   openRow,
   said,
+  sellerUnknown,
   settings,
   tab,
 } from "./drive";
@@ -50,7 +51,6 @@ const receiptOf = async (
   await menu(page, "Müşteriler");
   await openRow(page, name);
   await more(page, "Yeni fiş");
-  await button(dialog(page), "Fişi aç").click();
   await choose(
     page,
     page.getByRole("combobox", { name: "Hizmet ya da ürün ekle" }),
@@ -198,6 +198,7 @@ scenario(
     await button(page, "Paket sat").click();
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
+    await sellerUnknown(page);
     await button(page, "Sat ve ödemeyi al").click();
     await said(page, "Hizmet paketi sözleşmesi");
     await button(dialog(page), "Kapat").click();
@@ -342,6 +343,7 @@ scenario(
     await client(page, page, "Fatma");
     await page.getByRole("combobox", { name: /Hazır paket/ }).click();
     await page.getByRole("option", { name: /6 seans/ }).click();
+    await sellerUnknown(page);
     expect(await slowDown(app)).toBeGreaterThan(0);
     await button(page, "Sat ve ödemeyi al").click();
     await goesOn(page, /satıldı\.$/);

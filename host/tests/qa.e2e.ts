@@ -104,7 +104,6 @@ const openReceipt = async (qaPage: QaPage): Promise<void> => {
   await menu(page, "Müşteriler");
   await openRow(page, /Selin Arslan/);
   await inMenu(page, "Yeni fiş");
-  await click(page, "Fişi aç");
   await choose(
     page,
     page.getByRole("combobox", { name: "Hizmet ya da ürün ekle" }),

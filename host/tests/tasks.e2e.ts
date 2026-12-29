@@ -49,7 +49,6 @@ const more = async (page: Page, name: string): Promise<void> => {
 };
 const newReceipt = async (page: Page): Promise<void> => {
   await more(page, "Yeni fiş");
-  await button(dialog(page), "Fişi aç").click();
 };
 
 test("a salon's day from the first start to the day end", async () => {
@@ -252,7 +251,7 @@ test("the found card is only taken into the merge, which waits for its button", 
   await box.getByRole("button", { name: "Bunu kullan: Selin Arslan" }).click();
   await expect(
     box.getByRole("combobox", { name: /Birleştirilecek kayıt/ })
-  ).toContainText("Selin Arslan");
+  ).toHaveValue(/Selin Arslan/);
   await expect(
     page.getByText("İki kayıt birleştirildi.").filter({ visible: true })
   ).toHaveCount(0);
@@ -326,7 +325,7 @@ test("what a card keeps is asked for and read again", async () => {
     await more(page, "Düzenle");
     const box = dialog(page);
     await expect(box.getByLabel(/^Önceki borcu/)).toHaveValue("350,00");
-    await expect(box.getByLabel(/^Cilt tipi/)).toContainText("Tip II");
+    await expect(box.getByLabel(/^Cilt tipi/)).toHaveValue("Tip II");
     await button(box, "Vazgeç").click();
   });
 

@@ -22,6 +22,7 @@ import {
   openRow,
   pickHour,
   said,
+  sellerUnknown,
   tab,
   written,
 } from "./drive";
@@ -316,6 +317,7 @@ task(
       .filter({ visible: true })
       .click();
     await field(page, /Peşinat/).fill("1800");
+    await sellerUnknown(page);
     // The contract carries them; both copies are printed and signed by hand.
     await field(page, /adresi/).fill("Karşıyaka, İzmir");
     await field(page, /TC kimlik/).fill("10000000146");

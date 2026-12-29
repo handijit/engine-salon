@@ -112,3 +112,14 @@ export const inDays = (count: number): string => {
 /** The same day as the program writes it. */
 export const written = (iso: string): string =>
   iso.split("-").reverse().join(".");
+
+/** Says at a package's sale that it is not known who sold it; from the keyboard. */
+export const sellerUnknown = async (page: Page): Promise<void> => {
+  const seller = page.getByRole("combobox", { name: /^Satan/ });
+  await seller.focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.type("Belli");
+  await page.getByRole("option", { name: "Belli değil" }).waitFor();
+  await page.keyboard.press("Enter");
+  await expect(seller).toHaveValue("Belli değil");
+};

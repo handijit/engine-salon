@@ -14,10 +14,16 @@ test("Takvim's tabs stay where they are from tab to tab", async () => {
     (await strip.boundingBox())?.y;
   await expect(tabs.first()).toBeVisible();
   const first = await top();
+  const tops: string[] = [];
   for (let index = (await tabs.count()) - 1; index >= 0; index -= 1) {
     await tabs.nth(index).click();
     await expect(tabs.nth(index)).toHaveAttribute("aria-selected", "true");
-    expect(await top()).toBe(first);
+    const at = await top();
+    if (at !== first)
+      tops.push(
+        `${await tabs.nth(index).innerText()}: ${String(at)}, not ${String(first)}`
+      );
   }
+  expect(tops).toEqual([]);
   await app.close();
 });
