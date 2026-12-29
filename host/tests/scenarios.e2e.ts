@@ -206,7 +206,7 @@ scenario(
     await button(dialog(page), "Kapat").click();
     await said(page, "Ödendi");
     await menu(page, "Raporlar");
-    await button(page, /^Başvuru/).click();
+    await button(page, /^Başvurudan pakete/).click();
     await said(page, "Aday 12");
     await expect(
       page
@@ -257,6 +257,10 @@ scenario(
   }
 );
 
+/** Until the e-document has a number its part of the invoice is closed. */
+const openEDocument = (page: Page): Promise<void> =>
+  page.getByText("e-Belge", { exact: true }).filter({ visible: true }).click();
+
 scenario(
   "S20: an e-document names what is missing and where it is put right",
   async (page, app) => {
@@ -264,10 +268,7 @@ scenario(
     await menu(page, "Kasa");
     await tab(page, /^Faturalar/);
     await openRow(page, /Derya Öztürk/);
-    await page
-      .getByText("e-Belge", { exact: true })
-      .filter({ visible: true })
-      .click();
+    await openEDocument(page);
     await button(page, "e-Arşiv portalına aktar").click();
     await button(dialog(page), "Numarayı yaz").click();
     await field(dialog(page), /no/).fill("GIB2026000000001");
@@ -301,7 +302,8 @@ scenario(
     await button(page, "Fatura kes").click();
     await said(page, "Fatura kesildi.");
     await said(page, new RegExp(`EFT${inDays(0).slice(0, 4)}`));
-    await said(page, "Müşteri kartında adresin ilçesini ve ilini yazın.");
+    await openEDocument(page);
+    await said(page, "Müşteri bilgisi eksik ya da hatalı: ilçe ve il.");
     await menu(page, "Müşteriler");
     await openRow(page, /Selin Arslan.*0536/);
     await invoiceData("Karşıyaka");
