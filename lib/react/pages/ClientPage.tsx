@@ -10,6 +10,7 @@ import {
   useAcceptQuestion,
   useAccountStatus,
   useNavigation,
+  useShellNavigate,
   useTabState,
   WriteButton,
   WriteFormDialog,
@@ -193,6 +194,7 @@ const ClientPage = ({
   const { call, term, lower } = useEngine();
   const ask = useAcceptQuestion();
   const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   const { book, program, revision, slots } = useSalon();
   const has = program.isModuleOn;
   const [dialog, setDialog] = useState<Dialog | null>(null);
@@ -597,7 +599,7 @@ const ClientPage = ({
                         id,
                         version: gone.version,
                       });
-                      navigation.navigate({ view: "client", id });
+                      openInShell({ view: "client", id });
                     }),
                 },
               });

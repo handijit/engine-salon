@@ -73,3 +73,15 @@ test("a deleted record leaves its list in its place", async () => {
   expect(screen.getByTestId("clients")).toBeTruthy();
   expect(screen.queryByRole("heading", { name: "Berna Silinen" })).toBeNull();
 }, 60_000);
+
+test("what a message offers opens its record, whichever tab is on view", async () => {
+  const { salon, go } = await openProgram();
+  const { id } = salon.client("Berna Silinen");
+  await go({ view: "client", id });
+  await choose(/ sil$/u);
+  await press("Sil");
+  await go({ view: "till" });
+  await press("Geri al");
+  expect(screen.getByTestId("client")).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Berna Silinen" })).toBeTruthy();
+}, 60_000);

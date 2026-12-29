@@ -6,6 +6,7 @@ import {
   RulesPanel,
   TableCard,
   useNavigation,
+  useShellNavigate,
   useTabState,
   WriteButton,
   WriteFormDialog,
@@ -353,6 +354,7 @@ const Employee = ({
   const account = useStaffAccount(id);
   const [round, setRound] = useState(0);
   const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const roleOf = useNames("core.staff-role");
   const skillOf = useNames("staff.skill");
@@ -602,7 +604,7 @@ const Employee = ({
                         id,
                         version: gone.version,
                       });
-                      navigation.navigate({ view: "employee", id });
+                      openInShell({ view: "employee", id });
                     }),
                 },
               });

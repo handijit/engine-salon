@@ -3,6 +3,7 @@ import { toDecimalText } from "@handijitcom/decimal";
 import type { TemplateDefinition } from "@handijitcom/doc-template";
 import {
   commercialDocumentLiveData,
+  commercialDocumentPaper,
   commercialDocumentPrintData,
   commercialDocumentTemplates,
 } from "@handijitcom/domain-commercial-document";
@@ -360,7 +361,7 @@ const registerOutputs = (
       };
     },
     frozen: (documentId) =>
-      (documents.get(documentId) as CommercialDocument).finalizedAt !== null,
+      commercialDocumentPaper(documents.get(documentId) as CommercialDocument),
     live: (documentId) =>
       commercialDocumentLiveData(
         documents.get(documentId) as CommercialDocument

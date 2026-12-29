@@ -6,6 +6,7 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  useShellNavigate,
   useReadOnly,
   WriteButton,
 } from "@handijitcom/app-kit/react";
@@ -279,6 +280,7 @@ const ReceiptPage = ({
 }): ReactElement => {
   const { call, print, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   const open = useOpen();
   const [dialog, setDialog] = useState<Dialog | null>(
     isPaying ? { kind: "pay" } : null
@@ -846,7 +848,7 @@ const ReceiptPage = ({
                         id,
                         version: gone.version,
                       });
-                      navigation.navigate({ view: "receipt", id });
+                      openInShell({ view: "receipt", id });
                     }),
                 },
               });

@@ -1,6 +1,7 @@
 import {
   DuplicateNotice,
   useNavigation,
+  useShellNavigate,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
@@ -51,6 +52,7 @@ const NewClientDialog = ({
 }): ReactElement => {
   const { call, lower } = useEngine();
   const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   return (
     <ProgramRecordDialog
       record="client"
@@ -73,8 +75,7 @@ const NewClientDialog = ({
                 description: `${first.client_no} · aynı kişiyse iki kaydı birleştirin.`,
                 action: {
                   label: "Kaydı aç",
-                  onClick: () =>
-                    navigation.navigate({ view: "client", id: first.id }),
+                  onClick: () => openInShell({ view: "client", id: first.id }),
                 },
               });
           },

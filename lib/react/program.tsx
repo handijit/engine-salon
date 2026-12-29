@@ -11,7 +11,11 @@ import {
   useLoad,
 } from "@handijitcom/app-kit/program-react";
 import type { ProgramFrameProps } from "@handijitcom/app-kit/program-react";
-import { pressNewRecord, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  pressNewRecord,
+  useNavigation,
+  useShellNavigate,
+} from "@handijitcom/app-kit/react";
 import type { SearchHit } from "@handijitcom/app-kit/react";
 import {
   ALL_RECORDS,
@@ -180,6 +184,7 @@ const SalonShell = ({
   readonly children: ReactNode;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
+  const openInShell = useShellNavigate<Route>();
   const [asked, setAsked] = useState<Asked>(null);
   const [revision, setRevision] = useState(0);
   const salon = useMemo(
@@ -208,8 +213,7 @@ const SalonShell = ({
       toast.info(`${name}: ${stepName} süresi doldu.`, {
         action: {
           label: "Randevuyu aç",
-          onClick: () =>
-            navigation.navigate({ view: "appointment", id: appointment }),
+          onClick: () => openInShell({ view: "appointment", id: appointment }),
         },
       });
   });
@@ -220,7 +224,7 @@ const SalonShell = ({
     toast.success(text, {
       action: {
         label: "Randevuyu aç",
-        onClick: () => navigation.navigate({ view: "appointment", id }),
+        onClick: () => openInShell({ view: "appointment", id }),
       },
     });
     own?.(id);
