@@ -173,13 +173,22 @@ const createClientAccount = ({
       label: `${words} ${row.documentLabel}`.trim(),
       type: words,
     });
-  /** A debt written by hand goes by what was written of it, and opens its window. */
+  /**
+   * A debt written by hand goes by what was written of it, and opens its window from each of its
+   * lines, corrected or not; one deleted has nothing left to open.
+   */
   const handWritten: StatementSource = (documentId, { id }) => {
-    const { description } = data.db
-      .prepare("SELECT description FROM party_movement WHERE id = ?")
-      .get(id) as { description: string };
+    const { description, stands } = data.db
+      .prepare(
+        `SELECT o.description, EXISTS (SELECT 1 FROM party_movement s
+            WHERE s.source_type = m.source_type AND s.source_id = m.source_id
+              AND s.reversed_by IS NULL AND s.reversal_of IS NULL) AS stands
+          FROM party_movement m
+          JOIN party_movement o ON o.id = COALESCE(m.reversal_of, m.id) WHERE m.id = ?`
+      )
+      .get(id) as { description: string; stands: number };
     return {
-      document: "charge",
+      document: stands === 1 ? "charge" : "deleted-charge",
       documentId,
       number: "",
       label: chargeName(description),

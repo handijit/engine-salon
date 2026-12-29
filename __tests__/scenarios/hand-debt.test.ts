@@ -135,3 +135,24 @@ it("tells each row of the statement apart: what it is, its number and what it wa
   ]);
   expect(rows[0]).toMatchObject({ no: expect.stringMatching(/^F\d+$/u) });
 });
+
+it("opens a corrected debt from its lines, and a deleted one from none", () => {
+  const { charge, salon, veli } = open();
+  const debt = charge(250, { date: "2026-12-01", description: "Eski defter" });
+  const opens = () =>
+    salon
+      .call<{ rows: { document: string; documentId: string }[] }>(
+        "party.account.statement",
+        { client: veli.id }
+      )
+      .rows.map(({ document, documentId }) => [document, documentId === debt]);
+  salon.call("party.charge.change", { debt, amount: tl(200) });
+  expect(opens()).toEqual([
+    ["charge", true],
+    ["charge", true],
+  ]);
+  salon.call("party.charge.reverse", { debt });
+  const after = opens();
+  expect(after.length).toBeGreaterThan(0);
+  expect(new Set(after.map(String))).toEqual(new Set(["deleted-charge,true"]));
+});
