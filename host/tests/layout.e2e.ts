@@ -139,6 +139,7 @@ test("nothing written is cut", async () => {
     }
     for (const service of [/Kök boya/, /Lazer epilasyon/, /Kalıcı oje/]) {
       await menu(page, "Hizmetler");
+      await tab(page, /^Hizmetler/);
       await button(
         page.getByRole("row", { name: service }).first(),
         "Adımlar ve malzeme"
