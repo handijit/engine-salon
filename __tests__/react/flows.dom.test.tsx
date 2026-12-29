@@ -2,7 +2,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { openProgram, settle } from "../support/program";
+import { openProgram, settle, shownText } from "../support/program";
 import { tl } from "../support/salon";
 
 const press = async (name: string | RegExp, scope = screen): Promise<void> => {
@@ -35,7 +35,7 @@ test("an invoice made out to the wrong one is cancelled and made out to another"
     salon.list("billing.invoice", { search: "yanlış" }).rows
   ).toMatchObject([{ status: "cancelled" }]);
   // The page says so and offers no more to do with it.
-  expect(document.body.textContent).toContain("İptal");
+  expect(shownText()).toContain("İptal");
 
   await go({ view: "receipt", id });
   await press("Fatura kes");
@@ -150,9 +150,7 @@ test("a package is sold on one screen, its contract shown before the payment", a
   await pick("Satan", /Belli değil/u);
   // What the law asks for is in sight; without it the sale is not made.
   await press("Sat ve ödemeyi al");
-  expect(document.body.textContent).toContain(
-    "Taksitli satışın sözleşmesinde adres yazar."
-  );
+  expect(shownText()).toContain("Taksitli satışın sözleşmesinde adres yazar.");
   fireEvent.change(screen.getByLabelText(/adresi/u), {
     target: { value: "Moda Cad. 1" },
   });
@@ -166,7 +164,7 @@ test("a package is sold on one screen, its contract shown before the payment", a
   expect(salon.get("party.client", buyer.id)).toMatchObject({
     address: "Moda Cad. 1",
   });
-  expect(document.body.textContent).toContain("satıldı");
+  expect(shownText()).toContain("satıldı");
   expect(screen.getAllByRole("dialog").length).toBeGreaterThan(0);
 }, 60_000);
 
@@ -274,8 +272,8 @@ test("a package whose sale was cancelled still says what it was sold for", async
   });
   salon.call("packages.cancel", { package: id });
   await go({ view: "package", id });
-  expect(document.body.textContent).toContain("2.345,00 TL");
-  expect(document.body.textContent).not.toContain("Programdan önce satıldı");
+  expect(shownText()).toContain("2.345,00 TL");
+  expect(shownText()).not.toContain("Programdan önce satıldı");
 
   const old = salon.add("packages.package", {
     client: salon.client("Eski Kişi").id,
@@ -284,7 +282,7 @@ test("a package whose sale was cancelled still says what it was sold for", async
     sessions: 3,
   });
   await go({ view: "package", id: old.id });
-  expect(document.body.textContent).toContain("Programdan önce satıldı");
+  expect(shownText()).toContain("Programdan önce satıldı");
 }, 60_000);
 
 test("a sale without VAT asks why once, before an invoice is prepared", async () => {

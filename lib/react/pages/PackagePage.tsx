@@ -5,6 +5,7 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  useTabTitle,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
@@ -180,6 +181,7 @@ const PackagePage = ({ id }: { readonly id: string }): ReactElement => {
             ? [item("refund", "Paketi iade et", { isDanger: true })]
             : []),
         ];
+  useTabTitle(row === null ? null : `${row.name} · ${row.client_name}`);
   const badge = row === null ? null : packageBadge(row.status);
   return (
     <>

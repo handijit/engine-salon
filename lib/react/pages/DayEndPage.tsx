@@ -4,6 +4,7 @@ import {
   ListPage,
   useNavigation,
   useReadOnly,
+  useTabState,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -155,7 +156,10 @@ const DayEndWizard = (): ReactElement => {
                         action: {
                           label: "Takvimi aç",
                           onClick: () =>
-                            navigation.navigate({ view: "calendar" }),
+                            navigation.navigate({
+                              view: "calendar",
+                              isToday: true,
+                            }),
                         },
                       }
                     : {}),
@@ -229,7 +233,7 @@ const DayEndWizard = (): ReactElement => {
 const DayEndsPage = (): ReactElement => {
   const { call, print } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [reopened, setReopened] = useState<CashSession | null>(null);
   const list = useLoad(
     () => readAll<CashSession>(call, "treasury.session.list"),

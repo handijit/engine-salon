@@ -25,6 +25,7 @@ import { toast } from "@handijitcom/ui";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import type { FC, ReactElement, ReactNode } from "react";
 
+import { barOf } from "./bar";
 import { SalonContext } from "./context";
 import type { Salon } from "./context";
 import { BookingDialog, WalkInDialog } from "./dialogs/booking";
@@ -307,6 +308,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
   // An import may be taken back from its message while another screen is open: that screen is
   // then drawn again and reads what is left.
   const [imports, setImports] = useState(0);
+  const bar = useMemo(() => barOf(program), [program]);
   const items = useMemo(
     () =>
       program.menu.map((id) => {
@@ -434,6 +436,8 @@ const SalonProgram: FC<SalonProgramProps> = ({
       initial={{ view: "today" }}
       items={items}
       settings={SETTINGS_ITEM}
+      tabs
+      bar={bar}
       shortcuts={shortcuts}
       isWriteRoute={isWriteRoute}
       search={

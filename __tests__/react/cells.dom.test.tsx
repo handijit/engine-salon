@@ -5,7 +5,13 @@ import { undeclaredCells } from "@handijitcom/qa";
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { cellOf, openProgram, settle, write } from "../support/program";
+import {
+  cellOf,
+  openProgram,
+  settle,
+  write,
+  shownText,
+} from "../support/program";
 import { price, tl } from "../support/salon";
 import type { Row } from "../support/salon";
 
@@ -181,8 +187,8 @@ test("a receipt's line is written in its cells and its VAT is told at the end by
       { rate: 1_000, amount: tl(5) },
     ]) as unknown,
   });
-  expect(document.body.textContent).toContain("İçindeki KDV %20");
-  expect(document.body.textContent).toContain("İçindeki KDV %10");
+  expect(shownText()).toContain("İçindeki KDV %20");
+  expect(shownText()).toContain("İçindeki KDV %10");
 }, 60_000);
 
 test("a person of an event file is typed in the table and kept when the row is left", async () => {
@@ -239,7 +245,7 @@ test("goods are taken in with their VAT asked once, at the end", async () => {
     purchase_price: price(120),
   });
   await go({ view: "goods" });
-  expect(document.body.textContent).not.toContain("Oran");
+  expect(shownText()).not.toContain("Oran");
   fireEvent.click(screen.getByRole("combobox", { name: /ekle/u }));
   await settle(500);
   fireEvent.click(screen.getByRole("option", { name: /Hücre kremi/u }));
@@ -261,7 +267,7 @@ test("goods are taken in with their VAT asked once, at the end", async () => {
     lines: [{ product: cream.id }],
     vatRates: [{ rate: 2_000, amount: 4_002 }],
   });
-  expect(document.body.textContent).toContain("İçindeki KDV");
+  expect(shownText()).toContain("İçindeki KDV");
 }, 60_000);
 
 test("a card's form keeps its VAT rate closed and says the one it takes without it", async () => {
@@ -302,5 +308,5 @@ test("a row stays in its place when what was written takes it out of the open fi
   expect(cellOf("Hücre serumu", "Kullanım").textContent).toContain("Salonda");
   await pick(filter(), "Bütün ürünler");
   await pick(filter(), "Satılanlar");
-  expect(document.body.textContent).not.toContain("Hücre serumu");
+  expect(shownText()).not.toContain("Hücre serumu");
 }, 60_000);

@@ -25,13 +25,23 @@ test("a list past its first rows brings the rest", async () => {
     }
   });
   await menu(page, "Müşteriler");
-  await expect(page.getByText(/205 kayıttan ilk 100 tanesi/)).toBeVisible();
-  await expect(page.getByText("Kişi 205")).toHaveCount(0);
+  await expect(
+    page.getByText(/205 kayıttan ilk 100 tanesi/).filter({ visible: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText("Kişi 205").filter({ visible: true })
+  ).toHaveCount(0);
   await button(page, "Daha fazla göster").click();
-  await expect(page.getByText(/205 kayıttan ilk 200 tanesi/)).toBeVisible();
+  await expect(
+    page.getByText(/205 kayıttan ilk 200 tanesi/).filter({ visible: true })
+  ).toBeVisible();
   await button(page, "Daha fazla göster").click();
-  await expect(page.getByText("Kişi 205")).toBeVisible();
-  await expect(page.getByText("205 kayıt", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Kişi 205").filter({ visible: true })
+  ).toBeVisible();
+  await expect(
+    page.getByText("205 kayıt", { exact: true }).filter({ visible: true })
+  ).toBeVisible();
   await expect(button(page, "Daha fazla göster")).toHaveCount(0);
   await app.close();
 });

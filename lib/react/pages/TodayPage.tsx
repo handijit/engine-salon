@@ -1,5 +1,5 @@
 import { COMPANY_CHANNELS } from "@handijitcom/engine-kit";
-import { formatDay, formatDebt } from "@handijitcom/app-kit";
+import { debtParts, formatDay } from "@handijitcom/app-kit";
 import {
   HomePage,
   StartChecklist,
@@ -159,14 +159,16 @@ const TodayPage = (): ReactElement => {
     ...(data?.open?.rows ?? []).map((row): HomeListItem => ({
       id: row.id,
       title: row.client_name,
-      meta: `Açık fiş · ${formatMoney(row.total)} · ${row.time}`,
+      meta: `Açık fiş · ${row.time}`,
+      amount: formatMoney(row.total),
       status: receiptBadge("open"),
       onOpen: () => navigation.navigate({ view: "receipt", id: row.id }),
     })),
     ...(data?.late?.rows ?? []).map((row): HomeListItem => ({
       id: row.client,
       title: row.name,
-      meta: formatDebt(row),
+      meta: debtParts(row).late ?? `${String(row.overdueDays)} gün gecikti`,
+      amount: formatMoney(row.balance),
       status: { label: "Vadesi geçti", tone: "danger" },
       onOpen: () =>
         navigation.navigate({
@@ -360,14 +362,16 @@ const TodayPage = (): ReactElement => {
                   label: "İçeride",
                   count: here.length,
                   tone: "info" as const,
-                  onOpen: () => navigation.navigate({ view: "calendar" }),
+                  onOpen: () =>
+                    navigation.navigate({ view: "calendar", isToday: true }),
                 },
                 {
                   id: "upcoming",
                   label: "Bugün gelecek",
                   count: day?.upcoming?.length ?? 0,
                   tone: "neutral" as const,
-                  onOpen: () => navigation.navigate({ view: "calendar" }),
+                  onOpen: () =>
+                    navigation.navigate({ view: "calendar", isToday: true }),
                 },
               ]
             : []),
@@ -401,7 +405,10 @@ const TodayPage = (): ReactElement => {
         nextUp={waiting}
         nextUpTitle="Bekleyenler"
         {...(hasCalendar
-          ? { onShowAll: () => navigation.navigate({ view: "calendar" }) }
+          ? {
+              onShowAll: () =>
+                navigation.navigate({ view: "calendar", isToday: true }),
+            }
           : {})}
         emptyNextUp={{
           text: "Bekleyen iş yok.",

@@ -4,6 +4,7 @@ import {
   ListPage,
   Reference,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -180,7 +181,7 @@ const TillPage = ({
   const navigation = useNavigation<Route>();
   const { revision } = useSalon();
   const open = useOpen();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isAdding, setAdding] = useState(false);
   const today = todayIso();
   const receipts = (

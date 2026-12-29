@@ -61,12 +61,16 @@ test("everything deleted comes back whole from the backup taken before it", asyn
       await expect(page.getByRole("switch", { name })).toHaveCount(0);
     await page
       .locator("#hd-settings-documents")
+      .filter({ visible: true })
       .getByText("Telefon", { exact: true })
       .click();
     await page
       .getByRole("textbox", { name: /altına yazılan not/ })
       .fill("Yine bekleriz.");
-    await button(page.locator("#hd-settings-documents"), "Kaydet").click();
+    await button(
+      page.locator("#hd-settings-documents").filter({ visible: true }),
+      "Kaydet"
+    ).click();
     await said(page, "Kaydedildi.");
   });
   const before = readRows(folder);
@@ -87,7 +91,9 @@ test("everything deleted comes back whole from the backup taken before it", asyn
     await settings(page, "Yedekleme");
     await button(page, /Dosyadan geri yükle/).click();
     await button(page, "Yedeği seç").click();
-    await expect(page.getByText("Yedek geri yüklendi.")).toBeVisible({
+    await expect(
+      page.getByText("Yedek geri yüklendi.").filter({ visible: true })
+    ).toBeVisible({
       timeout: 60_000,
     });
     expect(before["party_contact"]?.length).toBeGreaterThan(0);

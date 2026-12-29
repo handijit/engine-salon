@@ -2,7 +2,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 
-import { openProgram, settle } from "../support/program";
+import { openProgram, settle, shownText } from "../support/program";
 import { tl } from "../support/salon";
 import type { Row } from "../support/salon";
 
@@ -32,7 +32,7 @@ const type = (label: RegExp, value: string): void => {
 };
 const valueOf = (label: RegExp | string): string =>
   screen.getByLabelText<HTMLInputElement>(label).value;
-const page = (): string => document.body.textContent ?? "";
+const page = (): string => shownText() ?? "";
 const CLIENT = /^Müşteri/u;
 const ADDRESS = /adresi/u;
 const IDENTITY = /TC kimlik/u;

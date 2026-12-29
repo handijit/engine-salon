@@ -4,6 +4,7 @@ import {
   Reference,
   RulesPanel,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -229,7 +230,7 @@ const PackagesPage = ({
   const navigation = useNavigation<Route>();
   const open = useOpen();
   const panel = PANELS[tab];
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isAddingEvent, setAddingEvent] = useState(false);
   const [isAddingOld, setAddingOld] = useState(false);
   const [paying, setPaying] = useState<DueInstallment | null>(null);

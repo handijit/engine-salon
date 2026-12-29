@@ -6,6 +6,7 @@ import {
   Reference,
   TableCard,
   useNavigation,
+  useTabTitle,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import type { RecordAction } from "@handijitcom/app-kit/react";
@@ -328,6 +329,9 @@ const EventFilePage = ({ id }: { readonly id: string }): ReactElement => {
               ]
             : []),
         ];
+  useTabTitle(
+    event === null ? null : `${term("eventFile")} · ${event.client_name}`
+  );
   return (
     <>
       <RecordPage

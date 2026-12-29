@@ -75,26 +75,37 @@ test("nothing written is cut", async () => {
 
   await test.step("a visit in the calendar draws whole lines only", async () => {
     await menu(page, "Takvim");
-    await page.locator(".salon-event").first().waitFor();
-    const half = await page.locator(".salon-event").evaluateAll((events) =>
-      events.flatMap((event) => {
-        const box = event.closest("button")!.getBoundingClientRect();
-        return [...event.children]
-          .map((line) => ({
-            text: line.textContent,
-            at: line.getBoundingClientRect(),
-          }))
-          .filter(
-            ({ at }) =>
-              // Beside the box: a line that did not fit and is not drawn.
-              at.width > 0 && at.left < box.right && at.bottom > box.bottom + 1
-          )
-          .map(({ text }) => text);
-      })
-    );
+    await page
+      .locator(".salon-event")
+      .filter({ visible: true })
+      .first()
+      .waitFor();
+    const half = await page
+      .locator(".salon-event")
+      .filter({ visible: true })
+      .evaluateAll((events) =>
+        events.flatMap((event) => {
+          const box = event.closest("button")!.getBoundingClientRect();
+          return [...event.children]
+            .map((line) => ({
+              text: line.textContent,
+              at: line.getBoundingClientRect(),
+            }))
+            .filter(
+              ({ at }) =>
+                // Beside the box: a line that did not fit and is not drawn.
+                at.width > 0 &&
+                at.left < box.right &&
+                at.bottom > box.bottom + 1
+            )
+            .map(({ text }) => text);
+        })
+      );
     expect(half).toEqual([]);
     // A visit of 25 minutes says whose it is and what is done.
-    const short = page.locator(".salon-event", { hasText: "11:05 Ayşe" });
+    const short = page
+      .locator(".salon-event", { hasText: "11:05 Ayşe" })
+      .filter({ visible: true });
     const box = (await short.boundingBox())!;
     const service = (await short.getByText("Kök boya").boundingBox())!;
     expect(service.x).toBeLessThan(box.x + box.width);
@@ -103,7 +114,10 @@ test("nothing written is cut", async () => {
     );
     // What is not drawn is on the hint.
     await expect(
-      page.locator('.salon-event[title*="Son: Enerji"]').first()
+      page
+        .locator('.salon-event[title*="Son: Enerji"]')
+        .filter({ visible: true })
+        .first()
     ).toBeVisible();
   });
 

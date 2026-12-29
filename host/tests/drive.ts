@@ -79,7 +79,7 @@ export const client = async (
   await expect(field).toHaveValue(new RegExp(name));
 };
 export const said = (page: Page, text: string | RegExp) =>
-  expect(page.getByText(text).first()).toBeVisible();
+  expect(page.getByText(text).filter({ visible: true }).first()).toBeVisible();
 
 export const field = (scope: Page | Locator, name: string | RegExp) =>
   scope.getByRole("textbox", { name }).first();

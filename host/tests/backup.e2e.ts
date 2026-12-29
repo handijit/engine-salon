@@ -47,15 +47,26 @@ test("S14: the data opens whole on another computer and goes out to Excel", asyn
     await dialog(page).getByRole("combobox", { name: /Form/ }).click();
     await page.getByRole("option", { name: "Fotoğraf izni" }).click();
     await button(dialog(page), "Formu aç").click();
-    await page.getByLabel(/kayıtta saklanmasına/).check();
-    await page.getByLabel(/^İmzalayan/).fill("Derya Öztürk");
+    await page
+      .getByLabel(/kayıtta saklanmasına/)
+      .filter({ visible: true })
+      .check();
+    await page
+      .getByLabel(/^İmzalayan/)
+      .filter({ visible: true })
+      .fill("Derya Öztürk");
     await button(page, "Kaydet").click();
-    await expect(page.getByText("Kâğıtta imzalı").first()).toBeVisible();
+    await expect(
+      page.getByText("Kâğıtta imzalı").filter({ visible: true }).first()
+    ).toBeVisible();
     await tab(page, /^Fotoğraflar/);
     await button(page, "Fotoğraf ekle").click();
     await button(dialog(page), "Dosyaları seç").click();
     await expect(
-      page.getByTestId("photo-compare").getByRole("img")
+      page
+        .getByTestId("photo-compare")
+        .filter({ visible: true })
+        .getByRole("img")
     ).toHaveCount(1);
   });
 
@@ -73,15 +84,22 @@ test("S14: the data opens whole on another computer and goes out to Excel", asyn
     await settings(other.page, "Yedekleme");
     await button(other.page, /Dosyadan geri yükle/).click();
     await button(other.page, "Yedeği seç").click();
-    await expect(other.page.getByText("Yedek geri yüklendi.")).toBeVisible({
+    await expect(
+      other.page.getByText("Yedek geri yüklendi.").filter({ visible: true })
+    ).toBeVisible({
       timeout: 60_000,
     });
     await openClient(other.page);
     await tab(other.page, /^Formlar/);
-    await expect(other.page.getByText("Kâğıtta imzalı").first()).toBeVisible();
+    await expect(
+      other.page.getByText("Kâğıtta imzalı").filter({ visible: true }).first()
+    ).toBeVisible();
     await tab(other.page, /^Fotoğraflar/);
     await expect(
-      other.page.getByTestId("photo-compare").getByRole("img")
+      other.page
+        .getByTestId("photo-compare")
+        .filter({ visible: true })
+        .getByRole("img")
     ).toHaveCount(1);
     await menu(other.page, "Müşteriler");
     await tab(other.page, /^Borçlular/);
@@ -104,7 +122,10 @@ test("S14: the data opens whole on another computer and goes out to Excel", asyn
     await button(other.page, "İleri").click();
     // The trial knows them: nobody is written twice.
     await expect(
-      other.page.getByText(/güncellenecek|zaten|değişmeyecek/).first()
+      other.page
+        .getByText(/güncellenecek|zaten|değişmeyecek/)
+        .filter({ visible: true })
+        .first()
     ).toBeVisible();
   });
   await other.app.close();

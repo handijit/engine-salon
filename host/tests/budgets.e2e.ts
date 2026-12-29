@@ -302,7 +302,7 @@ task(
     await page.getByRole("option", { name: /6 seans/ }).click();
     await page.getByRole("combobox", { name: "Taksit", exact: true }).click();
     await page.getByRole("option", { name: "3 taksit", exact: true }).click();
-    await page.getByText("Diğer koşullar").click();
+    await page.getByText("Diğer koşullar").filter({ visible: true }).click();
     await field(page, /Peşinat/).fill("1800");
     // The contract carries them; both copies are printed and signed by hand.
     await field(page, /adresi/).fill("Karşıyaka, İzmir");
@@ -310,7 +310,9 @@ task(
     await button(page, "Sat ve ödemeyi al").click();
     await said(page, /satıldı/);
     await said(page, "Ödemeyi al");
-    await expect(page.getByText(/Belge basılamıyor/)).toHaveCount(0);
+    await expect(
+      page.getByText(/Belge basılamıyor/).filter({ visible: true })
+    ).toHaveCount(0);
   },
   // The contract names who sells, with an address, a telephone and an e-mail.
   company
@@ -356,6 +358,7 @@ task(
     await expect(
       page
         .getByTestId("photo-compare")
+        .filter({ visible: true })
         .getByRole("img", { name: /^(Önce|Sonra),/ })
     ).toHaveCount(2);
   },

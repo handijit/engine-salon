@@ -4,6 +4,7 @@ import {
   Reference,
   RulesPanel,
   useNavigation,
+  useTabState,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -154,8 +155,8 @@ const FollowupsPage = ({
   const { program, book, revision } = useSalon();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<string>(EVERY);
+  const [search, setSearch] = useTabState("search", "");
+  const [kind, setKind] = useTabState<string>("kind", EVERY);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [message, setMessage] = useState<MessageTo | null>(null);
   const hasLeads = program.isModuleOn("leads");

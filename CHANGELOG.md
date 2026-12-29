@@ -10,6 +10,8 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 
 ### Added
 
+- Open records stand in tabs, each as it was left (its search, filter and what is typed), named by its record and its
+  person; the bottom bar shows the figures of `bar` under every screen, and each opens its list as it is counted.
 - `dashboard.bar` and the program's `bar`: the bottom bar's figures (visits and income of the day, what is owed), each the
   total of the list it opens.
 - The tab "Bütün fişler" on Kasa.
@@ -35,6 +37,9 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 
 ### Changed
 
+- A statement shows the newest movement first on the screen; the paper and the Excel file go on from the oldest.
+- Takvim keeps the day looked at; the bar and Bugün open it on today.
+- Bugün says the amount of an open receipt and of a late debt at the end of its row.
 - Account statements open with every movement, the newest state at the end; a period is chosen by whoever wants one.
 - A receipt, an invoice and a delivery slip tell their own total, what was paid for it and what is left; the client's
   older debts are on the account statement only. A paper given before prints again as it was.
@@ -45,7 +50,7 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 - The seller of a package is said, or "Belli değil"; nobody is written as it without a word.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
 - An invoice is named on the line of what it was cut for, "Fiş … · Fatura …"; it has a line of its own only when it is made out to another or was cancelled on a later day.
-- app-kit 8.33, report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+- app-kit 8.34 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
   domain-treasury 3.21, domain-commercial-document 2.31, domain-commission 1.8, domain-employee 1.11.
 - Money paid on the account says how it was paid, "Tahsilat · Nakit …".
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.

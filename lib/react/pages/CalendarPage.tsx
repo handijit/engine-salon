@@ -329,9 +329,11 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
   const { call, print, term } = useEngine();
   const tabs = useCalendarTabs("calendar");
   const { book, walkIn, revision } = useSalon();
+  const navigation = useNavigation<Route>();
   const isReadOnly = useReadOnly() !== null;
   const today = todayIso();
-  const [day, setDay] = useState(date ?? today);
+  // Without a day it is today's, also when the page was left open overnight.
+  const day = date ?? today;
   const [view, setView] = useState<CalendarRangeView>("day");
   const [axis, setAxis] = useState<Axis>("staff");
   const [column, setColumn] = useState(EVERYONE);
@@ -495,7 +497,9 @@ const Appointments = ({ date }: { readonly date?: string }): ReactElement => {
           view={view}
           onViewChange={setView}
           date={day}
-          onDateChange={setDay}
+          onDateChange={(chosen) =>
+            navigation.replace({ view: "calendar", date: chosen })
+          }
           today={today}
           events={events}
           {...(isDay

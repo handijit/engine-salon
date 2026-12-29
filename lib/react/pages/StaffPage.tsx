@@ -6,6 +6,7 @@ import {
   RulesPanel,
   TableCard,
   useNavigation,
+  useTabState,
   WriteButton,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
@@ -147,7 +148,7 @@ const StaffPage = ({
 }): ReactElement => {
   const { call, term, lower } = useEngine();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const { program } = useSalon();
   const isActive = tab !== "left";
   const panel = PANELS[tab];

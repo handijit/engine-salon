@@ -93,7 +93,10 @@ test("a salon's day from the first start to the day end", async () => {
     ).toHaveValue("250,00");
     await button(box, "Ödemeyi al").click();
     await expect(
-      page.getByText("Ödendi", { exact: true }).first()
+      page
+        .getByText("Ödendi", { exact: true })
+        .filter({ visible: true })
+        .first()
     ).toBeVisible();
     const payments = page.getByRole("table", { name: "Ödemeler" });
     await expect(payments).toContainText("200,00 TL");
@@ -108,14 +111,18 @@ test("a salon's day from the first start to the day end", async () => {
     const box = dialog(page);
     await box.getByRole("textbox", { name: "1. ödemenin tutarı" }).fill("150");
     await button(box, "Veresiye kapat").click();
-    await expect(page.getByText("300,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("300,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("the debt is collected, and the collection taken back", async () => {
     await button(page, "Müşteriye git").click();
     await more(page, "Tahsil et");
     await button(dialog(page), "Tahsil et").click();
-    await expect(page.getByText("Hesabı kapalı").first()).toBeVisible();
+    await expect(
+      page.getByText("Hesabı kapalı").filter({ visible: true }).first()
+    ).toBeVisible();
     await tab(page, /^Hesap/);
     await page
       .getByRole("button", { name: /^Tahsilat/ })
@@ -124,7 +131,9 @@ test("a salon's day from the first start to the day end", async () => {
     await button(dialog(page), "Geri al").click();
     await dialog(page).getByLabel(/Neden/).fill("Yanlış müşteri");
     await button(dialog(page), "Geri al").click();
-    await expect(page.getByText("300,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("300,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
   });
 
   await test.step("two cards of one person become one", async () => {
@@ -153,13 +162,17 @@ test("a salon's day from the first start to the day end", async () => {
       .first()
       .click();
     await button(box, "Birleştir").click();
-    await expect(page.getByText("İki kayıt birleştirildi.")).toBeVisible();
+    await expect(
+      page.getByText("İki kayıt birleştirildi.").filter({ visible: true })
+    ).toBeVisible();
     await tab(page, /^Ziyaretler/);
     await expect(
       page.getByRole("table", { name: "Fişler" }).getByRole("row")
     ).toHaveCount(4);
     await menu(page, "Müşteriler");
-    await expect(page.getByText("1 kayıt", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("1 kayıt", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
   });
 
   await test.step("an open receipt keeps the day open (S10)", async () => {
@@ -168,13 +181,18 @@ test("a salon's day from the first start to the day end", async () => {
     await addLine(page, "Saç kesimi");
     await menu(page, "Kasa");
     await tab(page, /^Gün sonu/);
-    await expect(page.getByText(/1 açık fiş var/)).toBeVisible();
+    await expect(
+      page.getByText(/1 açık fiş var/).filter({ visible: true })
+    ).toBeVisible();
     await button(page, "Bekleyen fişler").click();
     await openRow(page, /Ayşe Yılmaz/);
     await button(page, "Ödemeyi al").click();
     await button(dialog(page), "Ödemeyi al").click();
     await expect(
-      page.getByText("Ödendi", { exact: true }).first()
+      page
+        .getByText("Ödendi", { exact: true })
+        .filter({ visible: true })
+        .first()
     ).toBeVisible();
   });
 
@@ -182,25 +200,38 @@ test("a salon's day from the first start to the day end", async () => {
     await menu(page, "Kasa");
     await tab(page, /^Gün sonu/);
     // 200 and 150 in cash and two of 450; the debt's collection was taken back.
-    await expect(page.getByText("1.250,00 TL").first()).toBeVisible();
+    await expect(
+      page.getByText("1.250,00 TL").filter({ visible: true }).first()
+    ).toBeVisible();
     await page.getByRole("textbox", { name: /Sayılan tutar/ }).fill("1200");
-    await expect(page.getByText("Eksik 50,00 TL").first()).toBeVisible();
+    await expect(
+      page.getByText("Eksik 50,00 TL").filter({ visible: true }).first()
+    ).toBeVisible();
     await button(page, "Kasayı kapat").click();
     await expect(
-      page.getByText("Farkın nedenini yazın.").first()
+      page.getByText("Farkın nedenini yazın.").filter({ visible: true }).first()
     ).toBeVisible();
-    await page.getByLabel(/^Fark nedeni/).fill("Para üstü yanlış verildi");
+    await page
+      .getByLabel(/^Fark nedeni/)
+      .filter({ visible: true })
+      .fill("Para üstü yanlış verildi");
     await button(page, "Kasayı kapat").click();
     // Who goes on before the till has answered is not taken back to it.
     await menu(page, "Müşteriler");
-    await expect(page.getByText("Kasa kapandı.")).toBeVisible();
+    await expect(
+      page.getByText("Kasa kapandı.").filter({ visible: true })
+    ).toBeVisible();
     await openRow(page, /Ayşe Yılmaz/);
     await tab(page, /^Ziyaretler/);
     await row(page, /450,00 TL/)
       .getByRole("cell")
       .first()
       .click();
-    await page.getByText("Ödendi", { exact: true }).first().waitFor();
+    await page
+      .getByText("Ödendi", { exact: true })
+      .filter({ visible: true })
+      .first()
+      .waitFor();
     await button(page, "Diğer işlemler").click();
     await expect(page.getByRole("menuitem").first()).toBeVisible();
     await expect(
@@ -222,13 +253,19 @@ test("the found card is only taken into the merge, which waits for its button", 
   await expect(
     box.getByRole("combobox", { name: /Birleştirilecek kayıt/ })
   ).toContainText("Selin Arslan");
-  await expect(page.getByText("İki kayıt birleştirildi.")).toHaveCount(0);
+  await expect(
+    page.getByText("İki kayıt birleştirildi.").filter({ visible: true })
+  ).toHaveCount(0);
   await button(box, "Birleştir").click();
-  await expect(page.getByText("İki kayıt birleştirildi.")).toBeVisible();
+  await expect(
+    page.getByText("İki kayıt birleştirildi.").filter({ visible: true })
+  ).toBeVisible();
   // The wrong two were chosen: the one that went opens again.
   await more(page, "Birleştirmeyi geri al");
   await button(dialog(page), "Birleştirmeyi geri al").click();
-  await expect(page.getByText(/Selin Arslan yeniden açıldı/)).toBeVisible();
+  await expect(
+    page.getByText(/Selin Arslan yeniden açıldı/).filter({ visible: true })
+  ).toBeVisible();
   await menu(page, "Müşteriler");
   await expect(page.getByRole("row", { name: /Selin Arslan/ })).toHaveCount(2);
   await app.close();
@@ -270,7 +307,9 @@ test("what a card keeps is asked for and read again", async () => {
       { Ad: "Nehir Tunalı", Telefon: "0533 902 11 47", "Önceki borcu": "500" },
       "Kaydet"
     );
-    await expect(page.getByText("500,00 TL borçlu").first()).toBeVisible();
+    await expect(
+      page.getByText("500,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
     await more(page, "Düzenle");
     await expect(dialog(page).getByLabel(/^Önceki borcu/)).toHaveValue(
       "500,00"
@@ -278,8 +317,12 @@ test("what a card keeps is asked for and read again", async () => {
     await type(/^Önceki borcu/, "350");
     await pick(/^Cilt tipi/, "Tip II");
     await save();
-    await expect(page.getByText("350,00 TL borçlu").first()).toBeVisible();
-    await expect(page.getByText("Tip II", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("350,00 TL borçlu").filter({ visible: true }).first()
+    ).toBeVisible();
+    await expect(
+      page.getByText("Tip II", { exact: true }).filter({ visible: true })
+    ).toBeVisible();
     await more(page, "Düzenle");
     const box = dialog(page);
     await expect(box.getByLabel(/^Önceki borcu/)).toHaveValue("350,00");
@@ -326,7 +369,9 @@ test("what a card keeps is asked for and read again", async () => {
     await type(/^Belgesi/, "Ustalık belgesi 2019/114");
     await save();
     await tab(page, /^Bilgiler/);
-    await expect(page.getByText("Ustalık belgesi 2019/114")).toBeVisible();
+    await expect(
+      page.getByText("Ustalık belgesi 2019/114").filter({ visible: true })
+    ).toBeVisible();
     await more(page, "Düzenle");
     await expect(dialog(page).getByLabel(/^Belgesi/)).toHaveValue(
       "Ustalık belgesi 2019/114"

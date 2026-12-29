@@ -111,7 +111,7 @@ scenario("S04: a session before its day asks for a reason", async (page) => {
 
 /** Signs on the pad of the open page. */
 const drawSignature = async (page: Page): Promise<void> => {
-  const pad = page.locator("canvas").first();
+  const pad = page.locator("canvas").filter({ visible: true }).first();
   await pad.scrollIntoViewIfNeeded();
   const at = await pad.boundingBox();
   if (at === null) throw new Error("No signature pad.");
@@ -206,7 +206,12 @@ scenario(
     await menu(page, "Raporlar");
     await button(page, /^Başvuru/).click();
     await said(page, "Aday 12");
-    await expect(page.getByText(/Pakete dönen:\s*1/).first()).toBeVisible();
+    await expect(
+      page
+        .getByText(/Pakete dönen:\s*1/)
+        .filter({ visible: true })
+        .first()
+    ).toBeVisible();
   }
 );
 
@@ -318,7 +323,9 @@ const slowDown = (app: ElectronApplication): Promise<number> =>
 /** Goes to the call list right after the last press and is still there once `done` is said. */
 const goesOn = async (page: Page, done: string | RegExp): Promise<void> => {
   await menu(page, "Takip");
-  await expect(page.getByText(done).first()).toHaveCount(0);
+  await expect(
+    page.getByText(done).filter({ visible: true }).first()
+  ).toHaveCount(0);
   await said(page, done);
   // What would take the person back comes with the answer.
   await page.waitForTimeout(700);

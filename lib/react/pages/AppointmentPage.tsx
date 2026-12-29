@@ -1,5 +1,9 @@
 import { formatDay } from "@handijitcom/app-kit";
-import { RecordPage, useNavigation } from "@handijitcom/app-kit/react";
+import {
+  RecordPage,
+  useNavigation,
+  useTabTitle,
+} from "@handijitcom/app-kit/react";
 import { useEngine } from "@handijitcom/app-kit/program-react";
 import type { ReactElement } from "react";
 
@@ -12,6 +16,12 @@ const AppointmentPage = ({ id }: { readonly id: string }): ReactElement => {
   const { term } = useEngine();
   const navigation = useNavigation<Route>();
   const { load, visit, nextStep, actions, body, dialogs } = useVisit(id);
+  // The client's own page is named by the client alone.
+  useTabTitle(
+    visit === null
+      ? null
+      : `${term("appointment")} · ${visit.appointment.client_name}`
+  );
   return (
     <>
       <RecordPage

@@ -2,7 +2,7 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { openProgram, settle } from "../support/program";
+import { openProgram, settle, shownText } from "../support/program";
 import { tl } from "../support/salon";
 
 const press = async (name: string | RegExp): Promise<void> => {
@@ -44,14 +44,14 @@ test("a form is read, answered and signed on one screen; its record is as before
 
   // Everything that had to be answered still has to be, each said where it is missing.
   await press("Kaydet");
-  expect(document.body.textContent).toContain("İşaretli alanları doldurun.");
+  expect(shownText()).toContain("İşaretli alanları doldurun.");
   expect(answer.mock.calls.some(([to]) => to === "documents.sign")).toBe(false);
   fill(/Bilinen alerjiniz/u, "Yok");
   await press("Kaydet");
-  expect(document.body.textContent).toContain("18 yaşından küçük");
+  expect(shownText()).toContain("18 yaşından küçük");
   fill(/Veli ya da vasi/u, "Can Kaya");
   await press("Kaydet");
-  expect(document.body.textContent).toContain("Sonucu seçin.");
+  expect(shownText()).toContain("Sonucu seçin.");
   fireEvent.click(screen.getByRole("checkbox", { name: /ayrıca izin verdi/u }));
   fireEvent.click(screen.getByText("Uygun"));
   await press("Kaydet");
@@ -103,7 +103,7 @@ test("the month's prim is seen without being written and approved in one press",
   const { salon, go, usta } = await paying();
   const answer = vi.spyOn(salon, "answer");
   await go({ view: "commission" });
-  expect(document.body.textContent).toContain("Kasım 2026");
+  expect(shownText()).toContain("Kasım 2026");
   await go({ view: "commission", month: MONTH });
   const wizard = screen.getByTestId("commission-wizard");
   expect(wizard.textContent).toContain("Hakan");

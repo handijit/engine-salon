@@ -34,6 +34,8 @@ type Route =
   | {
       readonly view: "calendar";
       readonly date?: string;
+      /** Opens on the day it is, whatever day was looked at last. */
+      readonly isToday?: true;
       readonly tab?: CalendarTab;
     }
   | { readonly view: "appointment"; readonly id: string }

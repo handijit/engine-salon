@@ -1,10 +1,12 @@
 // The whole program in a page over the sample salon, for the tests of its screens.
 import type { ProgramBridge } from "@handijitcom/app-kit";
+import type * as ProgramKit from "@handijitcom/app-kit/program-react";
 import { useNavigation } from "@handijitcom/app-kit/react";
 import { defineSalonProgram } from "@handijitcom/engine-salon";
 import { SalonProgram } from "@handijitcom/engine-salon/react";
 import type { Route } from "@handijitcom/engine-salon/react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import type { ComponentType } from "react";
 import { afterEach, beforeEach, vi } from "vitest";
 
 import { SAMPLE } from "../../host/sample";
@@ -13,13 +15,20 @@ import { DAY, openSalon } from "./salon";
 const door = vi.hoisted(() => ({
   open: (() => undefined) as (route: unknown) => void,
 }));
-// Bugün only hands the test its navigation.
-vi.mock("../../lib/react/pages/TodayPage", () => ({
-  TodayPage: () => {
-    door.open = useNavigation<Route>().navigate as typeof door.open;
-    return null;
-  },
-}));
+// The search stands beside the tabs, not in one: from there a test goes anywhere.
+vi.mock("@handijitcom/app-kit/program-react", async (original) => {
+  const kit = await original<typeof ProgramKit>();
+  const Search = kit.ProgramSearch as ComponentType<object>;
+  return {
+    ...kit,
+    ProgramSearch: (props: object) => {
+      door.open = useNavigation<Route>().navigate as typeof door.open;
+      return <Search {...props} />;
+    },
+  };
+});
+// Bugün is not what these tests look at.
+vi.mock("../../lib/react/pages/TodayPage", () => ({ TodayPage: () => null }));
 
 const PROGRAM = defineSalonProgram({
   id: "cells",
@@ -160,4 +169,16 @@ const write = async (cell: HTMLElement, text: string): Promise<void> => {
   await settle(200);
 };
 
-export { cellOf, openProgram, settle, write };
+/** What the user reads: the tabs behind the one on view stay in the page, undrawn. */
+const shownText = (from: Element = document.body): string =>
+  [...from.childNodes]
+    .map((node) =>
+      node instanceof HTMLElement
+        ? node.style.display === "none"
+          ? ""
+          : shownText(node)
+        : (node.textContent ?? "")
+    )
+    .join("");
+
+export { cellOf, openProgram, settle, write, shownText };

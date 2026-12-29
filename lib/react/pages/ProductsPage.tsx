@@ -4,6 +4,7 @@ import {
   ListPage,
   Reference,
   useNavigation,
+  useTabState,
   WriteFormDialog,
 } from "@handijitcom/app-kit/react";
 import {
@@ -93,8 +94,8 @@ const ProductsPage = ({
   const hints = useCardHints();
   const navigation = useNavigation<Route>();
   const open = useOpen();
-  const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<string>(EVERY);
+  const [search, setSearch] = useTabState("search", "");
+  const [kind, setKind] = useTabState<string>("kind", EVERY);
   const [isAdding, setAdding] = useState(false);
   const [counted, setCounted] = useState<Readonly<Record<string, number>>>({});
   const [isSaving, setSaving] = useState(false);

@@ -19,7 +19,9 @@ test("the shared parts work in the built host", async () => {
       .getByRole("textbox", { name: "İl", exact: true })
       .fill("Kocaeli");
     await page.getByRole("button", { name: "Kaydet" }).first().click();
-    await expect(page.getByText("Firma bilgileri kaydedildi.")).toBeVisible();
+    await expect(
+      page.getByText("Firma bilgileri kaydedildi.").filter({ visible: true })
+    ).toBeVisible();
   });
 
   await test.step("every menu item opens", async () => {
@@ -119,7 +121,9 @@ test("the program is read-only while its license is not valid", async () => {
   await page.keyboard.press("Escape");
   await page.getByRole("tab", { name: "Hesap" }).click();
   // A due day is written in its cell, which stays closed.
-  await expect(page.locator('[data-ui-cell-stop="open"]')).toHaveCount(0);
+  await expect(
+    page.locator('[data-ui-cell-stop="open"]').filter({ visible: true })
+  ).toHaveCount(0);
   await expect(
     page.getByRole("button", { name: "Hesap dökümünü yazdır" })
   ).toBeEnabled();
@@ -185,7 +189,9 @@ test("what is typed on a page is not dropped without a question", async () => {
   await stay.click();
   // Once written, its page opens and nothing is asked.
   await page.getByRole("button", { name: "Stoğa al" }).click();
-  await expect(page.getByText("Stoğa girdi", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Stoğa girdi", { exact: true }).filter({ visible: true })
+  ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await app.close();
 });

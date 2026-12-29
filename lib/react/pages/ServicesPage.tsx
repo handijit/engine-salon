@@ -2,6 +2,7 @@ import {
   ListPage,
   RulesPanel,
   useNavigation,
+  useTabState,
   WriteButton,
 } from "@handijitcom/app-kit/react";
 import {
@@ -127,7 +128,7 @@ const ServicesPage = ({
   const hints = useCardHints();
   const { program } = useSalon();
   const navigation = useNavigation<Route>();
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [dialog, setDialog] = useState<{
     readonly row: ServiceRow | null;
     readonly part: Part;

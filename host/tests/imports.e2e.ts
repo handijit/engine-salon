@@ -148,13 +148,19 @@ for (const type of ["csv", "xlsx"] as const)
           }
         };
         await look();
-        await expect(page.getByText(seen).first()).toBeVisible();
+        await expect(
+          page.getByText(seen).filter({ visible: true }).first()
+        ).toBeVisible();
         await button(page, "Geri al").click();
         await said(page, /İçe aktarma geri alındı/);
         // The screen in front lets it go by itself, and it is not there on coming back either.
-        await expect(page.getByText(seen)).toHaveCount(0);
+        await expect(
+          page.getByText(seen).filter({ visible: true })
+        ).toHaveCount(0);
         await look();
-        await expect(page.getByText(seen)).toHaveCount(0);
+        await expect(
+          page.getByText(seen).filter({ visible: true })
+        ).toHaveCount(0);
       });
     await app.close();
   });

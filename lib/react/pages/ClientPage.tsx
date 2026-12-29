@@ -7,11 +7,12 @@ import {
   Reference,
   StatementTable,
   TableCard,
+  useAcceptQuestion,
   useAccountStatus,
   useNavigation,
+  useTabState,
   WriteButton,
   WriteFormDialog,
-  useAcceptQuestion,
 } from "@handijitcom/app-kit/react";
 import type { StatementRow } from "@handijitcom/app-kit/react";
 import {
@@ -1078,7 +1079,7 @@ const AccountTab = ({
 }): ReactElement => {
   const { call, print, excel } = useEngine();
   const open = useOpen();
-  const [range, setRange] = useState<Period>(EVERY_DAY);
+  const [range, setRange] = useTabState<Period>("period", EVERY_DAY);
   const period = {
     ...(range.from === null ? {} : { from: range.from }),
     ...(range.to === null ? {} : { to: range.to }),

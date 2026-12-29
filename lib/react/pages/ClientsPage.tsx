@@ -5,6 +5,7 @@ import {
   ListPage,
   RulesPanel,
   useNavigation,
+  useTabState,
 } from "@handijitcom/app-kit/react";
 import type { DebtorRow } from "@handijitcom/app-kit/react";
 import {
@@ -99,7 +100,7 @@ const ClientsPage = ({
   const { program } = useSalon();
   const panels = PANELS.filter(({ module }) => program.isModuleOn(module));
   const panel = panels.find(({ id }) => id === tab);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useTabState("search", "");
   const [isAdding, setAdding] = useState(false);
   const counts = useLoad(async () => {
     const [clients, debtors] = await Promise.all([
