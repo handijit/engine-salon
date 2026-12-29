@@ -13,8 +13,9 @@ test("a new receipt offers the clients found, and keeps a name not picked as it 
     await settle(300);
     return within(screen.getByRole("dialog"));
   };
-  const receipts = () =>
-    salon.call<{ rows: object[] }>("billing.receipt:list", {}).rows;
+  const read = () => salon.list("billing.receipt", { limit: 200 }).rows;
+  const samples = new Set(read().map(({ id }) => id));
+  const receipts = () => read().filter(({ id }) => !samples.has(id));
 
   const dialog = await open();
   expect(dialog.getAllByRole("combobox")).toHaveLength(1);

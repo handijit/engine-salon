@@ -670,9 +670,9 @@ const WHOLE =
   /^SCAN |^SEARCH .*\((?:(?:\w+_)?(?:type|kind|status|state|code)=\?(?: AND )?)+\)$/u;
 /** The table a plan names, by its short name in the query or its own. */
 const tableOf = (sql: string, name: string): string =>
-  [...sql.matchAll(/(?:FROM|JOIN)\s+(\w+)\s+(?:AS\s+)?(\w+)/gu)].find(
-    ([, , short]) => short === name
-  )?.[1] ?? name;
+  [
+    ...sql.matchAll(/(?:FROM|JOIN)\s+(\w+)(?:\([^)]*\))?\s+(?:AS\s+)?(\w+)/gu),
+  ].find(([, , short]) => short === name)?.[1] ?? name;
 const wholeReads = (salon: Salon, asked: ReadonlySet<string>): string[] => [
   ...new Set(
     [...asked].flatMap((sql) =>

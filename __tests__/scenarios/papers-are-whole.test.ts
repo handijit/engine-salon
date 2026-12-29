@@ -106,3 +106,16 @@ it("says where to pay on what is left of a package, while there is something to 
       "Kalan"
     );
 });
+
+it("names the statement's spreadsheet after whose it is, as its paper", () => {
+  const salon = openSalon();
+  const asked = {
+    output: "account-statement",
+    record: salon.client("Veli Can").id,
+    params: { from: "2026-12-01", to: "2026-12-22" },
+  };
+  const nameOf = (channel: string): unknown =>
+    salon.call<{ fileName: unknown }>(channel, asked).fileName;
+  expect(nameOf("outputs.excel")).toMatchObject({ of: "Veli Can" });
+  expect(nameOf("outputs.excel")).toEqual(nameOf("outputs.render"));
+});

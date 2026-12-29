@@ -459,7 +459,11 @@ describe("the data process", () => {
     ).toThrow(/core\.settings\.save/);
     // A refusal of a field names it.
     expect(() => world.call("party.client:save", { name: "" })).toThrow(
-      /phone: /
+      /name: /
     );
+    // A number alone names nobody it could be the same person as.
+    expect(() =>
+      world.call("party.client:save", { phone: "0532 111 22 33" })
+    ).toThrow(/name: /);
   });
 });

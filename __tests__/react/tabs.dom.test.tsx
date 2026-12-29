@@ -76,12 +76,17 @@ test("a deleted record leaves its list in its place", async () => {
 
 test("what a message offers opens its record, whichever tab is on view", async () => {
   const { salon, go } = await openProgram();
-  const { id } = salon.client("Berna Silinen");
+  const { id } = salon.client("Ceren Silinen");
   await go({ view: "client", id });
   await choose(/ sil$/u);
   await press("Sil");
   await go({ view: "till" });
-  await press("Geri al");
+  // The messages of what was deleted before may still stand; this one is of Ceren.
+  const offered = screen
+    .getAllByRole("button", { name: "Geri al" })
+    .find((each) => each.closest("li")?.textContent.includes("Ceren"));
+  fireEvent.click(offered as HTMLElement);
+  await settle(400);
   expect(screen.getByTestId("client")).toBeTruthy();
-  expect(screen.getByRole("heading", { name: "Berna Silinen" })).toBeTruthy();
+  expect(screen.getByRole("heading", { name: "Ceren Silinen" })).toBeTruthy();
 }, 60_000);

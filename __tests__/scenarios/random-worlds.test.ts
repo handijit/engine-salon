@@ -364,7 +364,9 @@ const STEPS: Readonly<
       counts: [
         {
           sessionId: session.id,
-          counted: expected,
+          // Of a till below nothing the drawer is counted empty.
+          counted: Math.max(0, expected),
+          note: expected < 0 ? "Yanlış tahsilat" : null,
           comparisons: comparisons.map((row) => ({
             ...row,
             reported: row.expected,
@@ -817,12 +819,12 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
-/** Two hundred worlds, in four parts so that none of them holds the run for long. */
+/** Two hundred worlds, in eight parts so that none of them holds the run for long. */
 const SEEDS = Array.from(
   { length: Number(process.env["WORLDS"] ?? 200) },
   (_, index) => index + 1
 );
-const PARTS = [0, 1, 2, 3];
+const PARTS = [0, 1, 2, 3, 4, 5, 6, 7];
 
 // S17: the receipts, the tills, the accounts, the packages, the calendar, the prim and the stock.
 describe("S17: random worlds keep section 3.4's promises", () => {

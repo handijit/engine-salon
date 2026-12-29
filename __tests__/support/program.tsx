@@ -181,4 +181,8 @@ const shownText = (from: Element = document.body): string =>
     )
     .join("");
 
-export { cellOf, openProgram, settle, write, shownText };
+/** Of what was found, what is on view. */
+const onView = <Found extends Element>(found: readonly Found[]): Found[] =>
+  found.filter((each) => each.closest('[style*="none"]') === null);
+
+export { cellOf, onView, openProgram, settle, write, shownText };

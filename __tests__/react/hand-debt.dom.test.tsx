@@ -28,10 +28,10 @@ test("a debt is written by hand, told in the statement, deleted and taken back",
   });
   await settle(400);
 
-  // One row: what it is, what it was for and how much; it opens the debt.
+  // One row under the open debts: what it is, what it was for and how much; it opens the debt.
   const row = screen
     .getAllByRole("row")
-    .find(
+    .findLast(
       ({ textContent }) =>
         /Borç/u.test(textContent) && textContent.includes("Eski defterden")
     ) as HTMLElement;

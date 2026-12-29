@@ -68,7 +68,7 @@ const dashboardModule = ({
         Object.fromEntries(
           program.bar.map(({ id }) => [
             id,
-            { ...figures, ...hooks.figures }[id]?.() ?? null,
+            ({ ...figures, ...hooks.figures }[id] as () => number)(),
           ])
         ),
     }),

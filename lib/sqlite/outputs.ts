@@ -407,8 +407,11 @@ const registerOutputs = (
       document: { title: OUTPUT_NAMES["account-statement"] },
       ...accountStatementData(statementOf(clientId, params)),
     }),
-    excel: (clientId, params) =>
-      accountStatementFile(statementOf(clientId, params)),
+    // Named after the client as the paper is, so the tables alone are given.
+    excel: (clientId, params) => {
+      const { tables } = accountStatementFile(statementOf(clientId, params));
+      return { tables };
+    },
   });
 };
 

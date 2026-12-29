@@ -57,6 +57,15 @@ it("refuses a day that has not come", () => {
   ).toBe("INVALID");
 });
 
+it("knows no debt that was never written", () => {
+  const { salon } = open();
+  const debt = "01a2c15d-e7be-75d0-815c-da18bff0b85b";
+  expect(salon.refusal("party.charge.change", { debt, amount: tl(10) })).toBe(
+    "NOT_FOUND"
+  );
+  expect(salon.refusal("party.charge.reverse", { debt })).toBe("NOT_FOUND");
+});
+
 it("corrects one, takes it back and writes it again", () => {
   const { charge, rows, salon, veli } = open();
   const debt = charge(250, { description: "Yanlış" });

@@ -103,7 +103,9 @@ test("the month's prim is seen without being written and approved in one press",
   const { salon, go, usta } = await paying();
   const answer = vi.spyOn(salon, "answer");
   await go({ view: "commission" });
-  expect(shownText()).toContain("Kasım 2026");
+  expect(
+    screen.getAllByLabelText<HTMLInputElement>(/^Ay/u).map(({ value }) => value)
+  ).toContain("Kasım 2026");
   await go({ view: "commission", month: MONTH });
   const wizard = screen.getByTestId("commission-wizard");
   expect(wizard.textContent).toContain("Hakan");

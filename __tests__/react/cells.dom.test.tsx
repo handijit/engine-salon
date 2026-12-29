@@ -165,7 +165,9 @@ test("someone who left is not offered in a form, their name stays where it is wr
     .map(({ textContent }) => textContent);
   expect(offered).toContain("Çalışan Usta");
   expect(offered).not.toContain("Ayrılan Usta");
-  expect((await field(written)).textContent).toContain("Ayrılan Usta");
+  expect(((await field(written)) as HTMLInputElement).value).toContain(
+    "Ayrılan Usta"
+  );
 }, 60_000);
 
 test("a receipt's line is written in its cells and its VAT is told at the end by rate", async () => {

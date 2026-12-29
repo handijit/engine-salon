@@ -4,10 +4,16 @@ import { expect, test } from "vitest";
 
 import { openProgram, settle } from "../support/program";
 
+/** The program's own foot; a page may have one of its own. */
+const footOf = (): HTMLElement =>
+  screen
+    .getAllByRole("contentinfo")
+    .find(({ textContent }) =>
+      textContent?.includes("Bugünkü randevu")
+    ) as HTMLElement;
 const press = async (label: string): Promise<void> => {
-  const bar = screen.getByRole("contentinfo");
   fireEvent.click(
-    within(bar).getByRole("button", { name: new RegExp(`^${label}`, "u") })
+    within(footOf()).getByRole("button", { name: new RegExp(`^${label}`, "u") })
   );
   await settle(300);
 };
@@ -19,7 +25,7 @@ const chosenTabs = (): readonly (string | null)[] =>
 test("every figure of the bar opens its own list", async () => {
   const { go, salon } = await openProgram();
   const figures = salon.call<Record<string, number>>("dashboard.bar");
-  const bar = screen.getByRole("contentinfo").textContent;
+  const bar = footOf().textContent;
   expect(bar).toContain(`Bugünkü randevu ${String(figures["appointments"])}`);
   // Left on their last tabs, the pages come back on what was pressed.
   await go({ view: "calendar", tab: "rules" });

@@ -2,7 +2,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
-import { openProgram, settle, shownText } from "../support/program";
+import { onView, openProgram, settle, shownText } from "../support/program";
 import { tl } from "../support/salon";
 
 const press = async (name: string | RegExp, scope = screen): Promise<void> => {
@@ -118,7 +118,9 @@ test("a debt late in part is said the same on the client's page and in Borçlula
     screen.getByText("700,00 TL borç, gecikmiş 300,00 TL (3 gün)")
   ).toBeTruthy();
   await go({ view: "clients", tab: "debtors" });
-  const row = screen.getByText("Veli Kısmen").closest("tr");
+  const row = onView(screen.getAllByText("Veli Kısmen"))
+    .map((name) => name.closest("tr"))
+    .find((each) => each !== null);
   // The days have a column of their own there.
   const said = row?.textContent?.replaceAll("\u00a0", " ");
   expect(said).toContain("700,00 TL borç gecikmiş 300,00 TL");

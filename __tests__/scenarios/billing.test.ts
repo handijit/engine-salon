@@ -1217,7 +1217,10 @@ describe("invoices", () => {
     expect(salon.refusal("billing.invoice.return", { receipt: early })).toBe(
       "WRONG_STATUS"
     );
-    expect(salon.print("invoice", back.id).title).toMatch(/^İade faturası /);
+    expect(salon.print("invoice", back.id)).toMatchObject({
+      title: expect.stringMatching(/^İade faturası /),
+      fileName: { document: "İade faturası" },
+    });
     expect(salon.account(veli).balance).toBe(0);
     expect(salon.detail(late).invoice).toMatchObject({ isDraft: false });
 

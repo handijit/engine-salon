@@ -125,16 +125,13 @@ test("a client picked before the page's own arrives stays; a failed read is said
   await find(CLIENT, "Veli Seçilen");
   release();
   await settle(300);
-  expect(screen.getByRole("combobox", { name: CLIENT }).textContent).toContain(
-    "Veli Seçilen"
-  );
+  expect(valueOf(CLIENT)).toContain("Veli Seçilen");
 
   const mend = breakDown("catalog.package-template:list");
-  await go({ view: "packages" });
-  await press("Sil ve çık");
-  await go({ view: "package-sell", client: ali.id });
+  const can = salon.client("Can Sayfa");
+  await go({ view: "package-sell", client: can.id });
   await press("Sat ve ödemeyi al");
-  expect(salon.list("packages.package", { search: "ali sayfa" }).rows).toEqual(
+  expect(salon.list("packages.package", { search: "can sayfa" }).rows).toEqual(
     []
   );
   mend();

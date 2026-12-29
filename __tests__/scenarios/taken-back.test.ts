@@ -21,7 +21,7 @@ const shop = () => {
   const cut = salon.service("Saç kesimi", 400);
   const wax = salon.product("Wax", 100);
   salon.call("stock.receive", {
-    lines: [{ product: wax.id, quantity: 5, unitPrice: price(40) }],
+    lines: [{ product: wax.id, quantity: 50_000, unitPrice: price(40) }],
   });
   return { ...salon, cut, usta, veli, wax };
 };
