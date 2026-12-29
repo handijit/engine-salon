@@ -221,7 +221,7 @@ const registerOutputs = (
     const { names, phone } = data.db
       .prepare(
         `SELECT c.phone_e164 AS phone, (SELECT json_group_array(l.description) FROM salon_receipt r
-            CROSS JOIN commercialdocument_line l ON l.document_id = r.document_id
+            CROSS JOIN commercialdocument_line l ON l.document_id = r.document_id AND l.deleted_at IS NULL
             WHERE m.source_type = '${SALON_RECORD_TYPES.receipt}' AND r.id = m.source_id) AS names
           FROM treasury_movement m LEFT JOIN party_account a ON a.id = m.party_account_id
           LEFT JOIN party_contact c ON c.id = a.contact_id WHERE m.id = ?`

@@ -156,7 +156,7 @@ const RECEIPT_MORE = `SELECT t.id AS id, c.phone_e164 AS phone,
 /** The same of the invoices: their lines, and the phone of whom they are made out to. */
 const INVOICE_MORE = `SELECT d.id AS id, c.phone_e164 AS phone,
     (SELECT json_group_array(n.description) FROM commercialdocument_line n
-      WHERE n.document_id = d.id) AS names
+      WHERE n.document_id = d.id AND n.deleted_at IS NULL) AS names
   FROM json_each(?1) j CROSS JOIN commercialdocument_document d ON d.id = j.value
   LEFT JOIN party_account a ON a.id = d.account_id
   LEFT JOIN party_contact c ON c.id = a.contact_id`;

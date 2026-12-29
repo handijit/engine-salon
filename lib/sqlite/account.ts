@@ -121,7 +121,7 @@ const createClientAccount = ({
     const { names } = data.db
       .prepare(
         `SELECT json_group_array(n.description) AS names FROM (SELECT l.description
-          FROM salon_receipt r CROSS JOIN commercialdocument_line l ON l.document_id = r.document_id
+          FROM salon_receipt r CROSS JOIN commercialdocument_line l ON l.document_id = r.document_id AND l.deleted_at IS NULL
           WHERE r.id = ? ORDER BY l.position) n`
       )
       .get(receiptId) as { names: string };
@@ -289,7 +289,7 @@ const createClientAccount = ({
           JOIN commercialdocument_document bd ON bd.id = b.document_id
           WHERE b.refund_of_id = r.id AND b.status = 'closed' AND b.deleted_at IS NULL), 0) AS total,
         (SELECT json_group_array(n.description) FROM commercialdocument_line n
-          WHERE n.document_id = d.id) AS names
+          WHERE n.document_id = d.id AND n.deleted_at IS NULL) AS names
       FROM json_each(?1) j CROSS JOIN salon_receipt r ON r.id = j.value
       CROSS JOIN commercialdocument_document d ON d.id = r.document_id`,
     ({ names }) => ({ work: workText(names as string) })
