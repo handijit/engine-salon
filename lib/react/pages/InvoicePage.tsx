@@ -118,7 +118,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
                       toast.success(
                         "Fatura taslağı silindi; fişten yeniden kesilebilir."
                       );
-                      navigation.navigate({
+                      navigation.replace({
                         view: "receipt",
                         id: invoice.receipt,
                       });

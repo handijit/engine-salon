@@ -617,7 +617,10 @@ const PackagesPage = ({
       {isAddingEvent && (
         <EventDialog
           onClose={() => setAddingEvent(false)}
-          onSaved={(id) => navigation.navigate({ view: "event-file", id })}
+          onSaved={(id) => {
+            setAddingEvent(false);
+            navigation.navigate({ view: "event-file", id });
+          }}
         />
       )}
       {isAddingOld && (
@@ -625,9 +628,10 @@ const PackagesPage = ({
           record="package"
           title="Önceden satılmış paket"
           onClose={() => setAddingOld(false)}
-          onSaved={(row) =>
-            navigation.navigate({ view: "package", id: String(row.id) })
-          }
+          onSaved={(row) => {
+            setAddingOld(false);
+            navigation.navigate({ view: "package", id: String(row.id) });
+          }}
         />
       )}
       {paying !== null && (

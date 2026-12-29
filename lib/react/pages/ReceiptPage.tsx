@@ -33,7 +33,7 @@ import {
 import type { DataTableColumn } from "@handijitcom/ui";
 import { moneyCell, numberCell, selectCell } from "@handijitcom/ui/table-cells";
 import type { ReactElement } from "react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   closedColumns,
@@ -287,6 +287,15 @@ const ReceiptPage = ({
     () => call<ReceiptDetail>("billing.receipt.detail", { receipt: id }),
     [id]
   );
+  // Its window is open: the route forgets it, so the same button opens it again.
+  useEffect(() => {
+    if (isPaying)
+      navigation.replace({
+        view: "receipt",
+        id,
+        ...(contractOf === undefined ? {} : { contractOf }),
+      });
+  }, [contractOf, id, isPaying, navigation]);
   const detail = load.data;
   const receipt = detail?.receipt ?? null;
   const isOpen = receipt?.status === "open";
@@ -327,6 +336,7 @@ const ReceiptPage = ({
           () => toast.success("Fatura kesildi."),
           (cause: unknown) => toast.error(sayError(cause))
         );
+        close();
         navigation.navigate({ view: "invoice", id: made.id });
       })
     );
@@ -826,7 +836,7 @@ const ReceiptPage = ({
                 "billing.receipt:remove",
                 { id, version }
               );
-              navigation.navigate({ view: "till" });
+              navigation.replace({ view: "till" });
               toast.success("Fiş silindi.", {
                 action: {
                   label: "Geri al",

@@ -574,9 +574,10 @@ const FollowupsPage = ({
           record="lead"
           title={newLead.label}
           onClose={close}
-          onSaved={(row) =>
-            navigation.navigate({ view: "lead", id: String(row.id) })
-          }
+          onSaved={(row) => {
+            close();
+            navigation.navigate({ view: "lead", id: String(row.id) });
+          }}
         />
       ) : dialog.kind === "postpone" ? (
         <PostponeDialog row={dialog.row} onClose={close} onDone={changed} />

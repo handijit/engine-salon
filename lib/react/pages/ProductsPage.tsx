@@ -566,9 +566,10 @@ const ProductsPage = ({
           hints={hints}
           title={newOne.label}
           onClose={() => setAdding(false)}
-          onSaved={(row) =>
-            navigation.navigate({ view: "product", id: String(row.id) })
-          }
+          onSaved={(row) => {
+            setAdding(false);
+            navigation.navigate({ view: "product", id: String(row.id) });
+          }}
         />
       )}
       {isSaving && (

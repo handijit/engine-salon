@@ -592,7 +592,7 @@ const Employee = ({
                 "staff.employee:remove",
                 { id, version: person.version }
               );
-              navigation.navigate({ view: "staff" });
+              navigation.replace({ view: "staff" });
               toast.success(`${person.name} silindi.`, {
                 action: {
                   label: "Geri al",
