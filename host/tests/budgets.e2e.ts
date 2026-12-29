@@ -51,6 +51,15 @@ const within = async (
   const presses = (await count()) - before;
   expect(presses, `${String(presses)} presses`).toBeLessThanOrEqual(budget);
 };
+/** The calendar by its key; Bugün, which names the same people, is behind it when this ends. */
+const calendar = async (page: Page): Promise<void> => {
+  await page.keyboard.press("F2");
+  await page
+    .locator(".salon-event")
+    .filter({ visible: true })
+    .first()
+    .waitFor();
+};
 /** One task on a sample of its own; `ready` is where its user already stands. */
 const task = (
   name: string,
@@ -71,7 +80,7 @@ const task = (
   });
 };
 task("U1: an appointment for two services at a free time", 6, async (page) => {
-  await page.keyboard.press("F2");
+  await calendar(page);
   await button(page, "Randevu ver").click();
   const box = dialog(page);
   await client(page, box, "Derya");
@@ -155,7 +164,7 @@ task(
 );
 
 task("U3: the colour is finished with the last one's card", 6, async (page) => {
-  await page.keyboard.press("F2");
+  await calendar(page);
   await button(page, /Ayşe Yılmaz/).click();
   await button(page, "Uyarıyı okudum").click();
   await button(page, "Aynısını kullan").click();
@@ -325,7 +334,7 @@ task(
   "Z3: a laser session with a room and a device that are free",
   5,
   async (page) => {
-    await page.keyboard.press("F2");
+    await calendar(page);
     await button(page, "Randevu ver").click();
     const box = dialog(page);
     await client(page, box, "Ceren");
@@ -342,7 +351,7 @@ task(
   "Z4: a session ends with the last setting and leaves the package",
   5,
   async (page) => {
-    await page.keyboard.press("F2");
+    await calendar(page);
     await button(page, /Ceren Aktaş/).click();
     await button(page, "Aynısını kullan").click();
     await said(page, "Son kaydın aynısı yazıldı.");
