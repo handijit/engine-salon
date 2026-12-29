@@ -54,7 +54,12 @@ test("a debt is written by hand, told in the statement, deleted and taken back",
     expect(salon.account(veli).balance).toBe(0);
   });
   await settle(300);
-  fireEvent.click(screen.getByRole("button", { name: "Geri al" }));
+  // The message of its writing may still stand beside the one of its deletion.
+  const offers = screen.getAllByRole("button", { name: "Geri al" });
+  const offer = offers.find((each) =>
+    each.parentElement?.textContent.includes("silindi")
+  );
+  fireEvent.click(offer as HTMLElement);
   await waitFor(() => {
     expect(salon.account(veli).balance).toBe(tl(250));
   });

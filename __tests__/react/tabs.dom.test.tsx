@@ -84,7 +84,7 @@ test("what a message offers opens its record, whichever tab is on view", async (
   // The messages of what was deleted before may still stand; this one is of Ceren.
   const offered = screen
     .getAllByRole("button", { name: "Geri al" })
-    .find((each) => each.closest("li")?.textContent.includes("Ceren"));
+    .find((each) => each.parentElement?.textContent.includes("Ceren"));
   fireEvent.click(offered as HTMLElement);
   await settle(400);
   expect(screen.getByTestId("client")).toBeTruthy();
