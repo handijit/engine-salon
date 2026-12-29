@@ -302,7 +302,10 @@ task(
     await page.getByRole("option", { name: /6 seans/ }).click();
     await page.getByRole("combobox", { name: "Taksit", exact: true }).click();
     await page.getByRole("option", { name: "3 taksit", exact: true }).click();
-    await page.getByText("Diğer koşullar").filter({ visible: true }).click();
+    await page
+      .getByText("Diğer koşullar", { exact: true })
+      .filter({ visible: true })
+      .click();
     await field(page, /Peşinat/).fill("1800");
     // The contract carries them; both copies are printed and signed by hand.
     await field(page, /adresi/).fill("Karşıyaka, İzmir");
