@@ -62,6 +62,8 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 
 ### Fixed
 
+- A long customer name on the 80 mm receipt breaks inside the paper; it ran off it and was cut (domain-pos 1.3.2).
+- The tabs of a page stay where they are from tab to tab in a low window (app-kit 8.36.3).
 - **Instalments of a package that was given back could still be collected**: they are "İptal" and nothing is owed for them.
 - **The refund window named another sum than was given back**: it says the money really taken, and what only leaves the debt apart.
 - The statement showed a sum nobody paid as paid once a package was given back.
