@@ -80,7 +80,11 @@ test("everything deleted comes back whole from the backup taken before it", asyn
     await button(page, /Tüm verileri sil/).click();
     await button(dialog(page), "Devam et").click();
     await dialog(page).getByRole("textbox").fill("SİL");
-    await button(dialog(page), "Hepsini sil").click();
+    // The page is read anew once all is gone: nothing is typed before that.
+    await Promise.all([
+      page.waitForEvent("load"),
+      button(dialog(page), "Hepsini sil").click(),
+    ]);
     await passFirstStart(page, { company: "Boş", isSample: false });
     expect(readRows(folder)["party_contact"]).toEqual([]);
   });

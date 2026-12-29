@@ -20,7 +20,8 @@ const ReceiptWhoDialog = ({
   readonly onSaved: (id: string) => void;
 }): ReactElement => {
   const { call, lower } = useEngine();
-  const [who, setWho] = useState<Who>(given ?? { client: null, name: "" });
+  const [opened] = useState<Who>(given ?? { client: null, name: "" });
+  const [who, setWho] = useState(opened);
   const save = useFormSave(["client", "walk_in_name"]);
   return (
     <WriteFormDialog
@@ -31,7 +32,7 @@ const ReceiptWhoDialog = ({
       }
       submitLabel={receipt === undefined ? "Fişi aç" : "Kaydet"}
       isSubmitting={save.isSaving}
-      isDirty={who.client !== null || who.name !== ""}
+      isDirty={who.client?.id !== opened.client?.id || who.name !== opened.name}
       error={save.error}
       onSubmit={async () => {
         let id = "";

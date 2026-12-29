@@ -151,6 +151,8 @@ const BookingDialog = ({
         ? NOTHING_PICKED
         : pickedOf(ask.items)
   );
+  // A visit that is moved opens with its services: they are not something typed here.
+  const [opened] = useState(picked);
   const [staff, setStaff] = useState(ask.staff ?? ANYONE);
   const today = todayIso();
   const [day, setDay] = useState(
@@ -233,7 +235,7 @@ const BookingDialog = ({
       title={visit === undefined ? "Randevu ver" : "Randevuyu değiştir"}
       submitLabel={isConflict ? "Yine de kaydet" : "Randevuyu kaydet"}
       isSubmitting={save.isSaving}
-      isDirty={!isNothing(picked) && ask.items === undefined}
+      isDirty={picked !== opened && !isNothing(picked)}
       error={save.code === "CONFLICT" ? null : save.error}
       onSubmit={async () => {
         if (startsAt === null) {

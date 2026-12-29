@@ -156,7 +156,7 @@ const InvoicePage = ({ id }: { readonly id: string }): ReactElement => {
             )
               toast.success("Fatura iptal edildi.");
             setCancelling(null);
-            setRound(round + 1);
+            setRound((value) => value + 1);
           }}
         />
       )}

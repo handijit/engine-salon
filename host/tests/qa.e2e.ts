@@ -541,9 +541,6 @@ const allow = [
   "Kartlar",
   "Yeni kart",
   "Renk kartı",
-  // The firm's own, at a bank.
-  /^Banka hesapları$/u,
-  /^Banka hesabı ekle$/u,
 ];
 
 /** `QA_QUICK=1`: one size and theme, while the screens are being written. */

@@ -139,6 +139,11 @@ test("every table shows its last amount at 1280×720", async () => {
   for (const item of new Set(items)) {
     await go(item);
     await look(item);
+    // "Yardım" is no page: it opens over the one on view.
+    if ((await page.getByRole("dialog").count()) > 0) {
+      await close();
+      continue;
+    }
     if (item === "Raporlar") {
       const reports = content.getByRole("button");
       for (const name of await reports.allInnerTexts()) {
