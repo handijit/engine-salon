@@ -121,7 +121,7 @@ test("a salon's day from the first start to the day end", async () => {
     await more(page, "Tahsil et");
     await button(dialog(page), "Tahsil et").click();
     await expect(
-      page.getByText("Hesabı kapalı").filter({ visible: true }).first()
+      page.getByText("Borç yok").filter({ visible: true }).first()
     ).toBeVisible();
     await tab(page, /^Hesap/);
     await page

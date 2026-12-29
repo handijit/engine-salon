@@ -16,7 +16,13 @@ import type { QaPage } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import { choose, menu, more as inMenu, openRow, settings } from "./drive";
+import {
+  choose,
+  menu as press,
+  more as inMenu,
+  openRow,
+  settings,
+} from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -31,13 +37,28 @@ const section = (name: string) => ({
   open: (page: QaPage) => settings(asPage(page), name),
 });
 
+/** A button by its name, the names of the open tabs left out. */
 const click = (page: Page, name: string | RegExp) =>
   page
-    .getByRole("button", { name, exact: typeof name === "string" })
+    .locator(":not(.hd-tab-strip *)")
+    .and(page.getByRole("button", { name, exact: typeof name === "string" }))
     .first()
     .click();
 const tab = (page: Page, name: RegExp) =>
   page.getByRole("tab", { name }).click();
+/** A menu item on its first tab: a page left open behind comes back on the tab it was left on. */
+const menu = async (page: Page, item: string): Promise<void> => {
+  await press(page, item);
+  const first = page
+    .locator(".hd-app-shell__content")
+    .filter({ visible: true })
+    .getByRole("tablist")
+    .first()
+    .getByRole("tab")
+    .first();
+  if ((await first.count()) > 0) await first.click();
+};
+const at = (item: string) => (page: QaPage) => menu(asPage(page), item);
 /** Opens the page of the row with `text` in the list of a menu item, on its tab if named. */
 const opening =
   (item: string, text: RegExp, listTab?: RegExp) =>
@@ -145,12 +166,12 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
   [
     {
       name: "Bugün",
-      open: { menu: "Bugün" },
+      open: at("Bugün"),
       dialogs: [dialog("Randevu ver")],
     },
     {
       name: "Takvim",
-      open: { menu: "Takvim" },
+      open: at("Takvim"),
       dialogs: [
         dialog("Kapıdan gelen"),
         dialog("Hatırlatılacaklar"),
@@ -185,7 +206,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Kasa",
-      open: { menu: "Kasa" },
+      open: at("Kasa"),
       tabs: ["Bekleyen fişler", "Bugünkü fişler", "Bütün fişler", "Faturalar"],
       dialogs: [dialog("Yeni fiş")],
     },
@@ -232,7 +253,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Müşteriler",
-      open: { menu: "Müşteriler" },
+      open: at("Müşteriler"),
       tabs: ["Müşteriler", "Borçlular"],
       dialogs: [dialog("Yeni müşteri")],
     },
@@ -268,13 +289,13 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Takip",
-      open: { menu: "Takip" },
+      open: at("Takip"),
       tabs: ["Aranacaklar", "Sonra aranacaklar", "Sonuçlananlar", "Başvurular"],
       dialogs: [dialog("Yeni takip")],
     },
     {
       name: "Takip satırı",
-      open: { menu: "Takip" },
+      open: at("Takip"),
       dialogs: [
         dialog("Sonuç yaz"),
         dialog("Mesaj yaz"),
@@ -297,7 +318,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Paketler",
-      open: { menu: "Paketler" },
+      open: at("Paketler"),
       tabs: [
         "Paketler",
         "Organizasyonlar",
@@ -341,7 +362,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Ürün ve stok",
-      open: { menu: "Ürün ve stok" },
+      open: at("Ürün ve stok"),
       tabs: [
         "Ürünler",
         "Kabin sarfı",
@@ -370,7 +391,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Personel",
-      open: { menu: "Personel" },
+      open: at("Personel"),
       tabs: ["Çalışanlar", "Ayrılanlar"],
       dialogs: [dialog("Yeni çalışan")],
     },
@@ -417,14 +438,14 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Hizmetler",
-      open: { menu: "Hizmetler" },
+      open: at("Hizmetler"),
       dialogs: [
         dialog("Yeni hizmet"),
         dialog("Adımlar ve malzeme"),
         dialog("Bilgilendirme"),
       ],
     },
-    { name: "Raporlar", open: { menu: "Raporlar" } },
+    { name: "Raporlar", open: at("Raporlar") },
     ...[
       "Gün sonu kasa özeti",
       "Satış",
@@ -462,7 +483,7 @@ const TILES = {
   "Kasada bekleyen": "Kasa",
   "Vadesi geçen borçlu": "Müşteriler",
 };
-const TARGETS = {
+const LABELS: Readonly<Record<string, string>> = {
   // Whatever the number is by then: it follows the hour and what was pressed before.
   ...Object.fromEntries(
     Object.entries(TILES).flatMap(([tile, screen]) =>
@@ -495,6 +516,20 @@ const TARGETS = {
     ])
   ),
 };
+/** The figures at the foot, shown or hidden: the list each one is the total of. */
+const FIGURES: readonly (readonly [RegExp, string])[] = [
+  [/^Bugünkü randevu (?=[\d•])/u, "Takvim"],
+  [/^Bugünkü gelir (?=[-−\d•])/u, "Kasa"],
+  [/^Alacak (?=[-−\d•])/u, "Müşteriler"],
+];
+const TARGETS = new Proxy<Record<string, string>>(
+  {},
+  {
+    get: (_, label) =>
+      LABELS[String(label)] ??
+      FIGURES.find(([begins]) => begins.test(String(label)))?.[1],
+  }
+);
 
 /**
  * "Kart" is a way to pay beside the word it stands with, as it is alone (qa's own exception); and
@@ -507,6 +542,9 @@ const allow = [
   "Kartlar",
   "Yeni kart",
   "Renk kartı",
+  // The firm's own, at a bank.
+  /^Banka hesapları$/u,
+  /^Banka hesabı ekle$/u,
 ];
 
 /** `QA_QUICK=1`: one size and theme, while the screens are being written. */

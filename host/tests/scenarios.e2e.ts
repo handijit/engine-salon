@@ -75,7 +75,7 @@ scenario(
     await menu(page, "Müşteriler");
     await openRow(page, /Derya Öztürk/);
     // Of the 5.400 the 3.600 owed fall away, the 1.800 paid go back to the card.
-    await said(page, "Hesabı kapalı");
+    await said(page, "Borç yok");
     await tab(page, /^Ziyaretler/);
     await page
       .getByRole("table", { name: "Fişler" })
