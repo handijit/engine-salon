@@ -16,14 +16,7 @@ import type { QaPage } from "@handijitcom/qa";
 import type { Page } from "@playwright/test";
 
 import { PROGRAM } from "../program";
-import {
-  choose,
-  leaveTo,
-  menu,
-  more as inMenu,
-  openRow,
-  settings,
-} from "./drive";
+import { choose, menu, more as inMenu, openRow, settings } from "./drive";
 import { launchHost, launchReadOnlyHost, passFirstStart, test } from "./launch";
 
 const ROOT = join(import.meta.dirname, "../..");
@@ -448,7 +441,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     ...PANELS.map(([item, name, ...dialogs]) => ({
       name: `${item}: ${name}`,
       open: async (page: QaPage) => {
-        await (name === "Kurallar" ? leaveTo : menu)(asPage(page), item);
+        await menu(asPage(page), item);
         await tab(asPage(page), new RegExp(`^${name}`));
       },
       dialogs: dialogs.map((each) => dialog(each)),
@@ -486,8 +479,6 @@ const TARGETS = {
   "Fişi aç": "Kasa",
   // The amount of a package opens the receipt it was sold on.
   "5.400,00 TL": "Kasa",
-  // The question before a changed dialog is left: the list stays under it.
-  "Sil ve çık": "Takip",
   // A day of Ziyaretler opens that day's visit or receipt, which is headed by the client's name;
   // tomorrow is among them, for a run that crosses midnight.
   ...Object.fromEntries(

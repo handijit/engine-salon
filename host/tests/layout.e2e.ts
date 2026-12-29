@@ -3,7 +3,7 @@
 import { expect } from "@playwright/test";
 import type { Locator, Page } from "@playwright/test";
 
-import { button, dialog, leaveTo, menu, openRow, tab } from "./drive";
+import { button, dialog, menu, openRow, tab } from "./drive";
 import { launchHost, passFirstStart, test } from "./launch";
 
 /** A cell a value is written in is not narrower than this, but for a tick, a count or an hour. */
@@ -131,14 +131,14 @@ test("nothing written is cut", async () => {
       ["Hizmetler", /^Kurallar/, /Lazer aralığı/],
     ];
     for (const [item, listTab, row] of lists) {
-      await leaveTo(page, item);
+      await menu(page, item);
       await tab(page, listTab);
       await openRow(page, row);
       await expectWhole(page, String(row));
       await close(page);
     }
     for (const service of [/Kök boya/, /Lazer epilasyon/, /Kalıcı oje/]) {
-      await leaveTo(page, "Hizmetler");
+      await menu(page, "Hizmetler");
       await button(
         page.getByRole("row", { name: service }).first(),
         "Adımlar ve malzeme"
@@ -146,7 +146,7 @@ test("nothing written is cut", async () => {
       await expectWhole(page, String(service));
       await close(page);
     }
-    await leaveTo(page, "Paketler");
+    await menu(page, "Paketler");
     await tab(page, /^Organizasyonlar/);
     await openRow(page, /Selin Arslan/);
     await button(page, "Kişi ekle").click();
