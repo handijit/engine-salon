@@ -26,15 +26,17 @@ export const settings = async (page: Page, section: string): Promise<void> => {
 };
 
 /**
- * Opens the record of the row with `text`, by the first cell nothing is written in: a link in
- * another opens its own.
+ * Opens the record of the row with `text`, by the first plain cell: a link opens its own, one
+ * that is written in opens its field.
  */
 export const openRow = (page: Page, text: RegExp): Promise<void> =>
   page
     .getByRole("row", { name: text })
     .first()
     .getByRole("cell")
-    .filter({ hasNot: page.locator('[data-ui-cell-stop="open"]') })
+    .filter({
+      hasNot: page.locator('a, button, input, [data-ui-cell-stop="open"]'),
+    })
     .first()
     .click();
 
@@ -62,7 +64,10 @@ export const client = async (
   name: string
 ) => {
   const field = scope.getByRole("combobox", { name: /Müşteri/ });
-  await field.click();
+  await field.waitFor();
+  // A form opens with its first field ready to be typed in: no press is needed for it.
+  if (!(await field.evaluate((node) => node === document.activeElement)))
+    await field.click();
   await page.keyboard.type(name);
   // Enter alone would keep a name typed as that of somebody without a card.
   await page.getByRole("option", { name }).first().click();

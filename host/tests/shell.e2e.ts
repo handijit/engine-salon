@@ -156,13 +156,9 @@ test("the salon makes a card of its own, with what is asked on it", async () => 
   await app.close();
 });
 
-test("what is typed on a page is not dropped without a question", async () => {
+test("what is typed on a page is there when it is seen again", async () => {
   const { app, page } = await launchHost();
   await passFirstStart(page, { company: "Demir Ticaret", isSample: true });
-  const stay = page
-    .getByRole("alertdialog")
-    .or(page.getByRole("dialog"))
-    .getByRole("button", { name: "Vazgeç" });
   await menu(page, "Ürün ve stok");
   await page.getByRole("tab", { name: /^Sayım/ }).click();
   const counted = page.getByRole("row").nth(1);
@@ -171,7 +167,9 @@ test("what is typed on a page is not dropped without a question", async () => {
   await counted.getByRole("textbox").fill("7");
   await page.keyboard.press("Enter");
   await menu(page, "Kasa");
-  await stay.click();
+  // The page stays as it was behind the other: nothing is asked, nothing is lost.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await menu(page, "Ürün ve stok");
   await expect(
     counted.locator('[data-ui-cell-stop="open"]').last()
   ).toContainText("7");
@@ -186,7 +184,9 @@ test("what is typed on a page is not dropped without a question", async () => {
   await page.getByRole("button", { name: "Mal kabul yap" }).click();
   await choose(page, page.getByRole("combobox", { name: /ekle/ }), "şampuan");
   await menu(page, "Kasa");
-  await stay.click();
+  // The page stays as it was behind the other: nothing is asked, nothing is lost.
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await menu(page, "Ürün ve stok");
   // Once written, its page opens and nothing is asked.
   await page.getByRole("button", { name: "Stoğa al" }).click();
   await expect(

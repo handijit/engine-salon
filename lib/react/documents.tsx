@@ -423,14 +423,16 @@ const ClientForms = ({ client }: { readonly client: string }): ReactElement => {
       {isChoosing && (
         <ChooseForm
           onClose={() => setChoosing(false)}
-          onChosen={(form, service) =>
+          onChosen={(form, service) => {
+            // The client's page stays open behind the form's: nothing waits on it.
+            setChoosing(false);
             navigation.navigate({
               view: "sign",
               form,
               client,
               ...(service === null ? {} : { service }),
-            })
-          }
+            });
+          }}
         />
       )}
       {taking !== null && (

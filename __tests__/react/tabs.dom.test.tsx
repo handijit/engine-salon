@@ -90,3 +90,23 @@ test("what a message offers opens its record, whichever tab is on view", async (
   expect(screen.getByTestId("client")).toBeTruthy();
   expect(screen.getByRole("heading", { name: "Ceren Silinen" })).toBeTruthy();
 }, 60_000);
+
+test("the window a form was chosen in is closed when its client is seen again", async () => {
+  const { salon, go } = await openProgram();
+  const { id } = salon.client("Defne İmzalayan");
+  salon.add("documents.form", {
+    name: "Deneme izni",
+    kind: "other",
+    body: "Metin",
+  });
+  await go({ view: "client", id, tab: "forms" });
+  await press("Form imzalat");
+  fireEvent.click(screen.getByRole("combobox", { name: /^Form/u }));
+  await settle();
+  fireEvent.click(screen.getByRole("option", { name: /Deneme izni/u }));
+  await settle(200);
+  await press("Formu aç");
+  expect(screen.queryByTestId("choose-form")).toBeNull();
+  await go({ view: "client", id, tab: "forms" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+}, 60_000);
