@@ -13,12 +13,22 @@ import type { ElectronApplication, Page } from "@playwright/test";
 
 const HOST = join(import.meta.dirname, "..");
 
-/** Every test's: the data of one that fell is kept with its results, the rest goes with the run. */
+/** The windows of the test that runs. */
+const windows: Page[] = [];
+
+/** Every test's: a picture of what was on view and the data of one that fell are kept with its results, the rest goes with the run. */
 export const test = base.extend<{ kept: undefined }>({
   kept: [
     async ({}, use, info) => {
+      windows.length = 0;
       await use(undefined);
-      if (info.status !== info.expectedStatus) keepQaFolders(info.outputDir);
+      if (info.status === info.expectedStatus) return;
+      for (const [index, page] of windows.entries())
+        if (!page.isClosed())
+          await page.screenshot({
+            path: join(info.outputDir, `window-${String(index + 1)}.png`),
+          });
+      keepQaFolders(info.outputDir);
     },
     { auto: true },
   ],
@@ -55,7 +65,9 @@ export const launchHost = async ({
     await app.evaluate(({ session }) => {
       session.defaultSession.enableNetworkEmulation({ offline: true });
     });
-  return { app, page: await app.firstWindow(), folder };
+  const page = await app.firstWindow();
+  windows.push(page);
+  return { app, page, folder };
 };
 
 /**
