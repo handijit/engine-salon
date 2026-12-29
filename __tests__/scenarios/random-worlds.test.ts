@@ -817,52 +817,67 @@ const run = (steps: readonly WorldStep[], log?: (line: string) => void) =>
     ...(log === undefined ? {} : { log }),
   });
 
+/** Two hundred worlds, in four parts so that none of them holds the run for long. */
+const SEEDS = Array.from(
+  { length: Number(process.env["WORLDS"] ?? 200) },
+  (_, index) => index + 1
+);
+const PARTS = [0, 1, 2, 3];
+
 // S17: the receipts, the tills, the accounts, the packages, the calendar, the prim and the stock.
 describe("S17: random worlds keep section 3.4's promises", () => {
-  it("keeps every invariant over 200 seeds", () => {
-    expect(
-      checkWorlds({
-        seeds: Array.from(
-          { length: Number(process.env["WORLDS"] ?? 200) },
-          (_, index) => index + 1
-        ),
-        length: 40,
-        ops: [
-          "line",
-          "line",
-          "pay",
-          "pay",
-          "sale",
-          "sale",
-          "refund",
-          ...Object.keys(STEPS),
-        ],
-        run,
-      })
-    ).toEqual([]);
-    expect([...done].sort()).toEqual([
-      "billing.collect",
-      "billing.collect.reverse",
-      "billing.deposit.forfeit",
-      "billing.deposit.take",
-      "billing.invoice.issue",
-      "billing.receipt.addLine",
-      "billing.receipt.discount",
-      "billing.receipt.pay",
-      "billing.receipt.useSession",
-      "billing.refund",
-      "billing.tips.distribute",
-      "calendar.appointment.book",
-      "calendar.appointment.transition",
-      "commission.period.compute",
-      "packages.freeze",
-      "packages.refund",
-      "packages.sell",
-      "packages.session.undo",
-      "packages.unfreeze",
-      "party.duplicates.merge",
-      "stock.count",
-      "treasury.session.close",
-    ]);
-  }, 1_800_000);
+  it.each(PARTS)(
+    "keeps every invariant, part %i",
+    (part) => {
+      expect(
+        checkWorlds({
+          seeds: SEEDS.filter((seed) => seed % PARTS.length === part),
+          length: 40,
+          ops: [
+            "line",
+            "line",
+            "pay",
+            "pay",
+            "sale",
+            "sale",
+            "refund",
+            ...Object.keys(STEPS),
+          ],
+          run,
+        })
+      ).toEqual([]);
+    },
+    300_000
+  );
+
+  // A shorter run asked for by hand meets fewer of the writes.
+  it.skipIf(process.env["WORLDS"] !== undefined)(
+    "does every write in some world",
+    () => {
+      expect([...done].sort()).toEqual([
+        "billing.collect",
+        "billing.collect.reverse",
+        "billing.deposit.forfeit",
+        "billing.deposit.take",
+        "billing.invoice.issue",
+        "billing.receipt.addLine",
+        "billing.receipt.discount",
+        "billing.receipt.pay",
+        "billing.receipt.useSession",
+        "billing.refund",
+        "billing.tips.distribute",
+        "calendar.appointment.book",
+        "calendar.appointment.transition",
+        "commission.period.compute",
+        "packages.freeze",
+        "packages.refund",
+        "packages.sell",
+        "packages.session.undo",
+        "packages.unfreeze",
+        "party.duplicates.merge",
+        "stock.count",
+        "treasury.session.close",
+      ]);
+    }
+  );
 });
