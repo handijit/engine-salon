@@ -28,6 +28,10 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 - The company's bank accounts (Ayarlar › Firma, engine-kit 2.30) are printed on what asks for money: the contracts and what is left of a package.
 - A new card with the name and number of one already there is a question (`same_person`), not a second card.
 - Every output names its file: whose it is, what it is, and which one or which days (doc-template 1.9).
+- A debt is written on somebody by hand ("Borç yaz"), with a day and a due day if there is one; it is corrected and taken
+  back from the statement, and what was paid of it stays theirs.
+- One discount for the whole of a receipt, an amount or a percent ("İskonto uygula"), told apart on the paper.
+- One field for who a visit or a receipt is for: picked from the clients, or a name typed for somebody without a card.
 
 ### Changed
 
@@ -41,8 +45,15 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 - The seller of a package is said, or "Belli değil"; nobody is written as it without a word.
 - The question window is app-kit 8.31's: "Düzelt" is the main button and goes back to the field, "Evet, yine de" writes.
 - An invoice is named on the line of what it was cut for, "Fiş … · Fatura …"; it has a line of its own only when it is made out to another or was cancelled on a later day.
-- app-kit 8.31, electron 2.9, engine-kit 2.30, doc-template 1.9, ui 4.29.
+- app-kit 8.33, report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+  domain-treasury 3.21, domain-commercial-document 2.31, domain-commission 1.8, domain-employee 1.11.
 - Money paid on the account says how it was paid, "Tahsilat · Nakit …".
+- Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
+- Every page opens on the first of its tabs.
+- What is handed back in cash and the till does not hold is asked about on every path; a record written by mistake is taken
+  back without a question, for no money changed hands.
+- A statement has a row for each thing sold, paid and given back, in the words of what it was; the staff's has the days.
+- A prim paid from a till that does not hold it asks first.
 
 ### Fixed
 
@@ -54,6 +65,7 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 - Steps of an appointment given up are "Yapılmadı", not "Planlandı".
 - A statement's totals are those of the rows it shows.
 - The colour card prints the amounts of its mixture and leaves out what was not answered.
+- A day's end was named after the day it was closed on, not the day it is of.
 
 ### Migration
 
