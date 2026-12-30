@@ -238,7 +238,7 @@ const toursOf = (program: Program): readonly Tour[] => {
         },
         {
           id: "count",
-          target: tab("Gün sonu"),
+          target: button("Gün sonu"),
           title: "Gün sonu",
           content:
             "Kasadaki parayı sayıp yazın. Fark varsa nedenini yazar, kasayı kapatırsınız; tutanağı yazdırabilirsiniz. Kapanan gün değişmez.",

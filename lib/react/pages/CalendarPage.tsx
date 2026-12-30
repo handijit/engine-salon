@@ -173,7 +173,11 @@ const VisitDrawer = ({
             <Button
               type="button"
               variant={UIVariant.GHOST}
-              onClick={() => navigation.navigate({ view: "appointment", id })}
+              // The calendar stays in its tab: come back to, it does not have the look over it.
+              onClick={() => {
+                onClose();
+                navigation.navigate({ view: "appointment", id });
+              }}
             >
               Randevuyu aç
             </Button>

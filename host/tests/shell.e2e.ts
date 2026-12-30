@@ -102,7 +102,10 @@ test("the program is read-only while its license is not valid", async () => {
   ).toBeDisabled();
   // Counting the till opens its day: the closed days are shown instead.
   await menu(page, "Kasa");
-  await page.getByRole("tab", { name: "Gün sonu" }).click();
+  await page
+    .getByRole("button", { name: "Gün sonu", exact: true })
+    .first()
+    .click();
   await greyed("Gün sonu yap");
   await menu(page, "Müşteriler");
   await greyed("Yeni müşteri");

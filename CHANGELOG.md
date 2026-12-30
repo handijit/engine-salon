@@ -57,6 +57,8 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 - Money paid on the account says how it was paid, "Tahsilat · Nakit …".
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
 - Every page opens on the first of its tabs.
+- "Gün sonu" on Kasa is a button beside "Yeni fiş": it opens a page of its own, not a tab of the list.
+- A refund with nothing written says what to write when it is sent, instead of a greyed button.
 - What is handed back in cash and the till does not hold is asked about on every path; a record written by mistake is taken
   back without a question, for no money changed hands.
 - A statement has a row for each thing sold, paid and given back, in the words of what it was; the staff's has the days.

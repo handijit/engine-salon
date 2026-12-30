@@ -257,13 +257,16 @@ const DayEndsPage = (): ReactElement => {
         {...(last === undefined
           ? {}
           : {
-              secondaryActions: [
-                {
-                  label: "Son gün sonunu geri al",
-                  isWrite: true,
-                  onClick: () => setReopened(last),
-                },
-              ],
+              actions: (
+                <WriteButton
+                  type="button"
+                  variant={UIVariant.SECONDARY}
+                  size={UISize.MEDIUM}
+                  onClick={() => setReopened(last)}
+                >
+                  Son gün sonunu geri al
+                </WriteButton>
+              ),
             })}
         search={{
           value: search,

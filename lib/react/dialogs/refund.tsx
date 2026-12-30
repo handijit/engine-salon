@@ -42,6 +42,7 @@ const RefundDialog = ({
       : {}
   );
   const [reason, setReason] = useState("");
+  const [isAsked, setAsked] = useState(false);
   const save = useFormSave(["reason"]);
   const wanted = lines.flatMap((line) => {
     const quantity = back[line.id] ?? 0;
@@ -69,18 +70,11 @@ const RefundDialog = ({
       isSubmitting={save.isSaving}
       isDirty={reason !== ""}
       error={save.error}
-      {...(wanted.length === 0
-        ? {
-            isSubmitDisabled: true,
-            submitDisabledReason: "Kaç tane iade edildiğini yazın.",
-          }
-        : isTooMuch
-          ? {
-              isSubmitDisabled: true,
-              submitDisabledReason: "Satılandan çoğu iade edilmez.",
-            }
-          : {})}
       onSubmit={async () => {
+        if (wanted.length === 0 || isTooMuch) {
+          setAsked(true);
+          return;
+        }
         const givingBack = money.input();
         if (givingBack === null) return;
         await save.run(async () => {
@@ -100,11 +94,18 @@ const RefundDialog = ({
       testId="refund-dialog"
     >
       <FormGrid>
-        {lines.map((line) => (
+        {lines.map((line, index) => (
           <FormGridItem key={line.id} span={6}>
             <Field
               label={line.name}
               hint={`En çok ${quantityText(line.left)} iade edilir.`}
+              error={
+                (back[line.id] ?? 0) > line.left
+                  ? "Satılandan çoğu iade edilmez."
+                  : isAsked && wanted.length === 0 && index === 0
+                    ? "Kaç tane iade edildiğini yazın."
+                    : undefined
+              }
             >
               {(props) => (
                 <ScaledInput

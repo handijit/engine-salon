@@ -16,6 +16,7 @@ import {
 import { invoiceColumns } from "@handijitcom/domain-commercial-document/react";
 import type { SalesInvoiceRow } from "@handijitcom/domain-commercial-document/react";
 import {
+  Button,
   DataTable,
   StatusBadge,
   UISize,
@@ -275,13 +276,11 @@ const TillPage = ({
               label: "Faturalar",
               count: counts.data?.invoices ?? null,
             },
-            { id: "day-end", label: "Gün sonu" },
           ],
           activeId: tab,
           onChange: (id) => {
             setSearch("");
-            if (id === "day-end") navigation.navigate({ view: "day-end" });
-            else navigation.replace({ view: "till", tab: id as TillTab });
+            navigation.replace({ view: "till", tab: id as TillTab });
           },
         }}
         search={{
@@ -294,6 +293,16 @@ const TillPage = ({
                 ? "Fatura no ya da ad"
                 : "Fiş no ya da ad",
         }}
+        actions={
+          <Button
+            type="button"
+            variant={UIVariant.SECONDARY}
+            size={UISize.MEDIUM}
+            onClick={() => navigation.navigate({ view: "day-end" })}
+          >
+            Gün sonu
+          </Button>
+        }
         moreActions={[
           {
             id: "day-ends",

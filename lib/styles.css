@@ -17,8 +17,10 @@
 }
 
 /* The receipt's search box takes its card's toolbar: names and prices are long. */
+/* A width of its own: beside a card's heading a share of the room would shrink to the arrow. */
 .salon-add-line {
-  width: min(100%, 420px);
+  width: 280px;
+  max-width: 100%;
 }
 
 /* A few controls beside each other that go to the next line when they do not fit. */

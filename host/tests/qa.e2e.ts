@@ -21,6 +21,7 @@ import {
   choose,
   menu as press,
   more as inMenu,
+  openNamed,
   openRow,
   settings,
 } from "./drive";
@@ -88,7 +89,7 @@ const visit =
   async (qaPage: QaPage): Promise<void> => {
     const page = asPage(qaPage);
     await menu(page, "Takvim");
-    await page.getByRole("button", { name }).first().click();
+    await click(page, name);
     await click(page, "Randevuyu aç");
   };
 
@@ -115,7 +116,7 @@ const openReceipt = async (qaPage: QaPage): Promise<void> => {
 /** The next instalment; while the package's own step is another, under its other actions. */
 const openInstalment = async (qaPage: QaPage): Promise<void> => {
   const page = asPage(qaPage);
-  const press = page.getByRole("button", { name: "Taksit al", exact: true });
+  const press = page.getByRole("button", { name: /taksiti? al$/iu });
   if ((await press.count()) > 0) await press.first().click();
   else await inMenu(page, "Taksit al");
 };
@@ -238,7 +239,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       name: "Gün sonu",
       open: async (page: QaPage) => {
         await menu(asPage(page), "Kasa");
-        await tab(asPage(page), /^Gün sonu/);
+        await click(asPage(page), "Gün sonu");
       },
     },
     {
@@ -312,7 +313,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         more("Kaybedildi"),
         {
           name: "Ön görüşme",
-          open: (page: QaPage) => openRow(asPage(page), /Fiyat/),
+          open: (page: QaPage) => openNamed(asPage(page), /Fiyat/),
         },
       ],
     },

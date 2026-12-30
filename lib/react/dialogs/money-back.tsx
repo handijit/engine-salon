@@ -90,7 +90,7 @@ const useMoneyBack = (
                 : [
                     {
                       term: "Borcundan düşen",
-                      description: `-${formatMoney(forgiven)}`,
+                      description: formatMoney(forgiven),
                     },
                   ]),
               {
