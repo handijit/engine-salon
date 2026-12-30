@@ -38,7 +38,7 @@ import { DepositDialog } from "./dialogs/deposit";
 import { Message, visitAsks } from "./dialogs/message";
 import { TransitionDialog } from "./dialogs/transition";
 import type { Change } from "./dialogs/transition";
-import { press, useBusy, useOpen } from "./kit";
+import { press, useBusy } from "./kit";
 import type { Route } from "./routes";
 import { timeOf } from "./visit";
 import type { VisitDetail, VisitStep } from "./visit";
@@ -95,7 +95,9 @@ type VisitView = {
  */
 const useVisit = (
   id: string,
-  onChanged: () => void = () => undefined
+  onChanged: () => void = () => undefined,
+  /** Before another page is opened: a look over a kept page must not wait there for the return. */
+  onLeave: () => void = () => undefined
 ): VisitView => {
   const { call, print } = useEngine();
   const { book } = useSalon();
@@ -112,6 +114,10 @@ const useVisit = (
   }, [id, round]);
   const visit = load.data;
   const close = (): void => setDialog(null);
+  const goTo = (route: Route): void => {
+    onLeave();
+    navigation.navigate(route);
+  };
   const changed = (): void => {
     close();
     setRound((value) => value + 1);
@@ -146,7 +152,7 @@ const useVisit = (
       appointment: id,
       override,
     });
-    navigation.navigate({ view: "receipt", id: receipt.id, isPaying: true });
+    goTo({ view: "receipt", id: receipt.id, isPaying: true });
   };
   const base = {
     dialogs: null,
@@ -182,7 +188,7 @@ const useVisit = (
       changed();
     });
   const sign = ({ form, service }: AskedForm): void =>
-    navigation.navigate({
+    goTo({
       view: "visit-sign",
       form,
       client: appointment.client as string,
@@ -216,7 +222,7 @@ const useVisit = (
               ? {
                   label: "Fişini aç",
                   onClick: () =>
-                    navigation.navigate({
+                    goTo({
                       view: "receipt",
                       id: visit.receipt as string,
                     }),
@@ -343,6 +349,7 @@ const useVisit = (
       <VisitBody
         visit={visit}
         round={round}
+        onOpen={goTo}
         onStep={(target, isStart) =>
           forward((override) =>
             isStart
@@ -408,17 +415,18 @@ const useVisit = (
 const VisitBody = ({
   visit,
   round,
+  onOpen,
   onStep,
   onChanged,
 }: {
   readonly visit: Visit;
   readonly round: number;
+  readonly onOpen: (route: Route) => void;
   readonly onStep: (step: string, isStart: boolean) => Promise<void>;
   readonly onChanged: () => void;
 }): ReactElement => {
   const { term } = useEngine();
-  const open = useOpen();
-  const navigation = useNavigation<Route>();
+  const client = visit.appointment.client;
   const { appointment, steps, forms, badges } = visit;
   const isRunning =
     appointment.status === "arrived" || appointment.status === "in_service";
@@ -562,7 +570,7 @@ const VisitBody = ({
                       variant={UIVariant.SECONDARY}
                       size={UISize.XSMALL}
                       onClick={() =>
-                        navigation.navigate({
+                        onOpen({
                           view: "visit-sign",
                           form: row.form,
                           client: appointment.client as string,
@@ -591,14 +599,14 @@ const VisitBody = ({
       {(facts.length > 0 || appointment.client !== null) && (
         <ContentCard title="Bilgiler">
           <FormGrid>
-            {appointment.client !== null && (
+            {client !== null && (
               <FormGridItem span={4}>
                 <ReadOnlyValue
                   label={term("client")}
                   value={
                     <Reference
                       text={appointment.client_name}
-                      onOpen={open("client", appointment.client)}
+                      onOpen={() => onOpen({ view: "client", id: client })}
                     />
                   }
                 />

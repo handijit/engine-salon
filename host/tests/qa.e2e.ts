@@ -192,11 +192,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         dialog("Hatırlatılacaklar"),
         {
           name: "Randevuya bakış",
-          open: (page: QaPage) =>
-            asPage(page)
-              .getByRole("button", { name: /Derya Öztürk/ })
-              .first()
-              .click(),
+          open: (page: QaPage) => click(asPage(page), /Derya Öztürk/),
         },
       ],
     },

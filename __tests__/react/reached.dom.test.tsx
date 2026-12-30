@@ -56,3 +56,24 @@ test("a refund of nothing says what to write, by Enter as by its button", async 
   await settle(200);
   expect(window.getByText("Kaç tane iade edildiğini yazın.")).toBeTruthy();
 }, 60_000);
+
+test.each(["Derya Öztürk", "Randevuyu aç", "Ödemeyi al"])(
+  "the look at a visit does not wait over the calendar once %s has left it",
+  async (way) => {
+    const { go } = await openProgram();
+    await go({ view: "calendar" });
+    await settle(400);
+    await press(/^15:00 Derya Öztürk/u);
+    const look = within(screen.getByTestId("visit-drawer"));
+    const choose = async (name: string): Promise<void> => {
+      fireEvent.click(look.getByRole("button", { name }));
+      await settle(500);
+    };
+    if (way === "Ödemeyi al") await choose("Geldi");
+    await choose(way);
+    await go({ view: "calendar" });
+    await settle(400);
+    expect(screen.queryByTestId("visit-drawer")).toBeNull();
+  },
+  60_000
+);

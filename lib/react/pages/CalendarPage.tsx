@@ -158,7 +158,12 @@ const VisitDrawer = ({
   readonly onChanged: () => void;
 }): ReactElement => {
   const navigation = useNavigation<Route>();
-  const { load, visit, nextStep, body, dialogs } = useVisit(id, onChanged);
+  const { load, visit, nextStep, body, dialogs } = useVisit(
+    id,
+    onChanged,
+    // The calendar stays in its tab: come back to, it does not have the look over it.
+    onClose
+  );
   const badge = visit === null ? null : visitBadge(visit.appointment.status);
   return (
     <>
@@ -173,7 +178,6 @@ const VisitDrawer = ({
             <Button
               type="button"
               variant={UIVariant.GHOST}
-              // The calendar stays in its tab: come back to, it does not have the look over it.
               onClick={() => {
                 onClose();
                 navigation.navigate({ view: "appointment", id });
