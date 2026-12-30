@@ -404,7 +404,7 @@ const documentsModule = (
             db
               .prepare(
                 `SELECT s.id AS id, f.name AS name, f.kind AS kind, f.id AS form, s.status AS status,
-                 s.signed_at AS signedAt, s.withdrawn_at AS withdrawnAt, s.signer_name AS signer,
+                 s.signed_at AS signedAt, s.signer_name AS signer,
                  s.outcome AS outcome, s.photo_keep AS photoKeep, s.photo_publish AS photoPublish,
                  s.signature = '' AS isOnPaper, q.name AS service
                FROM salon_signing s JOIN salon_form_template f ON f.id = s.form_id

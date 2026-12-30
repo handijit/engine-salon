@@ -8,10 +8,10 @@ import { brotliCompressSync, gzipSync } from "node:zlib";
 const BUDGETS = {
   // 1.1.3 measures 37.7 kB: refunds and later costs on their own day in the reports.
   "build/index.mjs": 39_000,
-  // 1.1.8 measures 134_467 B: lines without VAT invoiced, drafts and visits follow their card; about 1 % is left.
-  "build/sqlite.mjs": 135_900,
-  // 1.1.0 measures 99.6 kB: values written in their cells, the invoice's window, the one-screen sale.
-  "build/react.mjs": 102_000,
+  // Measures 147_164 B: debts written by hand, money handed back, days and months opened again; 1 % is left.
+  "build/sqlite.mjs": 148_600,
+  // Measures 109_028 B: the same on the screens, the open tabs and the bottom bar; 1 % is left.
+  "build/react.mjs": 110_100,
   "build/testing.mjs": 3_000,
   "build/main.mjs": 2_000,
   "build/preload.mjs": 1_000,

@@ -41,7 +41,6 @@ type Row = {
   readonly attempts: number;
   readonly note: string;
   readonly staff: string | null;
-  readonly anchorType: string | null;
   readonly anchorId: string | null;
   readonly variant: string;
 };
@@ -71,7 +70,7 @@ const followupsModule = (
   const SELECT = `SELECT f.id AS id, f.version AS version, f.trigger_code AS kind, f.status AS status,
     s.id AS client, l.id AS lead, c.name AS name, c.phone_e164 AS phone, f.detail AS detail,
     f.next_on AS nextOn, f.attempts AS attempts, f.result_note AS note, e.name AS staff,
-    f.anchor_type AS anchorType, f.anchor_id AS anchorId, f.variant AS variant`;
+    f.anchor_id AS anchorId, f.variant AS variant`;
 
   /** What Randevu ver opens with: what was done last, or the time that came free. */
   const bookingOf = (row: Row): Booking => {

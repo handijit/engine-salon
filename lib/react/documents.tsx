@@ -83,7 +83,6 @@ type Signed = {
   readonly form: string;
   readonly status: "signed" | "withdrawn";
   readonly signedAt: string;
-  readonly withdrawnAt: string | null;
   readonly signer: string;
   readonly outcome: "suitable" | "postponed" | null;
   readonly photoKeep: boolean;
