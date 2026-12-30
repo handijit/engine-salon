@@ -260,7 +260,11 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     },
     {
       name: "Borçlu müşteri",
-      open: opening("Müşteriler", /Fatma Şahin/),
+      // Left on Hesap the page offers "Tahsil et" first; its windows are opened from Özet.
+      open: async (page: QaPage) => {
+        await opening("Müşteriler", /Fatma Şahin/)(page);
+        await tab(asPage(page), /^Özet/);
+      },
       tabs: [
         "Özet",
         "Ziyaretler",
