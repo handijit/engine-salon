@@ -254,20 +254,18 @@ const DayEndsPage = (): ReactElement => {
           isWrite: true,
           onClick: () => navigation.navigate({ view: "day-end" }),
         }}
-        {...(last === undefined
-          ? {}
-          : {
-              actions: (
-                <WriteButton
-                  type="button"
-                  variant={UIVariant.SECONDARY}
-                  size={UISize.MEDIUM}
-                  onClick={() => setReopened(last)}
-                >
-                  Son gün sonunu geri al
-                </WriteButton>
-              ),
-            })}
+        actions={
+          last === undefined ? undefined : (
+            <WriteButton
+              type="button"
+              variant={UIVariant.SECONDARY}
+              size={UISize.MEDIUM}
+              onClick={() => setReopened(last)}
+            >
+              Son gün sonunu geri al
+            </WriteButton>
+          )
+        }
         search={{
           value: search,
           onChange: setSearch,

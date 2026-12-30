@@ -364,7 +364,7 @@ const SalonProgram: FC<SalonProgramProps> = ({
       case "today":
         return <TodayPage />;
       case "calendar":
-        return <CalendarPage {...omit(route, "view")} />;
+        return <CalendarPage {...omit(route, "view", "isToday")} />;
       case "appointment":
         return <AppointmentPage key={route.id} id={route.id} />;
       case "sign":
