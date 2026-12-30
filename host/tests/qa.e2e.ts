@@ -192,7 +192,8 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
         dialog("Hatırlatılacaklar"),
         {
           name: "Randevuya bakış",
-          open: (page: QaPage) => click(asPage(page), /Derya Öztürk/),
+          // Not the visit of "Randevu" below: what is pressed here moves this one on.
+          open: (page: QaPage) => click(asPage(page), /^17:00 Selin Arslan/),
         },
       ],
     },
