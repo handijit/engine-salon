@@ -215,6 +215,20 @@ test("two records of one person are merged and taken apart again", async () => {
   ).toBeNull();
 });
 
+test("the merge window does not wait over the card once the other one was opened from it", async () => {
+  const { salon, go } = await openProgram();
+  const keep = salon.client("Zerrin Kaya");
+  salon.client("Zerrin Kaya");
+  await go({ view: "client", id: keep.id });
+  await choose("Aynı kişiyi birleştir");
+  await press(
+    "Zerrin Kaya",
+    within(screen.getByTestId("merge-dialog")) as never
+  );
+  await go({ view: "client", id: keep.id });
+  expect(screen.queryByTestId("merge-dialog")).toBeNull();
+});
+
 test("an event is opened by its name in the list", async () => {
   const { go } = await openProgram();
   await go({ view: "packages", tab: "events" });

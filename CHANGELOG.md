@@ -67,6 +67,7 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 ### Fixed
 
 - A visit looked at over Takvim no longer waits there after its client, its receipt or its form was opened from it.
+- The merge window no longer waits over the card after the record that looks the same was opened from it.
 - A long customer name on the 80 mm receipt breaks inside the paper; it ran off it and was cut (domain-pos 1.3.2).
 - The tabs of a page stay where they are from tab to tab in a low window (app-kit 8.36.3).
 - **Instalments of a package that was given back could still be collected**: they are "İptal" and nothing is owed for them.

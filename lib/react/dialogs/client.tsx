@@ -234,7 +234,10 @@ const MergeDialog = ({
                   ? row.client_no
                   : `${row.client_no} · ${formatPhone(row.phone)}`,
             }))}
-            onOpen={(id) => navigation.navigate({ view: "client", id })}
+            onOpen={(id) => {
+              onClose();
+              navigation.navigate({ view: "client", id });
+            }}
             onUse={(id) => {
               const row = found.data?.find((each) => each.id === id);
               if (row !== undefined) setOther({ id, name: row.name });
