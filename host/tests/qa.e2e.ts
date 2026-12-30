@@ -93,6 +93,20 @@ const visit =
     await click(page, "Randevuyu aç");
   };
 
+/** Teyit edildi: asked of a visit that waits; one an earlier press has moved on is taken back. */
+const confirming = async (qaPage: QaPage): Promise<void> => {
+  const page = asPage(qaPage);
+  const item = (name: string) =>
+    page.getByRole("menuitem", { name, exact: true });
+  await click(page, "Diğer işlemler");
+  await item("Not yaz").waitFor();
+  if ((await item("Teyit edildi").count()) === 0) {
+    await item("Durumu geri al").click();
+    await click(page, "Diğer işlemler");
+  }
+  await item("Teyit edildi").click();
+};
+
 /** An open receipt of Selin's; once an earlier press has taken its money, a new one. */
 const openReceipt = async (qaPage: QaPage): Promise<void> => {
   const page = asPage(qaPage);
@@ -191,7 +205,7 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
       open: visit(/Derya Öztürk/),
       dialogs: [
         more("Günü ve hizmeti değiştir"),
-        more("Teyit edildi"),
+        { name: "Teyit edildi", open: confirming },
         more("Mesaj yaz"),
         more("Kapora al"),
         more("Not yaz"),
@@ -203,7 +217,13 @@ const routes = ({ hasDialogs }: { readonly hasDialogs: boolean }) =>
     {
       name: "Süren randevu",
       open: visit(/Ceren Aktaş/),
-      dialogs: [dialog("Yaz")],
+      // Once an earlier press has written the card, the same window puts it right.
+      dialogs: [
+        {
+          name: "Yaz",
+          open: (page: QaPage) => click(asPage(page), /^(?:Yaz|Düzelt)$/u),
+        },
+      ],
     },
     {
       name: "Kasa",
