@@ -36,6 +36,7 @@ import type { Receipts } from "./receipts";
 import { daysOf } from "./file-names";
 import type { SalonWorld } from "./world";
 
+type Party = NonNullable<CommercialDocument["party"]>;
 /** What a deposit is by law (metinler/ortak.md section 3): said on its receipt. */
 const DEPOSIT_SENTENCE =
   "Bu tutar bağlanma parasıdır ve toplam bedelden düşülür. Cayma parası değildir. Bu makbuz fatura yerine geçmez.";
@@ -174,7 +175,8 @@ const registerOutputs = (
       const receipt = receipts.need(receiptId);
       const { number, party } = receipts.documentOf(receipt);
       return {
-        of: party?.name ?? null,
+        // Every receipt and invoice names somebody: a client or who came in.
+        of: (party as Party).name,
         document:
           receipt.kind === "refund" ? "İade fişi" : program.term("receipt"),
         detail: number,
@@ -325,7 +327,8 @@ const registerOutputs = (
         documentId
       ) as CommercialDocument;
       return {
-        of: party?.name ?? null,
+        // Every receipt and invoice names somebody: a client or who came in.
+        of: (party as Party).name,
         document:
           type === "sales_invoice" ? program.term("invoice") : "İade faturası",
         detail: number,

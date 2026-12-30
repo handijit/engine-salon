@@ -231,6 +231,19 @@ describe("a payment", () => {
     takeBack(salon, (tip as Row).id);
   });
 
+  it("a tip left for everybody", () => {
+    const salon = shop();
+    const id = salon.receipt(salon.veli, [salon.cut]);
+    salon.pay(id, 400, {
+      tips: [{ staff: null, amount: tl(20), method: "cash" }],
+    });
+    const tip = salon.detail(id).payments.find(({ kind }) => kind === "tip");
+    takeBack(salon, (tip as Row).id);
+    expect(salon.call("billing.tips.pool", { day: DAY })).toMatchObject({
+      amount: 0,
+    });
+  });
+
   it("is not offered to be taken back when it would be refused", () => {
     const salon = shop();
     const { cut, veli } = salon;

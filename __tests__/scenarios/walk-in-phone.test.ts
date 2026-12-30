@@ -21,6 +21,7 @@ it("books a name alone with its phone, or without one", () => {
       appointment,
     }).phone;
   expect(phoneOf(book())).toBeNull();
+  expect(phoneOf(book({ walkInPhone: " " }))).toBeNull();
   const id = book({ walkInPhone: "0532 111 22 33" });
   expect(phoneOf(id)).toBe("+905321112233");
   expect(

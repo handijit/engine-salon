@@ -56,6 +56,53 @@ describe("a receipt closed by hand", () => {
     ).toBe("WRONG_STATUS");
   });
 
+  it("has its people put right after: nobody at all, or who sold it", () => {
+    const salon = openSalon();
+    const usta = salon.employee("Usta Can");
+    const wax = salon.product("Wax", 100);
+    const id = salon.receipt(
+      "Yoldan geçen",
+      [salon.service("Kesim", 700), { performer: usta.id }],
+      [wax]
+    );
+    salon.pay(id, 800);
+    const [cut, sold] = salon.detail(id).lines as unknown as [Row, Row];
+    const change = (line: Row, more: Values): unknown =>
+      salon.call("billing.receipt.updateLine", {
+        receipt: id,
+        line: line.id,
+        ...more,
+      });
+    const staff = () =>
+      salon
+        .engine()
+        .data.db.prepare(
+          "SELECT staff_id AS staff FROM salon_commission_split WHERE reversed_by IS NULL"
+        )
+        .all();
+    expect(staff()).toEqual([{ staff: usta.id }]);
+    change(cut, { performer: null });
+    expect(staff()).toEqual([]);
+    change(sold, { seller: usta.id });
+    expect(staff()).toEqual([{ staff: usta.id }]);
+  });
+
+  it("asks what a refund comes to: nothing for no line, and none for a refund", () => {
+    const salon = openSalon();
+    const id = salon.receipt("Yoldan geçen", [salon.service("Kesim", 700)]);
+    salon.pay(id, 700);
+    const comesTo = { receipt: id, lines: [] };
+    expect(salon.call("billing.refund.preview", comesTo)).toMatchObject({
+      amount: 0,
+      money: 0,
+    });
+    const lines = [{ line: salon.detail(id).lines[0]?.id, quantity: ONE }];
+    const back = salon.call<Row>("billing.refund", { receipt: id, lines });
+    expect(
+      salon.refusal("billing.refund.preview", { receipt: back.id, lines })
+    ).toBe("WRONG_STATUS");
+  });
+
   it("given back is not told as paid, on its invoice neither", () => {
     const salon = openSalon();
     const cut = salon.service("Kesim", 700);
