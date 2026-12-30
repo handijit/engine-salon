@@ -130,6 +130,8 @@ test("a client picked before the page's own arrives stays; a failed read is said
   const mend = breakDown("catalog.package-template:list");
   const can = salon.client("Can Sayfa");
   await go({ view: "package-sell", client: can.id });
+  // The sale half written for the other client is asked about first.
+  await press("Sil ve çık");
   await press("Sat ve ödemeyi al");
   expect(salon.list("packages.package", { search: "can sayfa" }).rows).toEqual(
     []
