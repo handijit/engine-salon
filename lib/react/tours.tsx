@@ -41,7 +41,10 @@ const ABOUT: Readonly<Record<MenuId, string>> = {
   reports: "Satışı, doluluğu ve primi istediğiniz tarihlerle görürsünüz.",
 };
 
-/** The guided tours (TASARIM section 11): the general one first, then one for each main task. */
+/**
+ * The guided tours (TASARIM section 11): the general one first, then one for each main task. A
+ * step names its page's tab: a page open behind comes back on the tab it was left on.
+ */
 const toursOf = (program: Program): readonly Tour[] => {
   const { term, isModuleOn, shows } = program;
   const lower = (key: string): string => term(key).toLocaleLowerCase("tr-TR");
@@ -94,7 +97,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           target: button("Randevu ver"),
           title: "Randevu ver",
           content: `${term("client")} ve hizmeti seçin. Program çalışanı, odası ve cihazı birlikte boş olan saatleri gösterir; birine basıp kaydedin.`,
-          route: { view: "calendar" },
+          route: { view: "calendar", tab: "calendar" },
           animation: CLICK,
         },
         {
@@ -103,7 +106,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Dolu ya da erken bir saat",
           content:
             "Yazdığınız saat çakışıyorsa ya da erkense program nedenini sorar; yazınca randevu verilir. Kurallar bu sekmededir.",
-          route: { view: "calendar" },
+          route: { view: "calendar", tab: "calendar" },
         },
       ],
     },
@@ -118,7 +121,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Kapıdan gelen",
           content:
             "Hizmeti seçip adını yazın. Program ilk boşalan çalışanı bulur ve gelen kişiyi sıraya alır. F3 tuşu da açar.",
-          route: { view: "calendar" },
+          route: { view: "calendar", tab: "calendar" },
           animation: TYPE,
         },
       ],
@@ -170,7 +173,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Tutarı bölün",
           content:
             "Ödeme ekle ile bir kısmını nakit, kalanını kartla alırsınız. Eksik kalan tutar kayıtlı kişinin borcuna, seçtiğiniz ödeme tarihiyle yazılır. Randevusuz satış için fişi buradan açın.",
-          route: { view: "till" },
+          route: { view: "till", tab: "pending" },
         },
       ],
     },
@@ -242,7 +245,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Gün sonu",
           content:
             "Kasadaki parayı sayıp yazın. Fark varsa nedenini yazar, kasayı kapatırsınız; tutanağı yazdırabilirsiniz. Kapanan gün değişmez.",
-          route: { view: "till" },
+          route: { view: "till", tab: "pending" },
           animation: TYPE,
         },
       ],
@@ -313,7 +316,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: `${term("package")} sat`,
           content:
             "Kişiyi, paketi ve taksit sayısını seçin; Sat ve ödemeyi al sözleşmeyi yazdırır, ödemeye geçer. Seans her gelişte paketten kendiliğinden düşer.",
-          route: { view: "packages" },
+          route: { view: "packages", tab: "packages" },
           animation: CLICK,
         },
         {
@@ -382,7 +385,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Kişinin sayfasını açın",
           content:
             "Satıra basın. İzin formunu Formlar sekmesinde bir kez imzalatmanız yeter.",
-          route: { view: "clients" },
+          route: { view: "clients", tab: "clients" },
           animation: CLICK,
         },
         {
@@ -391,7 +394,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Fotoğraf ekle",
           content:
             "Önceyi ve sonrayı bu sekmede aynı açıyla ekleyin; ikisi yan yana durur.",
-          route: { view: "clients" },
+          route: { view: "clients", tab: "clients" },
           open: firstRow,
         },
       ],
@@ -409,7 +412,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Ayın primini hesapla",
           content:
             "Ay bitince bu menüden Ayın primini hesapla’yı seçin. Kişi kişi tutarı görür, aynı ekranda onaylarsınız.",
-          route: { view: "staff" },
+          route: { view: "staff", tab: "people" },
           animation: CLICK,
         },
         {
@@ -418,7 +421,7 @@ const toursOf = (program: Program): readonly Tour[] => {
           title: "Kalan alacağı",
           content:
             "Onaylanan prim, avans ve ödemeler çalışanın sayfasında birlikte durur.",
-          route: { view: "staff" },
+          route: { view: "staff", tab: "people" },
         },
       ],
     },

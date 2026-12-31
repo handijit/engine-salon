@@ -66,6 +66,7 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 
 ### Fixed
 
+- A guided tour shows every step also when its page was left open on another tab; the step was skipped.
 - A visit looked at over Takvim no longer waits there after its client, its receipt or its form was opened from it.
 - The merge window no longer waits over the card after the record that looks the same was opened from it.
 - A long customer name on the 80 mm receipt breaks inside the paper; it ran off it and was cut (domain-pos 1.3.2).

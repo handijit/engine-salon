@@ -27,3 +27,23 @@ it.each(MENUS.map((menu) => [menu.length, menu] as const))(
     ]);
   }
 );
+
+it("a step of a task names its page's tab, whatever tab the page was left on", () => {
+  const [, ...tasks] = toursOf({
+    menu: MENU_ITEMS,
+    name: "Salon",
+    term: (key: string) => key,
+    isModuleOn: () => true,
+    shows: () => true,
+  });
+  const unnamed = tasks.flatMap(({ id, steps }) =>
+    steps
+      .filter(
+        ({ route }) =>
+          route !== undefined && route.view !== "today" && !("tab" in route)
+      )
+      .map((step) => `${id}: ${step.id}`)
+  );
+  expect(tasks.length).toBeGreaterThan(5);
+  expect(unnamed).toEqual([]);
+});
