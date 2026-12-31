@@ -4,13 +4,9 @@ import { expect, test } from "vitest";
 
 import { openProgram, settle } from "../support/program";
 
-/** The program's own foot; a page may have one of its own. */
+/** The strip of figures at the program's foot. */
 const footOf = (): HTMLElement =>
-  screen
-    .getAllByRole("contentinfo")
-    .find(({ textContent }) =>
-      textContent?.includes("Bugünkü randevu")
-    ) as HTMLElement;
+  screen.getByRole("region", { name: "Durum çubuğu" });
 const press = async (label: string): Promise<void> => {
   fireEvent.click(
     within(footOf()).getByRole("button", { name: new RegExp(`^${label}`, "u") })

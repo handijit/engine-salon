@@ -4,7 +4,7 @@ All notable changes to this package are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the package follows
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.2.0] - 2026-12-31
 
 What somebody who knows no computers gets wrong at the till: it is asked about, said, or put right in its place.
 
@@ -52,7 +52,7 @@ What somebody who knows no computers gets wrong at the till: it is asked about, 
 - An invoice is named on the line of what it was cut for, "Fiş … · Fatura …"; it has a line of its own only when it is made out to another or was cancelled on a later day.
 - The package is larger, the data process 147 kB and the screens 109 kB gzip: debts by hand, money handed back, records
   taken back in their place, the tabs and the bottom bar are what it grew by.
-- app-kit 8.35 (react 19.2), report 1.9, ui 4.32, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
+- app-kit 8.38 (react 19.2), report 1.9, ui 4.35, engine-kit 2.33, electron 2.9, doc-template 1.9, domain-party 1.28,
   domain-treasury 3.21, domain-commercial-document 2.32, domain-commission 1.8, domain-employee 1.11.
 - Money paid on the account says how it was paid, "Tahsilat · Nakit …".
 - Lists tell the job, the money and the phone without opening the record; a long note wraps in its cell.
