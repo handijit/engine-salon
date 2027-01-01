@@ -1156,7 +1156,9 @@ const AccountTab = ({
               ...(debts.some(({ work }) => work !== "")
                 ? [
                     {
+                      // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                       key: "work",
+                      isWrapped: true,
                       label: "Yapılanlar",
                       readOnly: "final" as const,
                       render: (row: Debt) => row.work,

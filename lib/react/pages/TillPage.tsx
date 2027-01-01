@@ -78,7 +78,9 @@ const useReceiptColumns = (
       ),
   };
   const client: DataTableColumn<ReceiptListRow> = {
+    // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
     key: "client",
+    isWrapped: true,
     label: term("client"),
     isAlwaysVisible: true,
     render: (row) => (
@@ -87,7 +89,12 @@ const useReceiptColumns = (
   };
   return closedColumns<ReceiptListRow>("final", [
     ...(isOfClient ? [number] : [client]),
-    { key: "work", label: "Yapılanlar", render: (row) => row.work },
+    {
+      key: "work",
+      isWrapped: true,
+      label: "Yapılanlar",
+      render: (row) => row.work,
+    },
     {
       key: "discount",
       label: "İskonto",
@@ -436,12 +443,19 @@ const invoiceTable = (
     own.get(key) as DataTableColumn<InvoiceRow>;
   return closedColumns<InvoiceRow>("final", [
     {
+      // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
       ...of("party_name"),
+      isWrapped: true,
       render: (row) => (
         <Reference text={row.party_name} onOpen={open("client", row.client)} />
       ),
     },
-    { key: "work", label: "Yapılanlar", render: (row) => row.work },
+    {
+      key: "work",
+      isWrapped: true,
+      label: "Yapılanlar",
+      render: (row) => row.work,
+    },
     of("payable"),
     {
       ...of("open_amount"),
