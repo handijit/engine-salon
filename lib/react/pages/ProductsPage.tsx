@@ -303,18 +303,22 @@ const ProductsPage = ({
                 render: (row) => formatDay(row.date),
               },
               {
+                // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                 key: "product",
+                isWrapped: true,
                 label: term("product"),
                 isAlwaysVisible: true,
                 render: (row) => nameCell(row.productId, row.product),
               },
               {
                 key: "service",
+                isWrapped: true,
                 label: term("service"),
                 render: (row) => row.service ?? "",
               },
               {
                 key: "client",
+                isWrapped: true,
                 label: term("client"),
                 render: (row) => row.client ?? "",
               },

@@ -6,10 +6,21 @@ All notable changes to this package are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2027-01-02
+
 ### Fixed
 
-- A long name or description takes a second line in the till's receipts and invoices, and a client's open debts: the
-  amounts beside it no longer leave the window at 1280 pixels.
+- A long name or description takes a second line wherever an amount stands after it: the receipts and invoices of the
+  till, a client's open debts and visits, the lists of clients, packages, instalments and event files, and what the
+  cabins used. The amounts no longer leave the window at 1280 pixels; `host/tests/tables.e2e.ts` fills every such column.
+- The first day of a leave typed by keyboard no longer leaves its last day at the farthest day passed on the way: 28.12.2026
+  typed over 02.01.2027 wrote a leave up to 28.12.2027. A leave of one day stays one; of more days the last one moves only
+  when the first is past it.
+- The hour chosen for an appointment stays when its day is deleted and typed anew.
+
+### Changed
+
+- Requires @handijitcom/app-kit ^8.40.0, @handijitcom/domain-treasury ^3.21.2 and @handijitcom/ui ^4.36.3.
 
 ## [1.2.0] - 2026-12-31
 

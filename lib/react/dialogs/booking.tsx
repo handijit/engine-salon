@@ -109,6 +109,10 @@ const StaffField = ({
   );
 };
 
+/** The hour chosen, also while its day is deleted to be typed anew. */
+const hourOf = (at: string): string =>
+  at.slice(at.indexOf("T") + 1).slice(0, 5);
+
 /**
  * Randevu ver: who, which services, with whom and which day; the times that fit come as chips.
  * What stands against a time is said, and a reason written goes past it.
@@ -315,9 +319,9 @@ const BookingDialog = ({
                 value={day}
                 onChange={(event) => {
                   setDay(event.target.value);
-                  // The hour stays, the day moves.
+                  // The hour stays, the day moves; a day deleted to be typed anew is none for a while.
                   setStartsAt((at) =>
-                    at === null ? null : `${event.target.value}T${timeOf(at)}`
+                    at === null ? null : `${event.target.value}T${hourOf(at)}`
                   );
                 }}
               />
@@ -368,7 +372,7 @@ const BookingDialog = ({
               <Input
                 {...props}
                 type="time"
-                value={startsAt === null ? "" : timeOf(startsAt)}
+                value={startsAt === null ? "" : hourOf(startsAt)}
                 onChange={(event) =>
                   setStartsAt(
                     event.target.value === ""

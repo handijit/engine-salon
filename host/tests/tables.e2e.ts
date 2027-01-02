@@ -1,5 +1,5 @@
 // Every table on the smallest window (1280×720): its last column of money stands inside the box the
-// table is seen in, also beside a long description, and no amount is cut. `LOOK=<folder>` keeps a
+// table is seen in, also beside long names and descriptions, and no amount is cut. `LOOK=<folder>` keeps a
 // picture of every screen walked.
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -13,67 +13,84 @@ const OUT = process.env["LOOK"];
 const LONG =
   "Geçen aydan kalan iki parça ürünün farkı, müşteriyle telefonda konuşulup anlaşıldı";
 
+const NAME = "Küçükosmanoğulları Yedek Parça Sanayi ve Ticaret Limited Şirketi";
+/** The columns whose words have no end: whoever it is, whatever was done or sold. */
+const NAMED =
+  "^(Ad|Müşteri|Kime|Kimden|Firma|Tedarikçi|Hizmet|Ürün|Paket|Yapılanlar|Son yapılan|Sıradaki iş)$";
+
 /** What stands outside, as "Hesap dökümü: Bakiye +42 px". */
 const outside = (page: Page): Promise<string[]> =>
-  page.evaluate((long) => {
-    const money = /\d,\d{2}(?:\s(?:TL|USD|EUR|GBP|g))?(?:\s\p{L}+)?$/u;
-    const found: string[] = [];
-    for (const table of document.querySelectorAll("table")) {
-      if (!table.checkVisibility()) continue;
-      const heads = [...table.querySelectorAll("thead tr:last-child > *")];
-      const rows = [
-        ...table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
-      ].slice(0, 30);
-      const told = heads.findIndex((head) =>
-        /^Açıklama/u.test(head.textContent.trim())
-      );
-      if (told !== -1)
-        for (const row of rows) {
-          const cell = row.cells[told];
-          if (cell === undefined || row.cells.length !== heads.length) continue;
-          const text = document
-            .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-            .nextNode();
-          if (text !== null) text.nodeValue = long;
+  page.evaluate(
+    ({ long, name: called, named }) => {
+      const money = /\d,\d{2}(?:\s(?:TL|USD|EUR|GBP|g))?(?:\s\p{L}+)?$/u;
+      const found: string[] = [];
+      for (const table of document.querySelectorAll("table")) {
+        if (!table.checkVisibility()) continue;
+        const heads = [...table.querySelectorAll("thead tr:last-child > *")];
+        const rows = [
+          ...table.querySelectorAll<HTMLTableRowElement>("tbody tr"),
+        ].slice(0, 30);
+        const isNamed = new RegExp(named, "u");
+        for (const [at, head] of heads.entries()) {
+          const label = head.textContent.trim();
+          const words = label.startsWith("Açıklama")
+            ? long
+            : isNamed.test(label)
+              ? called
+              : null;
+          if (words === null) continue;
+          for (const row of rows) {
+            const cell = row.cells[at];
+            if (cell === undefined || row.cells.length !== heads.length)
+              continue;
+            const text = document
+              .createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+              .nextNode();
+            // A count under such a heading ("3 çeşit") stays one.
+            if (text !== null && !/^\d/u.test(text.nodeValue ?? ""))
+              text.nodeValue = words;
+          }
         }
-      let box: Element = table;
-      while (
-        box.parentElement !== null &&
-        getComputedStyle(box).overflowX === "visible"
-      )
-        box = box.parentElement;
-      const edge =
-        box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
-      const cells = rows
-        .filter((row) => row.cells.length === heads.length)
-        .map((row) => [...row.cells]);
-      const last = Math.max(
-        -1,
-        ...cells.flatMap((row) =>
-          row.flatMap((cell, at) =>
-            money.test(cell.innerText.trim()) ? [at] : []
+        let box: Element = table;
+        while (
+          box.parentElement !== null &&
+          getComputedStyle(box).overflowX === "visible"
+        )
+          box = box.parentElement;
+        const edge =
+          box.getBoundingClientRect().left + box.clientLeft + box.clientWidth;
+        const cells = rows
+          .filter((row) => row.cells.length === heads.length)
+          .map((row) => [...row.cells]);
+        const last = Math.max(
+          -1,
+          ...cells.flatMap((row) =>
+            row.flatMap((cell, at) =>
+              money.test(cell.innerText.trim()) ? [at] : []
+            )
+          )
+        );
+        if (last === -1) continue;
+        const name = `${table.getAttribute("aria-label") ?? ""} › ${heads[last]?.textContent.trim() ?? ""}`;
+        const over = Math.max(
+          ...cells.map((row) => row[last]!.getBoundingClientRect().right - edge)
+        );
+        if (over > 1) found.push(`${name} +${String(Math.round(over))} px`);
+        if (
+          cells.some((row) =>
+            row.some(
+              (cell) =>
+                money.test(cell.innerText.trim()) &&
+                cell.scrollWidth > cell.clientWidth + 1
+            )
           )
         )
-      );
-      if (last === -1) continue;
-      const name = `${table.getAttribute("aria-label") ?? ""} › ${heads[last]?.textContent.trim() ?? ""}`;
-      const over = Math.max(
-        ...cells.map((row) => row[last]!.getBoundingClientRect().right - edge)
-      );
-      if (over > 1) found.push(`${name} +${String(Math.round(over))} px`);
-      if (
-        cells.some((row) =>
-          row.some(
-            (cell) =>
-              money.test(cell.innerText.trim()) &&
-              cell.scrollWidth > cell.clientWidth + 1
-          )
-        )
-      )
-        found.push(`${name}: a cut amount`);
-    }
-    return found;
-  }, LONG);
+          found.push(`${name}: a cut amount`);
+      }
+      return found;
+    },
+    { long: LONG, name: NAME, named: NAMED }
+  );
 
 test("every table shows its last amount at 1280×720", async () => {
   test.setTimeout(25 * 60_000);

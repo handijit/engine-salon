@@ -5,6 +5,7 @@ import {
   RecordPage,
   RulesPanel,
   TableCard,
+  useDayRange,
   useNavigation,
   useShellNavigate,
   useTabState,
@@ -782,6 +783,10 @@ const AwayDialog = ({
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [note, setNote] = useState("");
+  const days = useDayRange({ start: from, end: to }, (range) => {
+    setFrom(range.start);
+    setTo(range.end);
+  });
   const save = useFormSave(["from", "to", "start", "end"]);
   return (
     <WriteFormDialog
@@ -817,10 +822,7 @@ const AwayDialog = ({
               <DateField
                 {...props}
                 value={from}
-                onChange={(event) => {
-                  setFrom(event.target.value);
-                  if (to < event.target.value) setTo(event.target.value);
-                }}
+                onChange={(event) => days.setStart(event.target.value)}
               />
             )}
           </Field>
@@ -832,7 +834,7 @@ const AwayDialog = ({
                 {...props}
                 min={from}
                 value={to}
-                onChange={(event) => setTo(event.target.value)}
+                onChange={(event) => days.setEnd(event.target.value)}
               />
             )}
           </Field>

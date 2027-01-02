@@ -192,7 +192,9 @@ const ClientsPage = ({
             onRowActivate={openClient}
             columns={[
               {
+                // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                 key: "name",
+                isWrapped: true,
                 label: "Ad",
                 isAlwaysVisible: true,
                 readOnly: "page",
@@ -200,6 +202,7 @@ const ClientsPage = ({
               },
               {
                 key: "work",
+                isWrapped: true,
                 label: "Son yapılan",
                 readOnly: "computed",
                 render: (row) => row.last_work,

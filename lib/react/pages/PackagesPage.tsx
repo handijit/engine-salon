@@ -100,7 +100,9 @@ const usePackageColumns = (
   const open = useOpen();
   // Its sessions and its last day are what was sold; the day is moved with a reason, on its page.
   const name: DataTableColumn<PackageRow> = {
+    // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
     key: "name",
+    isWrapped: true,
     label: term("package"),
     isAlwaysVisible: true,
     readOnly: "page",
@@ -115,6 +117,7 @@ const usePackageColumns = (
       : [
           {
             key: "client",
+            isWrapped: true,
             label: term("client"),
             isAlwaysVisible: true,
             render: (row: PackageRow) => (
@@ -413,7 +416,9 @@ const PackagesPage = ({
             }
             columns={[
               {
+                // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                 key: "client",
+                isWrapped: true,
                 label: term("client"),
                 isAlwaysVisible: true,
                 render: (row) => (
@@ -435,6 +440,7 @@ const PackagesPage = ({
               },
               {
                 key: "next",
+                isWrapped: true,
                 label: "Sıradaki iş",
                 readOnly: "computed",
                 render: (row) =>
@@ -497,7 +503,9 @@ const PackagesPage = ({
             }
             columns={closedColumns<DueInstallment>("final", [
               {
+                // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
                 key: "client",
+                isWrapped: true,
                 label: term("client"),
                 isAlwaysVisible: true,
                 render: (row) => (
@@ -509,6 +517,7 @@ const PackagesPage = ({
               },
               {
                 key: "package",
+                isWrapped: true,
                 label: term("package"),
                 render: (row) =>
                   `${row.packageName} · ${String(row.seq)}. taksit`,

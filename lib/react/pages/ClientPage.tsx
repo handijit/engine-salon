@@ -1014,7 +1014,9 @@ const VisitsTab = ({ client }: { readonly client: string }): ReactElement => {
               ),
             },
             {
+              // A long text takes a second line: the amounts after it stay in sight at 1280 pixels.
               key: "services",
+              isWrapped: true,
               label: "Yapılanlar",
               // A visit without a service is a sale at the till.
               render: (row) => row.services || "Yalnız satış",
